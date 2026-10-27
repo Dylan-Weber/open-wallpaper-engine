@@ -156,6 +156,7 @@ TEST(ScriptValueCoercion, PreservesVec4InitialAndReturnValues) {
 // Wallpaper Engine gives a property script its own copy of the value in each
 // call; only what the script returns changes the property.
 TEST(ScriptValueCoercion, InitChangesWithoutReturnLeaveTheValue) {
+TEST(ScriptValueCoercion, InitReturnSetsTheValue) {
     auto root = Arc<owe::SceneNode>::make();
 
     JsRuntime rt;
@@ -165,6 +166,10 @@ TEST(ScriptValueCoercion, InitChangesWithoutReturnLeaveTheValue) {
             export function update(value) { return value; }
         )JS"_str,
         "test/init_without_return"_str,
+            export function init(value) { return new Vec3(900, value.y, value.z); }
+            export function update(value) { return value; }
+        )JS"_str,
+        "test/init_return"_str,
         FieldKind::Vec3,
         owe::MakeObject(),
         owe::IntoJson("300 200 0"));
@@ -228,6 +233,8 @@ TEST(ScriptValueCoercion, ValueKeptFromInitStaysAsItWas) {
 
     ASSERT_TRUE(script->last_value().is_Vec3());
     EXPECT_DOUBLE_EQ(script->last_value().as_Vec3().value.x, 300.0);
+    EXPECT_DOUBLE_EQ(script->last_value().as_Vec3().value.x, 900.0);
+    EXPECT_DOUBLE_EQ(script->last_value().as_Vec3().value.y, 200.0);
 }
 
 TEST(ScriptValueCoercion, ParsesDecimalPrefixesWithoutCStringCopies) {
