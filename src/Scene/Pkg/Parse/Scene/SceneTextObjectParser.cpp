@@ -34,11 +34,16 @@ array<i32, 2> TextLayerExtent(const text::TextGeometry& geometry) {
 }
 
 // Wallpaper Engine's em is 4 scene units a point; its letters are drawn 25/24 of that
-// (measured: an H of 20 to 200 points is 4.2% taller than at 4 units a point).
-constexpr float kUnitsPerPoint = 4.0f;
+// (measured: an H of 20 to 200 points is 4.2% taller than at 4 units a point), while the font's
+// advances and ascent are laid out at 1.025 em (the best fit to text-layout and user-properties).
+constexpr float kUnitsPerPoint  = 4.0f;
+constexpr float kLayoutEms      = 1.025f;
+constexpr float kLetterEms      = 25.0f / 24.0f;
+constexpr float kTextGlyphScale = kLetterEms / kLayoutEms;
 
+// The pixel size text is laid out at.
 rstd::uint32_t TextPointSizeToPx(float point_size) {
-    constexpr float kPointsizeToPx = kUnitsPerPoint * 25.0f / 24.0f;
+    constexpr float kPointsizeToPx = kUnitsPerPoint * kLayoutEms;
     if (! f32(point_size).is_finite() || point_size <= 0.0f) return 1;
     auto px = static_cast<rstd::uint32_t>(f32(point_size * kPointsizeToPx).round().to_primitive());
     return rstd::cmp::min<rstd::uint32_t>(1024, rstd::cmp::max<rstd::uint32_t>(1, px));
@@ -346,6 +351,7 @@ void ParseTextObjImpl(SceneParseContext& context, wpscene::TextObject& obj) {
     if (obj.limitwidth && obj.maxwidth > 0.0f) style.wrap_width = obj.maxwidth;
     if (obj.limitrows && obj.maxrows > u32()) style.max_rows = obj.maxrows.to_primitive();
     style.row_limit_ellipsis = obj.limituseellipsis;
+    style.glyph_scale        = kTextGlyphScale;
 
     auto align_or_default =
         [](ref<str> value, ref<str> fallback, ref<str> negative, ref<str> positive) -> ref<str> {

@@ -588,11 +588,14 @@ struct TextLayouter::Impl {
             if (raster.is_err()) return Err(raster.unwrap_err());
             auto atlas = raster.unwrap();
             if (! atlas.width || ! atlas.height) continue;
-            float left = float(glyph.position.x + atlas.origin.x) - measured.text_width / 2;
-            float top =
-                measured.text_height / 2 - float(glyph.position.y - bounds.y + atlas.origin.y);
-            float right  = left + float(atlas.width / atlas.scale),
-                  bottom = top - float(atlas.height / atlas.scale);
+            // the letter is drawn glyph_scale times its layout size, around its pen
+            const double scale = style.glyph_scale;
+            float        left =
+                float(glyph.position.x + atlas.origin.x * scale) - measured.text_width / 2;
+            float top = measured.text_height / 2 -
+                        float(glyph.position.y - bounds.y + atlas.origin.y * scale);
+            float right  = left + float(atlas.width / atlas.scale * scale),
+                  bottom = top - float(atlas.height / atlas.scale * scale);
             if (! have_bounds) {
                 minx        = left;
                 maxx        = right;

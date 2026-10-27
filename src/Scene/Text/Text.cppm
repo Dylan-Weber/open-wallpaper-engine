@@ -141,6 +141,8 @@ struct TextLayoutStyle {
     float           background_brightness { 1.0f };
 
     String halign; // "left" / "right" / contains-substring; default = center
+    // How much larger than the layout the letters are drawn, around their pens.
+    float glyph_scale { 1.0f };
     float  padding { 0.0f };
 
     // Text-flow limits from the layer (`maxwidth` / `maxrows`, gated by

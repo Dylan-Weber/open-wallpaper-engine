@@ -254,6 +254,42 @@ TEST(TextLayouter, LayoutOriginPreservesFontBaselineAcrossTextChanges) {
     }
 }
 
+// The glyph scale draws the letters larger around their pens without moving the pens (Wallpaper
+// Engine lays text out at 1.025 em and draws its letters at 25/24 em).
+TEST(TextLayouter, GlyphScaleGrowsLettersAroundTheirPens) {
+    auto resources = TextResources();
+    const rstd::initializer_list<owe::SceneVertexArray::SceneVertexAttribute> attributes {
+        { .name = "a_Position"_Str, .type = owe::VertexType::FLOAT3 },
+        { .name = "a_TexCoord"_Str, .type = owe::VertexType::FLOAT2 },
+        { .name = "a_Color"_Str, .type = owe::VertexType::FLOAT4 },
+    };
+    for (float scale : { 1.0f, 1.5f }) {
+        auto mesh = Arc<owe::SceneMesh>::make();
+        mesh->AddVertexArray(owe::SceneVertexArray(attributes, rstd::usize(8)));
+        mesh->AddIndexArray(owe::SceneIndexArray(rstd::usize(12)));
+        owe::text::TextLayoutStyle style;
+        style.mesh_origin = owe::text::TextMeshOrigin::Layout;
+        style.glyph_scale = scale;
+        owe::text::TextLayouter layouter(
+            resources.clone(), TextFont(), mesh.clone(), rstd::move(style), 2);
+        layouter.SetText("HH"_str);
+        const auto& layout = *layouter.Layout();
+        const auto& first  = layout.glyphs()[usize()];
+        const auto& second = layout.glyphs()[usize(1)];
+        const auto  bitmap = layout.fonts()[usize(first.font)].rasterize(first.glyph, 1).unwrap();
+        const auto& vertices = mesh->GetVertexArray(rstd::usize());
+        const auto  stride   = vertices.OneSize().to_primitive();
+        const float left     = vertices.Data()[0];
+        const float right    = vertices.Data()[stride];
+        const float top      = vertices.Data()[1];
+        const float bottom   = vertices.Data()[2 * stride + 1];
+        EXPECT_FLOAT_EQ(right - left, float(bitmap.width) * scale);
+        EXPECT_FLOAT_EQ(top - bottom, float(bitmap.height) * scale);
+        EXPECT_FLOAT_EQ(vertices.Data()[4 * stride] - left,
+                        float(second.position.x - first.position.x));
+    }
+}
+
 TEST(TextLayouter, FontBoundsExcludeTrailingLeadingWithoutMovingBaselines) {
     auto source      = rstd::path::PathBuf::from(__FILE__ ""_str);
     auto root        = source.as_path().parent().unwrap().parent().unwrap().parent().unwrap();
