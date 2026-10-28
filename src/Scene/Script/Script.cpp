@@ -5220,7 +5220,12 @@ void TickSceneScripts(owe::Scene& scene, const FrameInputs& fi) {
     auto script_scene = scene.ExtensionMut<ScriptScene>();
     if (script_scene.is_none()) return;
     auto events = scene.ConsumeAnimationEvents();
-    (**script_scene).Tick(fi, events.as_slice());
+    // Scripts start after the scene's script delay, their clock that much behind the scene's.
+    const double delay = scene.ScriptDelay();
+    if (static_cast<double>(fi.runtime) < delay) return;
+    auto inputs    = fi;
+    inputs.runtime = static_cast<float>(static_cast<double>(fi.runtime) - delay);
+    (**script_scene).Tick(inputs, events.as_slice());
 }
 
 void SetSceneUserProperty(owe::Scene& scene, ref<str> key, const Json& property) {

@@ -2862,6 +2862,10 @@ public:
     auto MaterialTextureUserBindings(ref<str> key) const -> slice<MaterialTextureUserBinding>;
 
     void RegisterCameraPath(Arc<SceneCameraPath>);
+    // Seconds of the scene's clock before scripts and camera paths start; they then run that much
+    // behind it (Wallpaper Engine starts them after loading, later than g_Time).
+    void   SetScriptDelay(double seconds) { m_script_delay = seconds; }
+    double ScriptDelay() const { return m_script_delay; }
     void RegisterCameraPathUserBinding(String key, Arc<SceneCameraPath>);
     void RegisterTexture(String name, SceneTexture texture);
     bool RemoveTexture(ref<str> name);
@@ -3197,6 +3201,7 @@ private:
     Vec<String>                                m_camera_names;
     Option<String>                             m_active_camera;
     Vec<Arc<SceneCameraPath>>                  m_camera_paths;
+    double                                     m_script_delay { 0.0 };
     HashMap<String, Vec<Arc<SceneCameraPath>>> m_camera_path_user_index;
 
     void RebuildElidableLayerIds();

@@ -247,6 +247,7 @@ int main(int argc, char** argv) {
     config.graphviz        = args.graphviz;
     config.load_bench      = load_bench.clone();
     config.fps             = static_cast<uint32_t>(args.fps.to_primitive());
+    if (args.script_delay.is_some()) config.script_delay = args.script_delay->to_primitive();
     if (args.random_seed.is_some()) {
         config.random_seed = Some(*args.random_seed);
     }
