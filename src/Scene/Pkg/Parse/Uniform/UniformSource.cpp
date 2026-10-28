@@ -933,11 +933,23 @@ auto CascadeMatrices(const SceneLight& light, const SceneCamera& camera, const V
     view_z.normalize();
 
     array<float, 48> matrix_values {};
-    const double     camera_far = rstd::cmp::max(0.001, f64(camera.FarClip()).abs().to_primitive());
+    constexpr double defaults[3] { 3.0, 10.0, 100.0 };
+    double           widths[3] {};
+    for (int cascade = 0; cascade < 3; ++cascade) {
+        const float authored = light.desc().cascade_distances[cascade];
+        widths[cascade]      = authored > 0.0f ? static_cast<double>(authored) : defaults[cascade];
+    }
+    const double depths[3] { widths[1] * 4.0, widths[1] * 4.0,
+                             std::max(widths[2] * 1.5, widths[1] * 4.0) };
+    const Vector3d shine = -view_z;
+    const Vector3d ahead = forward - shine * (forward.dot(shine) * 0.5);
+    (void)camera;
     for (usize cascade {}; cascade < usize(3); ++cascade) {
-        const float     authored = light.desc().cascade_distances[cascade.to_primitive()];
-        const double    distance = authored > 0.0f ? static_cast<double>(authored) : camera_far;
-        const auto      center   = eye + forward * (distance * 0.5);
+        const double half  = widths[cascade.to_primitive()] * 0.5;
+        const double texel = widths[cascade.to_primitive()] / 256.0;
+        Vector3d     center = eye + ahead * half;
+        center -= view_x * std::fmod(view_x.dot(center), texel);
+        center -= view_y * std::fmod(view_y.dot(center), texel);
         Eigen::Matrix4d view     = Eigen::Matrix4d::Identity();
         view.block<1, 3>(0, 0)   = view_x.transpose();
         view.block<1, 3>(1, 0)   = view_y.transpose();
@@ -945,17 +957,8 @@ auto CascadeMatrices(const SceneLight& light, const SceneCamera& camera, const V
         view(0, 3)               = -view_x.dot(center);
         view(1, 3)               = -view_y.dot(center);
         view(2, 3)               = -view_z.dot(center);
-
-        const double          half_extent = distance * 0.5;
-        const double          depth_span  = rstd::cmp::max(80.0, distance * 1.5);
-        const Eigen::Matrix4f matrix      = (Eigen::Ortho(-half_extent,
-                                                          half_extent,
-                                                          -half_extent,
-                                                          half_extent,
-                                                          -depth_span * 0.5,
-                                                          depth_span * 0.5) *
-                                             view)
-                                                .cast<float>();
+        const double          depth  = depths[cascade.to_primitive()];
+        const Eigen::Matrix4f matrix = (Eigen::Ortho(-half, half, -half, half, -depth * 0.5, depth * 0.5) * view).cast<float>();
         for (usize value {}; value < usize(16); ++value) {
             matrix_values[cascade * usize(16) + value] = matrix.data()[value.to_primitive()];
         }
