@@ -73,6 +73,9 @@ struct SceneWallpaperConfig {
     bool                                mouse_parallax { true };
     bool                                graphviz { false };
     Option<u64>                         random_seed;
+    // Seconds of the scene's clock before scripts and camera paths start (as in Wallpaper Engine,
+    // which starts them after loading); 0 by default.
+    float script_delay { 0.0f };
 };
 
 class SceneRuntimeController;
