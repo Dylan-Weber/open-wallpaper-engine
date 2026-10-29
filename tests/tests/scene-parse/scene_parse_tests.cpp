@@ -1923,6 +1923,16 @@ TEST(ImageParsing, LayerAlphaAndBrightnessDoNotReachGenericImage2Settings) {
                 "textures": ["gradient/gradient_rainbow"], "constantshadervalues": )"
             << constants << "}]}";
     }
+// Neon Sunset's sky is a fullscreen layer with a material of its own (models/cloudsbg.json has
+// "fullscreen" but no "passthrough"): it draws, so it can't be elided like the stock fullscreen
+// layer, which only passes the frame through.
+TEST(FullscreenImageParsing, OnlyPassthroughLayersAreElidable) {
+    auto root = std::filesystem::temp_directory_path() /
+                ("owe-fullscreen-" + std::to_string(rstd::process::id().to_primitive()));
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "models");
+    std::ofstream(root / "models" / "sky.json")
+        << R"({"material": "materials/util/fullscreenlayer.json", "fullscreen": true})";
 
     auto document = owe::wpscene::ParseSceneDocumentJson(
         R"JSON({
@@ -1939,6 +1949,9 @@ TEST(ImageParsing, LayerAlphaAndBrightnessDoNotReachGenericImage2Settings) {
                  "alpha": 0.5, "brightness": 0.5, "visible": true},
                 {"id": 2, "name": "Setting", "image": "models/setting.json", "size": "64 2",
                  "visible": true}
+            "objects": [
+                {"id": 1, "name": "Passthrough", "image": "models/util/fullscreenlayer.json", "visible": true},
+                {"id": 2, "name": "Sky", "image": "models/sky.json", "visible": true}
             ]
         })JSON"_str,
         owe::wpscene::kSceneVersionUnknown);
@@ -1966,6 +1979,7 @@ TEST(ImageParsing, LayerAlphaAndBrightnessDoNotReachGenericImage2Settings) {
     owe::SceneParser            parser;
     auto                        parsed = parser.Parse(
         "material-alpha"_str,
+        "fullscreen-elision"_str,
         rstd::ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
         rstd::mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
         rstd::mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound_manager)));
@@ -2044,4 +2058,11 @@ TEST(BloomParsing, MissingStrengthAndThresholdUseTheEditorDefaults) {
     ASSERT_TRUE(values.contains_key("g_BloomThreshold"_str));
     EXPECT_FLOAT_EQ(values.get("g_BloomStrength"_str).unwrap()->data()[0], 2.0f);
     EXPECT_FLOAT_EQ(values.get("g_BloomThreshold"_str).unwrap()->data()[0], 0.65f);
+
+    EXPECT_TRUE(
+        scene.scene->IsLayerStaticElidable(owe::WallpaperLayerId { .value = rstd::i32(1) }));
+    EXPECT_FALSE(
+        scene.scene->IsLayerStaticElidable(owe::WallpaperLayerId { .value = rstd::i32(2) }));
+
+    std::filesystem::remove_all(root);
 }
