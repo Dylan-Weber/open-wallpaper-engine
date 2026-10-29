@@ -104,11 +104,9 @@ constexpr double PointShadowFieldOfView(ShadowQuality quality) {
 
 enum class ColorUniformOutput : rstd::uint32_t
 {
-    UserAlpha,
     Color4,
     Color,
     Alpha,
-    Brightness,
 };
 
 enum class AudioUniformOutput : rstd::uint32_t
