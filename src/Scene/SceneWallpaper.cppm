@@ -83,6 +83,9 @@ struct SceneWallpaperConfig {
     // some wallpapers, as they load. 0 by default.
     float script_start { 0.0f };
     float camera_path_delay { 0.0f };
+    // the moment (milliseconds since 1970) the scripts' Date reads when the scene starts; None: the
+    // system clock
+    Option<double> script_clock;
 };
 
 class SceneRuntimeController;
