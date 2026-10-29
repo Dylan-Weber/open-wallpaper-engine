@@ -75,6 +75,9 @@ struct SceneWallpaperConfig {
     Option<u64>                         random_seed;
     // Wallpaper Engine's "shadows" setting (low, medium, high, ultra)
     ShadowQuality shadow_quality { ShadowQuality::Medium };
+    // a file each drawn frame adds the scene's clock and the camera's eye to ("t x y z"); empty:
+    // none
+    PathBuf camera_eye_log;
 };
 
 class SceneRuntimeController;
