@@ -41,6 +41,7 @@ struct SceneViewerArgs {
     bool        async_pipelines;
     bool        texture_system;
     bool        graphviz;
+    bool        capture_realtime;
     bool        stdin_json;
 };
 
@@ -216,6 +217,11 @@ SceneViewerArgs ParseSceneViewerArgs(int argc, char** argv) {
                             .help("Write texture CPU allocation statistics to FILE on exit"_str)
                             .default_value(""_str));
 
+    auto capture_realtime = command.add_arg(
+        Arg<bool>::flag("capture-realtime"_str)
+            .long_name("capture-realtime"_str)
+            .help("With --capture, wait 1 / fps between frames as a window would (by default a capture draws as fast as "
+                  "frames finish: its clock is frame-exact either way)"_str));
     auto capture = command.add_arg(
         Arg<String>::value("capture"_str, string_parser())
             .long_name("capture"_str)
@@ -257,6 +263,7 @@ SceneViewerArgs ParseSceneViewerArgs(int argc, char** argv) {
         .async_pipelines       = Flag(matches, async_pipelines),
         .texture_system        = Flag(matches, texture_system),
         .graphviz              = Flag(matches, graphviz),
+        .capture_realtime      = Flag(matches, capture_realtime),
         .stdin_json            = Flag(matches, stdin_json),
     };
 }
