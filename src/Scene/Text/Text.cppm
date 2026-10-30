@@ -166,6 +166,7 @@ struct TextLayoutStyle {
 
     String halign; // "left" / "right" / contains-substring; default = center
     float  padding { 0.0f };
+    float  padding_y { -1.0f }; // above and below; below 0: as padding
 
     // Text-flow limits from the layer (`maxwidth` / `maxrows`, gated by
     // `limitwidth` / `limitrows`). `wrap_width` is in the same pixel space
@@ -183,11 +184,15 @@ struct TextLayoutMetrics {
     float source_center_x { 0.0f };
     float source_center_y { 0.0f };
     float padding { 0.0f };
+    float padding_y { -1.0f }; // above and below; below 0: as padding
     // How much further below the text than above it a background box reaches: the last line's
     // line gap (0 without a background).
     float background_gap { 0.0f };
     // the last line's descent below its baseline
     float descent { 0.0f };
+    // How far a background box reaches above the line to take in the ink that rises past it (0
+    // without a background).
+    float background_overflow { 0.0f };
 };
 
 // How far text's box moves from the layer's origin for its alignment: left, right, top and bottom
