@@ -697,6 +697,8 @@ TEST(TextLayouter, BackgroundTakesInInkAboveTheLine) {
 
 // ...and its render target, centred on the line, reaches as far below as the ink does above.
 TEST(TextGeometry, BackgroundTextHoldsInkAboveItsLine) {
+// Padding apart across and down: the box and its render target grow by twice each.
+TEST(TextGeometry, PaddingAcrossAndDownGrowTheBoxApart) {
     const owe::text::TextGeometryPolicy policy {
         .frame_width        = 500.0f,
         .frame_height       = 50.0f,
@@ -713,6 +715,20 @@ TEST(TextGeometry, BackgroundTextHoldsInkAboveItsLine) {
     const auto geometry = owe::text::ResolveTextGeometry(policy, metrics);
     EXPECT_FLOAT_EQ(geometry.rt_height, 100.0f + 2 * 10.0f + 2 * 20.0f);
     EXPECT_FLOAT_EQ(geometry.draw_height, 100.0f + 2 * 10.0f + 2 * 20.0f);
+}
+
+        .text_width    = 300.0f,
+        .text_height   = 100.0f,
+        .source_width  = 280.0f,
+        .source_height = 70.0f,
+        .padding       = 40.0f,
+        .padding_y     = 10.0f,
+    };
+    const auto geometry = owe::text::ResolveTextGeometry(policy, metrics);
+    EXPECT_FLOAT_EQ(geometry.rt_width, 380.0f);
+    EXPECT_FLOAT_EQ(geometry.rt_height, 120.0f);
+    EXPECT_FLOAT_EQ(geometry.draw_width, 380.0f);
+    EXPECT_FLOAT_EQ(geometry.draw_height, 120.0f);
 }
 
 // The render target of background text is centred on the text, so it holds the box's gap below
