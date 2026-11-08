@@ -254,6 +254,7 @@ int main(int argc, char** argv) {
     if (args.random_seed.is_some()) {
         config.random_seed = Some(*args.random_seed);
     }
+    if (args.script_clock.is_some()) config.script_clock = Some(args.script_clock->to_primitive());
     config.camera_eye_log = args.camera_eye_log.clone();
     // --frame-times FILE: the frames step by a recorded list instead of 1 / fps
     if (const auto& times_path = args.frame_times_path; ! times_path.is_empty()) {
