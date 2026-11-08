@@ -2848,6 +2848,16 @@ uniform vec4 g_Texture0Resolution;
 void main() {
     gl_FragColor = texSample2D(g_Texture0, v_TexCoord.xy) + g_Texture0Resolution * 0.0;
 })";
+// Neon Sunset's sky is a fullscreen layer with a material of its own (models/cloudsbg.json has
+// "fullscreen" but no "passthrough"): it draws, so it can't be elided like the stock fullscreen
+// layer, which only passes the frame through.
+TEST(FullscreenImageParsing, OnlyPassthroughLayersAreElidable) {
+    auto root = std::filesystem::temp_directory_path() /
+                ("owe-fullscreen-" + std::to_string(rstd::process::id().to_primitive()));
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "models");
+    std::ofstream(root / "models" / "sky.json")
+        << R"({"material": "materials/util/fullscreenlayer.json", "fullscreen": true})";
 
     auto document = owe::wpscene::ParseSceneDocumentJson(
         R"JSON({
@@ -2866,6 +2876,10 @@ void main() {
                 "visible": true,
                 "effects": [{"file": "effects/copy/effect.json", "visible": true}]
             }]
+            "objects": [
+                {"id": 1, "name": "Passthrough", "image": "models/util/fullscreenlayer.json", "visible": true},
+                {"id": 2, "name": "Sky", "image": "models/sky.json", "visible": true}
+            ]
         })JSON"_str,
         owe::wpscene::kSceneVersionUnknown);
     ASSERT_TRUE(document.is_some());
@@ -2903,6 +2917,11 @@ TEST(BloomParsing, MissingStrengthAndThresholdUseTheEditorDefaults) {
     owe::SceneParser            parser;
     auto                        parsed = parser.Parse(
         "effect-resolution"_str,
+
+    wavsen::audio::SoundManager sound_manager;
+    owe::SceneParser            parser;
+    auto                        parsed = parser.Parse(
+        "fullscreen-elision"_str,
         rstd::ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
         rstd::mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
         rstd::mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound_manager)));
@@ -2927,6 +2946,44 @@ TEST(BloomParsing, MissingStrengthAndThresholdUseTheEditorDefaults) {
 // animation's value, relative or not.
 TEST(AnimationParsing, VectorAnimationsAddToTheValueAndAlphaReplacesIt) {
     // Each animation holds one value: 100 added to x for the origins, 0.25 for the alphas.
+
+    EXPECT_TRUE(
+        scene.scene->IsLayerStaticElidable(owe::WallpaperLayerId { .value = rstd::i32(1) }));
+    EXPECT_FALSE(
+        scene.scene->IsLayerStaticElidable(owe::WallpaperLayerId { .value = rstd::i32(2) }));
+
+    std::filesystem::remove_all(root);
+}
+
+// The same holds for a fullscreen layer whose effects are all turned off while it runs: only a
+// passthrough layer has nothing left to draw then.
+TEST(FullscreenImageParsing, OnlyPassthroughLayersSkipWithoutEffects) {
+    auto root = std::filesystem::temp_directory_path() /
+                ("owe-fullscreen-effects-" + std::to_string(rstd::process::id().to_primitive()));
+    std::filesystem::remove_all(root);
+    for (auto folder : { "models", "materials/effects", "effects/copy", "shaders/effects" })
+        std::filesystem::create_directories(root / folder);
+    std::ofstream(root / "models" / "sky.json")
+        << R"({"material": "materials/util/fullscreenlayer.json", "fullscreen": true})";
+    std::ofstream(root / "effects" / "copy" / "effect.json")
+        << R"({"version": 1, "name": "copy", "passes": [{"material": "materials/effects/copy.json"}]})";
+    std::ofstream(root / "materials" / "effects" / "copy.json") << R"({"passes": [{
+        "shader": "effects/copy", "blending": "normal", "cullmode": "nocull",
+        "depthtest": "disabled", "depthwrite": "disabled"}]})";
+    std::ofstream(root / "shaders" / "effects" / "copy.vert") << R"(
+uniform mat4 g_ModelViewProjectionMatrix;
+attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+varying vec2 v_TexCoord;
+void main() {
+    gl_Position = mul(vec4(a_Position, 1.0), g_ModelViewProjectionMatrix);
+    v_TexCoord = a_TexCoord;
+})";
+    std::ofstream(root / "shaders" / "effects" / "copy.frag") << R"(
+varying vec2 v_TexCoord;
+uniform sampler2D g_Texture0; // {"hidden":true}
+void main() { gl_FragColor = texSample2D(g_Texture0, v_TexCoord); })";
+
     auto document = owe::wpscene::ParseSceneDocumentJson(
         R"JSON({
             "camera": {},
@@ -2952,6 +3009,10 @@ TEST(AnimationParsing, VectorAnimationsAddToTheValueAndAlphaReplacesIt) {
                  "size": "100 100", "visible": true, "alpha": {"value": 0.5, "animation": {
                      "c0": [{"frame": 0, "value": 0.25}, {"frame": 6, "value": 0.25}],
                      "options": {"fps": 30, "length": 6, "mode": "single"}, "relative": true}}}
+                {"id": 1, "name": "Passthrough", "image": "models/util/fullscreenlayer.json",
+                 "visible": true, "effects": [{"file": "effects/copy/effect.json", "visible": true}]},
+                {"id": 2, "name": "Sky", "image": "models/sky.json", "visible": true,
+                 "effects": [{"file": "effects/copy/effect.json", "visible": true}]}
             ]
         })JSON"_str,
         owe::wpscene::kSceneVersionUnknown);
@@ -2966,6 +3027,17 @@ TEST(AnimationParsing, VectorAnimationsAddToTheValueAndAlphaReplacesIt) {
     owe::SceneParser            parser;
     auto                        parsed = parser.Parse(
         "animation-base-value"_str,
+    auto own =
+        owe::fs::make_physical_fs(owe::fs::Path(rstd::cppstd::as_str(root.string()).unwrap()));
+    ASSERT_TRUE(own.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, std::move(assets).unwrap_unchecked()).is_ok());
+    ASSERT_TRUE(vfs.mount("/assets"_str, std::move(own).unwrap_unchecked()).is_ok());
+
+    wavsen::audio::SoundManager sound_manager;
+    owe::SceneParser            parser;
+    auto                        parsed = parser.Parse(
+        "fullscreen-effects"_str,
         rstd::ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
         rstd::mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
         rstd::mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound_manager)));
@@ -3074,6 +3146,15 @@ TEST(AnimationParsing, ALightsAnimationsFollowRelative) {
     EXPECT_FLOAT_EQ(metadata.source_extent[rstd::usize(1)], 4.0f);
     EXPECT_FLOAT_EQ(metadata.sample_extent[rstd::usize(0)], 64.0f);
     EXPECT_FLOAT_EQ(metadata.sample_extent[rstd::usize(1)], 2.0f);
+
+    auto* passthrough = scene.scene->RootMut()->FindByName("Passthrough"_str);
+    auto* sky         = scene.scene->RootMut()->FindByName("Sky"_str);
+    ASSERT_NE(passthrough, nullptr);
+    ASSERT_NE(sky, nullptr);
+    ASSERT_TRUE(passthrough->HasLayer());
+    ASSERT_TRUE(sky->HasLayer());
+    EXPECT_TRUE(passthrough->Layer()->SkipWhenNoRuntimeEffect());
+    EXPECT_FALSE(sky->Layer()->SkipWhenNoRuntimeEffect());
 
     std::filesystem::remove_all(root);
 }
