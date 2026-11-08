@@ -157,6 +157,10 @@ struct SceneLayerResources {
     Option<HashSet<String>>           authored_layer_names;
 };
 
+    // The scene's first layer of each image asset (createLayer copies its bindings).
+    HashMap<String, Arc<SceneNode>>   asset_layers;
+};
+
 struct SceneLayerBuildContext {
     SceneLayerBuildContext(Scene& owner, fs::VFS& filesystem, Arc<SceneLayerResources> resources)
         : scene(rstd::addressof(owner)),
