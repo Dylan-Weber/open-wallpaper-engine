@@ -87,6 +87,10 @@ struct SceneWallpaperConfig {
     PathBuf camera_eye_log;
 };
 
+    // Wallpaper Engine's "shadows" setting (low, medium, high, ultra)
+    ShadowQuality shadow_quality { ShadowQuality::Medium };
+};
+
 class SceneRuntimeController;
 
 class SceneWallpaper : NoCopy {
