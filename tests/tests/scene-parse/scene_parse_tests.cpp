@@ -2919,6 +2919,15 @@ TEST(LightParsing, CookieLightsTakeTheSpotCookieSlots) {
                 {"id": 2, "name": "Second", "light": "lspot", "outercone": 30, "innercone": 10,
                  "usecookie": true},
                 {"id": 3, "name": "Plain", "light": "lspot", "outercone": 30, "innercone": 10}
+// A light without an exponent falls off as (1 - distance / radius) squared in Wallpaper Engine
+// (model-light-point, model-light-spot): its exponent is 2, an authored one is kept.
+TEST(LightParsing, LightsWithoutAnExponentFallOffSquared) {
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        R"JSON({
+            "camera": {}, "general": {},
+            "objects": [
+                {"id": 1, "name": "Default", "light": "lpoint", "radius": 30},
+                {"id": 2, "name": "Authored", "light": "lpoint", "radius": 30, "exponent": 3}
             ]
         })JSON"_str,
         owe::wpscene::kSceneVersionUnknown);
@@ -3224,4 +3233,15 @@ TEST(AnimationParsing, ALightsAnimationsFollowRelative) {
     EXPECT_FALSE(lights[rstd::usize(2)]->desc().cookie);
     ASSERT_TRUE(scene.scene->LightCookieTexture().is_some());
     EXPECT_EQ(*scene.scene->LightCookieTexture(), "cookie/flashlight3"_str);
+}
+
+    owe::fs::VFS vfs;
+    auto         decoded = owe::wpscene::DecodeSceneObjects(
+        rstd::ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+        rstd::mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)));
+    ASSERT_EQ(decoded.len(), rstd::usize(2));
+    ASSERT_TRUE(decoded[rstd::usize(0)].is_Light());
+    ASSERT_TRUE(decoded[rstd::usize(1)].is_Light());
+    EXPECT_FLOAT_EQ(decoded[rstd::usize(0)].as_Light().value.exponent, 2.0f);
+    EXPECT_FLOAT_EQ(decoded[rstd::usize(1)].as_Light().value.exponent, 3.0f);
 }
