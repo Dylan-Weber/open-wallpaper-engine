@@ -23,6 +23,7 @@ struct SceneViewerArgs {
     PathBuf     cache_path;
     PathBuf     user_properties_path;
     PathBuf     camera_eye_log;
+    PathBuf     audio_spectrum_path;
     String      mouse_position;
     String      load_bench_output;
     String      texture_memory_output;
@@ -165,6 +166,12 @@ SceneViewerArgs ParseSceneViewerArgs(int argc, char** argv) {
             .long_name("script-clock"_str)
             .help(
                 "Run the scripts' Date from this moment (milliseconds since 1970) as the scene starts"_str));
+    auto audio_spectrum = command.add_arg(
+        Arg<String>::value("audio-spectrum"_str, string_parser())
+            .long_name("audio-spectrum"_str)
+            .help("Hold the audio spectrum still instead of listening: a JSON file of bands, "
+                  "{\"16\": {\"left\": [...], \"right\": [...]}} (16, 32 and/or 64)"_str)
+            .default_value(""_str));
     auto random_seed = command.add_arg(Arg<u64>::value("random-seed"_str, from_str_parser<u64>())
                                            .long_name("random-seed"_str)
                                            .help("Set the scene random seed"_str));
@@ -232,6 +239,7 @@ SceneViewerArgs ParseSceneViewerArgs(int argc, char** argv) {
         .cache_path            = PathBuf::from(Value(matches, cache_path).as_str()),
         .user_properties_path  = PathBuf::from(Value(matches, user_properties).as_str()),
         .camera_eye_log        = PathBuf::from(Value(matches, camera_eye_log).as_str()),
+        .audio_spectrum_path   = PathBuf::from(Value(matches, audio_spectrum).as_str()),
         .mouse_position        = Value(matches, mouse_position).clone(),
         .load_bench_output     = Value(matches, load_bench_output).clone(),
         .texture_memory_output = Value(matches, texture_memory_output).clone(),
