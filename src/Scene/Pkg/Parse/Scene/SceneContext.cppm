@@ -161,6 +161,10 @@ struct SceneLayerResources {
     HashMap<String, Arc<SceneNode>>   asset_layers;
 };
 
+    // The spot lights that project the light cookie: the first spotcookie-many with usecookie.
+    HashSet<i32>                      light_cookie_ids;
+};
+
 struct SceneLayerBuildContext {
     SceneLayerBuildContext(Scene& owner, fs::VFS& filesystem, Arc<SceneLayerResources> resources)
         : scene(rstd::addressof(owner)),

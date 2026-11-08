@@ -2990,3 +2990,19 @@ TEST(SceneParserScriptLookup, GetLayerOfAMissingNameReturnsNull) {
     EXPECT_FLOAT_EQ(probe->Translate().x(), 1.0f);
     EXPECT_FLOAT_EQ(probe->Translate().y(), 1.0f);
 }
+
+// A spot light projecting its cookie tells Lighting V1 so in its cone's w.
+TEST(LightUniformSource, MarksCookieSpotLights) {
+    auto                  node = Arc<owe::SceneNode>::make();
+    owe::SceneLight::Desc desc;
+    desc.type   = owe::SceneLightType::Spot;
+    desc.cookie = true;
+    owe::Scene scene;
+    auto       light = Box<owe::SceneLight>::make(desc);
+    light->setNode(node.as_ptr());
+    (void)scene.RegisterLight(rstd::move(light));
+    owe::LightUniformSource source(ref<owe::Scene>::from_raw_parts(&scene));
+    owe::SceneFrame         frame;
+    auto cones = scene_test::Capture(frame, source, owe::LightUniformOutput::ConeExponent);
+    EXPECT_FLOAT_EQ(cones[usize(3)], 1.0f);
+}
