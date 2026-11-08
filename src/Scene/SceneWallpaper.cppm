@@ -79,6 +79,11 @@ struct SceneWallpaperConfig {
     PathBuf camera_eye_log;
     // a reference's recorded frame times, stepped instead of 1 / fps while they last (--frame-times: ParseFrameTimes)
     Vec<f64> frame_times;
+    // Seconds of the scene's clock before scripts start (they read the scene's clock), and before
+    // camera paths start (they then run that much behind it); Wallpaper Engine starts both later in
+    // some wallpapers, as they load. 0 by default.
+    float script_start { 0.0f };
+    float camera_path_delay { 0.0f };
 };
 
 class SceneRuntimeController;

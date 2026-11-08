@@ -30,6 +30,8 @@ struct SceneViewerArgs {
     u32         capture_frame;
     Option<u64> random_seed;
     PathBuf     frame_times_path;
+    Option<f32> script_start;
+    Option<f32> camera_path_delay;
     Resolution  resolution;
     i32         fps;
     u32         msaa_samples;
@@ -166,6 +168,18 @@ SceneViewerArgs ParseSceneViewerArgs(int argc, char** argv) {
             .help("Step frame N by the Nth time of FILE (a JSON array of seconds, e.g. a reference's "
                   "recorded frames) instead of 1 / fps, then 1 / fps after the list"_str)
             .default_value(""_str));
+    auto script_start = command.add_arg(
+        Arg<f32>::value("script-start"_str, from_str_parser<f32>())
+            .long_name("script-start"_str)
+            .help("Start scripts at SECONDS of the scene's clock (Wallpaper Engine can start them "
+                  "late, as a wallpaper loads)"_str)
+            .value_name("SECONDS"_str));
+    auto camera_path_delay = command.add_arg(
+        Arg<f32>::value("camera-path-delay"_str, from_str_parser<f32>())
+            .long_name("camera-path-delay"_str)
+            .help("Start camera paths SECONDS after the scene's clock and run them that much "
+                  "behind it (as Wallpaper Engine does after loading)"_str)
+            .value_name("SECONDS"_str));
     auto load_bench_output =
         command.add_arg(Arg<String>::value("load-bench-output"_str, string_parser())
                             .long_name("load-bench-output"_str)
@@ -219,6 +233,8 @@ SceneViewerArgs ParseSceneViewerArgs(int argc, char** argv) {
         .capture_frame         = Value(matches, capture_frame),
         .random_seed           = OptionalValue(matches, random_seed),
         .frame_times_path      = PathBuf::from(Value(matches, frame_times).as_str()),
+        .script_start          = OptionalValue(matches, script_start),
+        .camera_path_delay     = OptionalValue(matches, camera_path_delay),
         .resolution            = Value(matches, resolution),
         .fps                   = Value(matches, fps),
         .msaa_samples          = Value(matches, msaa),
