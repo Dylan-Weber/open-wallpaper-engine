@@ -287,6 +287,36 @@ struct LayerImagePixelSet {
 // points from the image's centre in pixels, for the ones stored as 8-bit colour with or without alpha; None for a format
 // not read (the layer then emits from its texture's rectangle). A large image is sampled every few pixels.
 Option<LayerImagePixelSet> LayerImagePixels(const TexImageParser& textures, ref<str> name, float layer_alpha) {
+Vec<LayerImagePoint> LayerImageLattice(const unsigned char* data, int width, int height, int channels, bool bgra,
+                                       float layer_alpha) {
+    constexpr int        block = 4;
+    Vec<LayerImagePoint> points;
+    for (int top {}; top + block <= height; top += block) {
+        for (int left {}; left + block <= width; left += block) {
+            float sum[4] {};
+            for (int y = top; y < top + block; ++y) {
+                for (int x = left; x < left + block; ++x) {
+                    const auto* pixel = data + (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                                                static_cast<std::size_t>(x)) * static_cast<std::size_t>(channels);
+                    for (int c {}; c < 3; ++c) sum[c] += static_cast<float>(pixel[c]);
+                    sum[3] += channels == 4 ? static_cast<float>(pixel[3]) : 255.0f;
+                }
+            }
+            const float scale = 1.0f / (255.0f * static_cast<float>(block * block));
+            if (sum[3] * scale * layer_alpha < 0.5f) continue;
+            points.push(LayerImagePoint {
+                .x     = static_cast<float>(left + block / 2) - static_cast<float>(width) * 0.5f,
+                .y     = static_cast<float>(height) * 0.5f - static_cast<float>(top + block / 2),
+                .color = Eigen::Vector3f(sum[bgra ? 2 : 0], sum[1], sum[bgra ? 0 : 2]) * scale,
+            });
+        }
+    }
+    return points;
+}
+
+// The lattice of a layer's texture (LayerImageLattice), for one stored as 8-bit colour with or without alpha; None for a
+// format not read (the layer then emits from its texture's rectangle).
+Option<Vec<LayerImagePoint>> LayerImagePixels(const TexImageParser& textures, ref<str> name, float layer_alpha) {
     auto parsed = textures.Parse(name);
     if (parsed.is_err()) return None();
     const auto image = rstd::move(parsed).unwrap_unchecked();
@@ -324,6 +354,10 @@ Option<LayerImagePixelSet> LayerImagePixels(const TexImageParser& textures, ref<
     return Some(rstd::move(set));
 }
 
+    return Some(LayerImageLattice(reinterpret_cast<const unsigned char*>(base.data.get()), base.width, base.height, channels,
+                                  image->header.format == TextureFormat::BGRA8, layer_alpha));
+}
+
 // The layer a layerimage emitter emits from, by the object id of the particle object's emitterimage dependency: its
 // rectangle (a solid layer's size; for another image the size of its texture, whose pixels are not read), colour and
 // opacity (particles-layerimage).
@@ -339,6 +373,7 @@ Option<Arc<LayerImageSource>> BuildLayerImageSource(SceneParseContext& context, 
     owe::GetJsonValue(json, "color"_str, color, false);
     owe::GetJsonValue(json, "alpha"_str, alpha, false);
     Option<LayerImagePixelSet> texture_pixels;
+    Option<Vec<LayerImagePoint>> texture_pixels;
     if (! context.layer_resources->solid_layer_ids.contains(id)) {
         TexImageParser textures(context.vfs);
         String         model, material, texture;
@@ -384,6 +419,7 @@ Option<Arc<LayerImageSource>> BuildLayerImageSource(SceneParseContext& context, 
         auto& pixels = *texture_pixels;
         source.points = rstd::move(pixels.points);
         source.jitter = pixels.jitter;
+        source.points = rstd::move(*texture_pixels);
         if (source.points.is_empty()) source.alpha = 0.0f; // nothing in the image to emit from
     }
     return Some(Arc<LayerImageSource>::make(rstd::move(source)));
