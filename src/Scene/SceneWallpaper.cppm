@@ -91,6 +91,11 @@ struct SceneWallpaperConfig {
     ShadowQuality shadow_quality { ShadowQuality::Medium };
 };
 
+    // the moment (milliseconds since 1970) the scripts' Date reads when the scene starts; None: the
+    // system clock
+    Option<double> script_clock;
+};
+
 class SceneRuntimeController;
 
 class SceneWallpaper : NoCopy {
