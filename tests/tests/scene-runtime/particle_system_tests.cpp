@@ -1181,6 +1181,13 @@ TEST(ParticleSubSystem, DragSlowsEachFrameByItsLoss) {
 // capvelocity keeps a particle at or under maxspeed (particles-capvelocity: a stream thrown at 200
 // units/s and capped at 100 is spaced 25 units at 4 a second; owe ignored the operator).
 TEST(ParticleSubSystem, CapVelocityLimitsTheSpeed) {
+// reducemovementnearcontrolpoint slows particles near a control point like a drag: its full
+// reductioninner within distanceinner, falling to reductionouter at distanceouter by the squared
+// distance (particles-reduce-near: streams at 200 units/s through a control point, inner 50, outer
+// 150, reduction 1, 3 and 10; owe ignored the operator). A particle that stays within distanceinner
+// at reduction 10 goes 200/60 (1 - r^60) / (1 - r) = 23.3 units in a second of 60 frames,
+// r = 1 / (1 + 10/60).
+TEST(ParticleSubSystem, ReduceMovementNearControlPointSlowsLikeADrag) {
     owe::Scene             scene;
     auto                   mesh = Arc<owe::SceneMesh>::make();
     owe::ParticleSubSystem subsystem(scene,
@@ -1221,6 +1228,9 @@ TEST(ParticleSubSystem, CapVelocityLimitsTheSpeed) {
         usize()));
     subsystem.AddOperator(owe::ParticleParser::GenOperator(
         owe::ParseJson(R"({"name":"capvelocity","maxspeed":100})"_str).unwrap(),
+        owe::ParseJson(
+            R"({"name":"reducemovementnearcontrolpoint","controlpoint":0,"distanceinner":50,"distanceouter":150,"reductioninner":10,"reductionouter":0})"_str)
+            .unwrap(),
         modifiers.Clone(),
         subsystem,
         usize(1)));
@@ -1241,6 +1251,13 @@ TEST(ParticleColor, HsvToRgbGoesAroundTheHueCircle) {
     EXPECT_TRUE(owe::HsvToRgb(2.0 / 3.0, 1, 1).isApprox(Eigen::Vector3d(0, 0, 1)));
     EXPECT_TRUE(owe::HsvToRgb(1.0, 1, 1).isApprox(Eigen::Vector3d(1, 0, 0)));
     EXPECT_TRUE(owe::HsvToRgb(0.6, 0.5, 0.5).isApprox(Eigen::Vector3d(0.25, 0.35, 0.5)));
+}
+
+    for (int frame = 0; frame < 60; ++frame) subsystem.Tick(f64(1.0 / 60.0), false);
+
+    auto positions = subsystem.System().Instance(usize()).Binding().Read().Positions();
+    ASSERT_EQ(positions.len(), usize(1));
+    EXPECT_NEAR(positions[usize()].x(), 23.33f, 0.5f);
 }
 
 TEST(ParticleSubSystem, AppliesTurbulenceMaskAsAxisWeights) {
