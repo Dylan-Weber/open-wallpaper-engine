@@ -1676,6 +1676,9 @@ TEST(SceneParserText, ScriptSceneExposesTextWritesWithoutSourceInspection) {
 TEST(SceneScripts, DateFollowsTheScriptClock) {
     // a reference's scripts saw the VM's clock: a scene can run its scripts' Date, and
     // engine.timeOfDay, on a given clock that starts with the scene
+// Scripts can start later than the scene (Wallpaper Engine hadn't run Ocarina of Time's 2.6 s in),
+// but engine.runtime is the scene's clock all the same (its other wallpapers' scripts read g_Time).
+TEST(SceneScripts, StartAtTheScriptStart) {
     auto document = owe::wpscene::ParseSceneDocumentJson(
         R"JSON({
             "camera": {},
@@ -1686,6 +1689,10 @@ TEST(SceneScripts, DateFollowsTheScriptClock) {
                 "origin": {
                     "value": "0 0 0",
                     "script": "export function update(value) { const now = new Date(); value.x = (Date.now() - 1793000000000) / 1000; value.y = (now.getTime() - 1793000000000) / 1000; value.z = engine.timeOfDay * 86400 - (now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000); return value; }"
+                "name": "Mover",
+                "origin": {
+                    "value": "5 0 0",
+                    "script": "export function update(value) { value.x = engine.runtime; return value; }"
                 },
                 "angles": "0 0 0",
                 "scale": "1 1 1"
@@ -1699,6 +1706,7 @@ TEST(SceneScripts, DateFollowsTheScriptClock) {
     owe::SceneParser            parser;
     auto                        parsed = parser.Parse(
         "script-clock"_str,
+        "script-delay"_str,
         ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
         mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
         mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound_manager)));
@@ -1712,6 +1720,17 @@ TEST(SceneScripts, DateFollowsTheScriptClock) {
     EXPECT_NEAR(clock->Translate().x(), 7.5f, 1.0e-3f);
     EXPECT_NEAR(clock->Translate().y(), 7.5f, 1.0e-3f);
     EXPECT_NEAR(clock->Translate().z(), 0.0f, 0.05f);
+}
+
+    auto* mover = scene.scene->RootMut()->FindByName("Mover"_str);
+    ASSERT_NE(mover, nullptr);
+    scene.scene->SetScriptStart(2.0);
+
+    owe::script::TickSceneScripts(*scene.scene, owe::script::FrameInputs { .runtime = 1.0f });
+    EXPECT_FLOAT_EQ(mover->Translate().x(), 5.0f);
+
+    owe::script::TickSceneScripts(*scene.scene, owe::script::FrameInputs { .runtime = 3.5f });
+    EXPECT_FLOAT_EQ(mover->Translate().x(), 3.5f);
 }
 
 TEST(SceneParserText, AlignmentDoesNotMoveChildFrames) {
