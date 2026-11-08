@@ -80,6 +80,11 @@ struct SceneWallpaperConfig {
     Option<scene_audio::Buffers> fixed_audio;
 };
 
+    // a file each drawn frame adds the scene's clock and the camera's eye to ("t x y z"); empty:
+    // none
+    PathBuf camera_eye_log;
+};
+
 class SceneRuntimeController;
 
 class SceneWallpaper : NoCopy {
