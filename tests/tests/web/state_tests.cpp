@@ -187,7 +187,7 @@ TEST(WebState, PropertySnippetEscapesKey) {
 // CEF, VM 2026-11-08): owe defines each with the same type, so a page that calls one unguarded doesn't throw.
 TEST(WebState, PageApiSnippetDefinesWallpaperEnginesNames) {
     auto snippet = BuildPageApiSnippet();
-    for (auto name : { "wallpaperRegisterMediaPropertiesListener"_str,
+    array<ref<str>, 9> names { "wallpaperRegisterMediaPropertiesListener"_str,
                        "wallpaperRegisterMediaThumbnailListener"_str,
                        "wallpaperRegisterMediaPlaybackListener"_str,
                        "wallpaperRegisterMediaTimelineListener"_str,
@@ -195,11 +195,12 @@ TEST(WebState, PageApiSnippetDefinesWallpaperEnginesNames) {
                        "wallpaperGetUtilities"_str,
                        "wallpaperRequestRandomFileForProperty"_str,
                        "wallpaperOnVideoEnded"_str,
-                       "wallpaperRequestTakeScreenshotResponse"_str }) {
+                       "wallpaperRequestTakeScreenshotResponse"_str };
+    for (auto name : names) {
         auto definition = String::make("define('"_str);
         definition.push_str(name);
         definition.push_str("', function"_str);
-        EXPECT_TRUE(snippet.as_str().contains(definition.as_str())) << name.as_ptr();
+        EXPECT_TRUE(snippet.as_str().contains(definition.as_str()));
     }
     EXPECT_TRUE(snippet.as_str().contains("define('wallpaperMediaIntegration', {"_str));
     // a page's own definition wins
