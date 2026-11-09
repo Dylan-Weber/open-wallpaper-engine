@@ -77,6 +77,8 @@ struct SceneWallpaperConfig {
     // a file each drawn frame adds the scene's clock and the camera's eye to ("t x y z"); empty:
     // none
     PathBuf camera_eye_log;
+    // a reference's recorded frame times, stepped instead of 1 / fps while they last (--frame-times: ParseFrameTimes)
+    Vec<f64> frame_times;
 };
 
 class SceneRuntimeController;
