@@ -441,6 +441,11 @@ void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& mo
         RegisterPuppetLayer(context, node.as_ptr(), (*model_puppet_layer).clone());
     }
 
+    struct MorphBinding {
+        u32               material_slot;
+        const Mdl::Mesh* src;
+    };
+    Vec<MorphBinding> morph_bindings;
     for (const auto& mdl_mesh : mdl.meshes) {
         if (mdl_mesh.positions.is_empty()) continue;
 
@@ -560,12 +565,17 @@ void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& mo
         auto& submesh = mesh->Submeshes().last_mut().unwrap().get_mut();
         {
             auto span = SceneLoadSpan(context.load_bench, &SceneLoadProbeIds::model_mesh);
-            MdlParser::GenMeshFromMdl(
-                submesh, mdl_mesh, { texcoord_scale[usize()], texcoord_scale[usize(1)] });
+            MdlParser::GenMeshFromMdl(submesh,
+                                      mdl_mesh,
+                                      { texcoord_scale[usize()], texcoord_scale[usize(1)] },
+                                      {},
+                                      false);
         }
         submesh.material_slot = material_slot;
-        if (model_puppet_layer.is_some())
+        if (model_puppet_layer.is_some()) {
             MdlParser::BindDrawOrder(submesh, mdl_mesh, (*model_puppet_layer).clone());
+            morph_bindings.push(MorphBinding { material_slot, &mdl_mesh });
+        }
     }
 
     if (mesh->Submeshes().is_empty()) {
@@ -581,6 +591,14 @@ void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& mo
                                    .blend_mode;
             return u8(blend == BlendMode::Translucent || blend == BlendMode::Additive);
         });
+    // the sort above moved the submeshes: find each by its material slot
+    for (const auto& binding : morph_bindings) {
+        for (usize i {}; i < mesh->Submeshes().len(); ++i) {
+            if (mesh->Submeshes()[i].material_slot != binding.material_slot) continue;
+            MdlParser::BindMorph(
+                *context.scene, *mesh, i, *binding.src, (*model_puppet_layer).clone(), {}, true);
+        }
+    }
     node->AddMesh(mesh.clone());
     SetUniformConfig(context, node, rstd::move(svData));
     AssignNodeFieldAnimations(context, *node.as_ptr(), model_obj.field_bindings);

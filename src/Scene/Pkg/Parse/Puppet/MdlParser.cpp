@@ -934,14 +934,18 @@ bool ParseMDMP(fs::BinaryReader& f, Mdl& mdl, int version, ref<str> path) {
             for (auto& offset : shape.offsets) {
                 for (auto& v : offset) v = static_cast<rstd::int16_t>(f.ReadUint16());
             }
-            // the normals' and tangents' offsets aren't used yet
-            auto skip = [&](uint32_t flag) {
-                if ((mesh.flag_a & flag) == 0) return true;
+            // the normals' offsets move a model's normals; nothing reads the tangents' offsets
+            if (mesh.flag_a & MDL_MORPH_NORMALS) {
+                if (block(vertices * 6).is_none()) return false;
+                ResetDefault(shape.normals, usize(vertices));
+                for (auto& offset : shape.normals) {
+                    for (auto& v : offset) v = static_cast<rstd::int16_t>(f.ReadUint16());
+                }
+            }
+            if (mesh.flag_a & MDL_MORPH_TANGENTS) {
                 if (block(vertices * 6).is_none()) return false;
                 f.SeekSet(f.Tell() + vertices * 6);
-                return true;
-            };
-            if (! skip(MDL_MORPH_NORMALS) || ! skip(MDL_MORPH_TANGENTS)) return false;
+            }
             if (mesh.flag_a & MDL_MORPH_ALPHA) {
                 if (block(vertices * 2).is_none()) return false;
                 ResetDefault(shape.alpha, usize(vertices));
@@ -1230,7 +1234,8 @@ Option<usize> MdlParser::FindMeshByMaterial(const Mdl& mdl, ref<str> material_re
 }
 
 void MdlParser::GenMeshFromMdl(SceneMesh::Submesh& submesh, const Mdl::Mesh& src,
-                               array<float, 2> texcoord_scale, array<float, 3> position_offset) {
+                               array<float, 2> texcoord_scale, array<float, 3> position_offset,
+                               bool morph_alpha) {
     const size_t vert_num = src.positions.len().to_primitive();
     if (vert_num == 0) return;
     // Build the attribute list in a stable order. Skinning attrs come early so
@@ -1304,7 +1309,7 @@ void MdlParser::GenMeshFromMdl(SceneMesh::Submesh& submesh, const Mdl::Mesh& src
         }));
     }
 
-    if (HasMorph(src)) {
+    if (morph_alpha && HasMorph(src)) {
         // the blend shapes' alpha, white until they are weighed (BindMorph)
         specs.push(VertexAttrSpec(VAttr::Color));
         packers.push(VertexPacker::make([](size_t, float* dst) {
@@ -1364,6 +1369,11 @@ auto MdlParser::MakeMorph(const Mdl::Mesh& src, array<float, 3> position_offset)
         morph->index.push(index > 0.0f ? static_cast<rstd::uint32_t>(index) : 0u);
     morph->scale        = src.morph_scale;
     morph->vertex_count = src.morph_vertex_count;
+    if (src.normals.len() == src.positions.len()) {
+        for (const auto& normal : src.normals)
+            morph->rest_normals.push(
+                array<float, 3> { normal[usize(0)], normal[usize(1)], normal[usize(2)] });
+    }
     // wallpaper64.exe writes the shapes into the morph texture (offset and alpha, signed normalized
     // int16) only when flag_a has the alpha (0x1000); otherwise their texels stay zero
     const bool filled = (src.flag_a & MDL_MORPH_ALPHA) != 0;
@@ -1371,10 +1381,12 @@ auto MdlParser::MakeMorph(const Mdl::Mesh& src, array<float, 3> position_offset)
         Vec<float> alpha;
         if (filled) {
             morph->offsets.push(shape.offsets.clone());
+            morph->normals.push(shape.normals.clone());
             for (auto value : shape.alpha)
                 alpha.push(rstd::cmp::max(static_cast<float>(value) / 32767.0f, -1.0f));
         } else {
             morph->offsets.push(Vec<array<rstd::int16_t, 3>> {});
+            morph->normals.push(Vec<array<rstd::int16_t, 3>> {});
             for (rstd::uint32_t entry = 0; entry < src.morph_vertex_count; ++entry)
                 alpha.push(0.0f);
         }
@@ -1440,8 +1452,36 @@ auto MdlParser::MorphPositions(const MdlMorph& morph, slice<float> weights) -> V
     return positions;
 }
 
+auto MdlParser::MorphNormals(const MdlMorph& morph, slice<float> weights) -> Vec<float> {
+    Vec<float> normals;
+    if (morph.rest_normals.len() != morph.rest.len()) return normals;
+    normals.reserve(morph.rest_normals.len() * usize(3));
+    for (usize vertex {}; vertex < morph.rest_normals.len(); ++vertex) {
+        array<float, 3> normal = morph.rest_normals[vertex];
+        const auto      index  = morph.index[vertex];
+        if (index > 0 && index <= morph.vertex_count) {
+            const usize entry(index - 1);
+            for (usize shape {}; shape < rstd::cmp::min(weights.len(), morph.normals.len());
+                 ++shape) {
+                const auto& offsets = morph.normals[shape];
+                if (entry >= offsets.len() || weights[shape] == 0.0f) continue;
+                const float amount = weights[shape] * 3.465f / 32767.0f;
+                for (usize axis {}; axis < usize(3); ++axis)
+                    normal[axis] += amount * static_cast<float>(offsets[entry][axis]);
+            }
+            const float length = __builtin_sqrtf(normal[usize(0)] * normal[usize(0)] +
+                                           normal[usize(1)] * normal[usize(1)] +
+                                           normal[usize(2)] * normal[usize(2)]);
+            if (length > 0.0f)
+                for (usize axis {}; axis < usize(3); ++axis) normal[axis] /= length;
+        }
+        for (float value : normal) normals.push(float(value));
+    }
+    return normals;
+}
+
 void MdlParser::BindMorph(Scene& scene, SceneMesh& mesh, usize submesh, const Mdl::Mesh& src,
-                          Arc<PuppetLayer> layer, array<float, 3> position_offset) {
+                          Arc<PuppetLayer> layer, array<float, 3> position_offset, bool model) {
     auto morph = MakeMorph(src, position_offset);
     if (morph.is_none() || submesh >= mesh.Submeshes().len()) return;
     scene.RegisterTransformUpdater(
@@ -1449,7 +1489,8 @@ void MdlParser::BindMorph(Scene& scene, SceneMesh& mesh, usize submesh, const Md
                                           submesh,
                                           layer = rstd::move(layer),
                                           morph = rstd::move(*morph),
-                                          last  = Vec<float> {}](f64 time) mutable {
+                                          model,
+                                          last = Vec<float> {}](f64 time) mutable {
             auto weights = layer->MorphWeights(time.to_primitive());
             bool same    = weights.len() == last.len();
             for (usize i {}; same && i < weights.len(); ++i) same = weights[i] == last[i];
@@ -1457,11 +1498,17 @@ void MdlParser::BindMorph(Scene& scene, SceneMesh& mesh, usize submesh, const Md
             auto  positions = MorphPositions(*morph, weights.as_slice());
             auto& part      = target->Submeshes()[submesh];
             (void)part.vertex_arrays[usize()].SetVertex(WE_IN_POSITION, positions.as_slice());
-            Vec<float> colors;
-            for (float alpha : MorphAlpha(*morph, weights.as_slice())) {
-                for (float value : { 1.0f, 1.0f, 1.0f, alpha }) colors.push(float(value));
+            if (model) {
+                const auto normals = MorphNormals(*morph, weights.as_slice());
+                if (! normals.is_empty())
+                    (void)part.vertex_arrays[usize()].SetVertex(WE_IN_NORMAL, normals.as_slice());
+            } else {
+                Vec<float> colors;
+                for (float alpha : MorphAlpha(*morph, weights.as_slice())) {
+                    for (float value : { 1.0f, 1.0f, 1.0f, alpha }) colors.push(float(value));
+                }
+                (void)part.vertex_arrays[usize()].SetVertex(WE_IN_COLOR, colors.as_slice());
             }
-            (void)part.vertex_arrays[usize()].SetVertex(WE_IN_COLOR, colors.as_slice());
             part.PublishGeometry();
             target->SetDirty();
             last = rstd::move(weights);

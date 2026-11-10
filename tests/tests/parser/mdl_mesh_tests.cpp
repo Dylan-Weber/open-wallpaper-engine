@@ -1448,6 +1448,145 @@ TEST(MdlMesh, BlendShapeMeshesCarryAVertexColour) {
     EXPECT_EQ(**material.combos.get("VERTEXCOLOR"_str), i32(1));
 }
 
+// A 3D model's shapes carry normal offsets too (flag_a 0x400): the parser keeps them, three int16
+// a vertex, in the block after the position offsets.
+TEST(MdlMesh, BlendShapesKeepTheirNormalOffsets) {
+    auto    temporary = rstd::fs::TempDir::make("owe-mdl-mdmp-normals"_str).unwrap();
+    auto    root      = rstd::path::PathBuf::from(temporary.path().as_os_str().to_os_string());
+    Vec<u8> bytes;
+    auto    append = [&](ref<str> text) {
+        for (auto byte : text.as_bytes()) bytes.push(rstd::move(byte));
+    };
+    auto put = [&](auto value) {
+        const auto* raw = reinterpret_cast<const unsigned char*>(&value);
+        for (usize i {}; i < usize(sizeof value); ++i) bytes.push(u8(raw[i.to_primitive()]));
+    };
+    const std::uint32_t flag = 0x10000 | 0x8;
+    append("MDLV0017\0"_str);
+    put(std::int32_t(flag));
+    put(std::int32_t(1));
+    put(std::uint32_t(1));
+    append("materials/a.json\0"_str);
+    put(std::uint32_t(0x1400)); // flag_a: normal offsets and alpha
+    for (float bound : { 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f }) put(bound);
+    put(flag);
+    const float vertices[3][6] = { { 0, 0, 0, 0, 0, 0 },
+                                   { 1, 0, 0, 1, 1, 0 },
+                                   { 0, 1, 0, 2, 0, 1 } };
+    put(std::uint32_t(sizeof vertices));
+    for (const auto& vertex : vertices)
+        for (float value : vertex) put(value);
+    put(std::uint32_t(6));
+    for (std::uint16_t index : { 0, 1, 2 }) put(index);
+
+    append("MDMP0001\0"_str);
+    const usize end_at = bytes.len();
+    put(std::uint32_t(0));
+    put(std::uint16_t(1));
+    put(10.0f);
+    put(std::uint32_t(2));
+    put(std::uint32_t(7));
+    put(std::uint32_t(0));
+    append("Shape 7\0"_str);
+    put(std::uint32_t(12));
+    for (std::int16_t value : { 100, -200, 300, 0, 0, 32767 }) put(value);
+    put(std::uint32_t(12));
+    for (std::int16_t value : { 1, 2, 3, -4, -5, -6 }) put(value);
+    put(std::uint32_t(4));
+    for (std::int16_t value : { 32767, 16384 }) put(value);
+    const auto end = static_cast<std::uint32_t>(bytes.len().to_primitive());
+    for (usize i {}; i < usize(4); ++i)
+        bytes[end_at + i] = u8((end >> (8 * i.to_primitive())) & 255);
+
+    ASSERT_TRUE(rstd::fs::write(root.join("shapes.mdl"_str).as_path(), bytes.as_slice()).is_ok());
+    owe::fs::VFS vfs;
+    auto         mount = owe::fs::make_physical_fs(temporary.path());
+    ASSERT_TRUE(mount.is_ok());
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(mount).unwrap()).is_ok());
+    owe::Mdl mdl;
+    ASSERT_TRUE(owe::MdlParser::Parse("shapes.mdl"_str, vfs, mdl));
+    const auto& shape = mdl.meshes[usize()].morph_shapes[usize()];
+    ASSERT_EQ(shape.normals.len(), usize(2));
+    EXPECT_EQ(shape.normals[usize()][usize()], 1);
+    EXPECT_EQ(shape.normals[usize()][usize(2)], 3);
+    EXPECT_EQ(shape.normals[usize(1)][usize()], -4);
+    EXPECT_EQ(shape.normals[usize(1)][usize(2)], -6);
+    ASSERT_EQ(shape.alpha.len(), usize(2));
+    EXPECT_EQ(shape.alpha[usize(1)], 16384);
+}
+
+// generic4's MORPHING_NORMALS: normal = normalize(normal + 3.465 x sum(offset / 32767 x weight)) for
+// the morphed vertices; the scale does not enter, and the others keep their normal.
+TEST(MdlMesh, BlendShapesTurnTheirNormals) {
+    owe::Mdl::Mesh mesh;
+    for (float x : { 0.0f, 1.0f, 2.0f }) mesh.positions.push(array<float, 3> { x, 0.0f, 0.0f });
+    for (int vertex = 0; vertex < 3; ++vertex) mesh.normals.push(array<float, 3> { 0.0f, 0.0f, 1.0f });
+    for (float index : { 0.0f, 1.0f, 2.0f }) mesh.morph_indices.push(float(index));
+    mesh.flag_a             = 0x1400;
+    mesh.morph_scale        = 10.0f;
+    mesh.morph_vertex_count = 2;
+    for (int shape = 0; shape < 2; ++shape) {
+        auto& entry = mesh.morph_shapes.emplace_back();
+        for (int vertex = 0; vertex < 2; ++vertex) {
+            entry.offsets.push(array<rstd::int16_t, 3> {});
+            entry.alpha.push(rstd::int16_t(32767));
+        }
+        // vertex 1 leans towards +x in the first shape, vertex 2 towards +y in the second
+        entry.normals.push(array<rstd::int16_t, 3> { rstd::int16_t(shape == 0 ? 32767 : 0),
+                                                     rstd::int16_t(0),
+                                                     rstd::int16_t(0) });
+        entry.normals.push(array<rstd::int16_t, 3> {
+            rstd::int16_t(0), rstd::int16_t(shape == 1 ? 32767 : 0), rstd::int16_t(0) });
+    }
+    auto morph = owe::MdlParser::MakeMorph(mesh, {});
+    ASSERT_TRUE(morph.is_some());
+    const float weights[] = { 0.5f, 1.0f };
+    const auto  normals =
+        owe::MdlParser::MorphNormals(**morph, slice<float>::from_raw_parts(weights, usize(2)));
+    ASSERT_EQ(normals.len(), usize(9));
+    // not morphed
+    EXPECT_FLOAT_EQ(normals[usize(0)], 0.0f);
+    EXPECT_FLOAT_EQ(normals[usize(2)], 1.0f);
+    // index 1: (3.465 x 0.5, 0, 1) normalized
+    const float x = 3.465f * 0.5f, length = __builtin_sqrtf(x * x + 1.0f);
+    EXPECT_NEAR(normals[usize(3)], x / length, 1e-5f);
+    EXPECT_NEAR(normals[usize(5)], 1.0f / length, 1e-5f);
+    // index 2: (0, 3.465 x 1, 1) normalized
+    const float y = 3.465f, ylength = __builtin_sqrtf(y * y + 1.0f);
+    EXPECT_NEAR(normals[usize(7)], y / ylength, 1e-5f);
+    EXPECT_NEAR(normals[usize(8)], 1.0f / ylength, 1e-5f);
+    // at weight 0 every normal is its own
+    const float none[] = { 0.0f, 0.0f };
+    const auto  rest =
+        owe::MdlParser::MorphNormals(**morph, slice<float>::from_raw_parts(none, usize(2)));
+    for (usize vertex {}; vertex < usize(3); ++vertex) {
+        EXPECT_FLOAT_EQ(rest[vertex * usize(3)], 0.0f);
+        EXPECT_FLOAT_EQ(rest[vertex * usize(3) + usize(2)], 1.0f);
+    }
+}
+
+// generic4 reads no vertex colour: a model's blend shapes carry no alpha, so its mesh gets none,
+// where an image puppet's gets the alpha the shapes multiply in.
+TEST(MdlMesh, ModelBlendShapeMeshesHaveNoVertexColour) {
+    owe::Mdl::Mesh mesh;
+    for (float x : { 0.0f, 1.0f }) mesh.positions.push(array<float, 3> { x, 0.0f, 0.0f });
+    mesh.indices.push(array<uint32_t, 3> { 0u, 1u, 0u });
+    for (float index : { 1.0f, 0.0f }) mesh.morph_indices.push(float(index));
+    mesh.flag_a             = 0x1000;
+    mesh.morph_scale        = 1.0f;
+    mesh.morph_vertex_count = 1;
+    auto& shape             = mesh.morph_shapes.emplace_back();
+    shape.offsets.push(array<rstd::int16_t, 3> {});
+    shape.alpha.push(rstd::int16_t(0));
+
+    owe::SceneMesh::Submesh model;
+    owe::MdlParser::GenMeshFromMdl(model, mesh, { 1.0f, 1.0f }, {}, false);
+    EXPECT_TRUE(model.vertex_arrays[usize()].AttributeOffset(owe::VAttr::Color.name).is_none());
+    owe::SceneMesh::Submesh image;
+    owe::MdlParser::GenMeshFromMdl(image, mesh);
+    EXPECT_TRUE(image.vertex_arrays[usize()].AttributeOffset(owe::VAttr::Color.name).is_some());
+}
+
 TEST(MdlMesh, NativeMaterialPathsShareResolutionAndPreserveDefaults) {
     auto temporary = rstd::fs::TempDir::make("owe-mdl-material"_str).unwrap();
     auto root      = rstd::path::PathBuf::from(temporary.path().as_os_str().to_os_string());

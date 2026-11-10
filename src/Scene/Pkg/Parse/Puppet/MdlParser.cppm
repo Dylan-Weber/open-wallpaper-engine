@@ -56,7 +56,8 @@ struct Mdl {
             rstd::uint32_t               id { 0 };
             String                       name;
             Vec<array<rstd::int16_t, 3>> offsets;
-            Vec<rstd::int16_t>           alpha; // flag_a 0x1000: over 32767
+            Vec<array<rstd::int16_t, 3>> normals; // flag_a 0x400: over 32767
+            Vec<rstd::int16_t>           alpha;   // flag_a 0x1000: over 32767
         };
         float                         morph_scale { 0.0f };
         rstd::uint32_t                morph_vertex_count { 0 };
@@ -117,6 +118,10 @@ struct MdlMorph {
     rstd::uint32_t                    vertex_count { 0 };
     Vec<Vec<array<rstd::int16_t, 3>>> offsets;
     Vec<Vec<float>>                   alpha; // per shape, 0..1 a morphed vertex; empty: opaque
+    // A model's normals (generic4's MORPHING_NORMALS): each vertex's rest normal and, per shape,
+    // its normal offsets (empty without flag_a 0x400).
+    Vec<array<float, 3>>              rest_normals;
+    Vec<Vec<array<rstd::int16_t, 3>>> normals;
 };
 
 class MdlParser {
@@ -138,7 +143,7 @@ public:
     // mesh has bone weights.
     static void GenMeshFromMdl(SceneMesh::Submesh& submesh, const Mdl::Mesh& src,
                                array<float, 2> texcoord_scale  = { 1.0f, 1.0f },
-                               array<float, 3> position_offset = {});
+                               array<float, 3> position_offset = {}, bool morph_alpha = true);
 
     // Like GenMeshFromMdl, but the submesh draws only the parts whose `id` is
     // in `clip_part_ids` — used for clipping-mask submeshes that only cover the
@@ -152,6 +157,9 @@ public:
         -> Option<Arc<MdlMorph>>;
     // The positions (three floats a vertex) with the shapes at these weights.
     static auto MorphPositions(const MdlMorph&, slice<float> weights) -> Vec<float>;
+    // The normals (three floats a vertex) with the shapes at these weights, as a model's shader
+    // turns them: normalize(normal + 3.465 x sum(offset x weight)). Empty without normals.
+    static auto MorphNormals(const MdlMorph&, slice<float> weights) -> Vec<float>;
     // Each vertex's alpha with the shapes at these weights (1 for the vertices they don't move).
     static auto MorphAlpha(const MdlMorph&, slice<float> weights) -> Vec<float>;
     // A mesh with blend shapes draws with a vertex colour that carries their alpha (VERTEXCOLOR).
@@ -160,8 +168,10 @@ public:
     static void AddMorphMatInfo(wpscene::Material&, const Mdl::Mesh&);
     // Moves this submesh's vertices by the mesh's blend shapes every frame, as the puppet's
     // animation layers weigh them. Nothing for a mesh without blend shapes.
+    // A model's (`model`, generic4) move the positions and turn the normals but carry no alpha.
     static void BindMorph(Scene& scene, SceneMesh& mesh, usize submesh, const Mdl::Mesh& src,
-                          Arc<PuppetLayer> layer, array<float, 3> position_offset = {});
+                          Arc<PuppetLayer> layer, array<float, 3> position_offset = {},
+                          bool model = false);
 };
 
 } // namespace owe
