@@ -1453,19 +1453,3 @@ TEST(TextLayouter, AnOutlinedLetterOnAScaledLayerIsRasterisedAtItsScale) {
     EXPECT_NEAR(fine[usize()], plain[usize()], 1.0f);                   // the same width
     EXPECT_NEAR(fine[usize(1)] / plain[usize(1)], 4.0f, 0.5f);          // four times the pixels
 }
-
-TEST(TextDebugTmp, Print) {
-    auto source    = rstd::path::PathBuf::from(__FILE__ ""_str);
-    auto root      = source.as_path().parent().unwrap().parent().unwrap().parent().unwrap();
-    auto path      = rstd::path::PathBuf::from(root).join("fixtures/fonts/DejaVuSans.ttf"_str);
-    auto bytes     = rstd::fs::read(path.as_path()).unwrap();
-    auto resources = TextResources();
-    auto font      = resources->RegisterFont(bytes.as_slice()).unwrap();
-    auto layout    = resources->Layout({ .text = "O"_str, .source = Some(font), .size = 416.67 }).unwrap();
-    auto& g        = layout.glyphs()[usize()];
-    auto  un       = resources->Rasterize(layout.fonts()[usize(g.font)], g.glyph, 1).unwrap();
-    auto  hi       = resources->RasterizeHinted(font, g.glyph, 416.67, 416.67, 1, 0).unwrap();
-    printf("DBG glyph %d pos %f %f\n", int(g.glyph), g.position.x, g.position.y);
-    printf("DBG un: w %u h %u org %f %f ink %f %f %f %f scale %f\n", unsigned(un.width), unsigned(un.height), un.origin.x, un.origin.y, un.ink_left, un.ink_top, un.ink_right, un.ink_bottom, un.scale);
-    printf("DBG hi: w %u h %u org %f %f ink %f %f %f %f scale %f\n", unsigned(hi.width), unsigned(hi.height), hi.origin.x, hi.origin.y, hi.ink_left, hi.ink_top, hi.ink_right, hi.ink_bottom, hi.scale);
-}

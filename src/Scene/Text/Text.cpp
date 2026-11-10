@@ -5,8 +5,6 @@ module;
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_OUTLINE_H
-#include <cstdio>
-#include <cstdlib>
 
 module wescene.text;
 import eigen;
@@ -1650,7 +1648,7 @@ struct TextLayouter::Impl {
                 // 29 an em is 3 there, and 12 at 117), else the glyph as rasterised
                 auto shape = AtlasGlyph(atlas);
                 Option<AtlasGlyph> hinted_shape, hinted_grown;
-                if (hinted_font && cell.hint_size > 0 && ! getenv("OWE_NO_HINTED_OUTLINE")) {
+                if (hinted_font && cell.hint_size > 0) {
                     auto flat = resources->RasterizeHinted(
                         *font.source, glyph.glyph, cell.hint_size, size, rs);
                     auto grown_h = resources->RasterizeHinted(
@@ -1678,11 +1676,8 @@ struct TextLayouter::Impl {
                     return float(place.scale_y * y + place.offset_y - y);
                 };
                 const double sx = shape.origin.x / rs, sy = shape.origin.y / rs;
-                if (getenv("OWE_DBG_HINT"))
-                    fprintf(stderr, "DBG glyph %d size %f hint %f shape org %f %f w %u h %u atlas org %f %f w %u h %u box %f %f %f %f place %f %f %f %f\n", int(glyph.glyph), size, cell.hint_size, shape.origin.x, shape.origin.y, unsigned(shape.width), unsigned(shape.height), atlas.origin.x, atlas.origin.y, unsigned(atlas.width), unsigned(atlas.height), box[0], box[1], box[2], box[3], place.scale_x, place.offset_x, place.scale_y, place.offset_y);
-                const float  sleft = float(glyph.position.x + sx) - measured.text_width / 2;
-                const float  stop =
-                    measured.text_height / 2 - float(glyph.position.y - bounds.y + sy);
+                const float  sleft = left + float(sx - ox);
+                const float  stop  = top - float(sy - oy);
                 const double ow = shape.width / shape.scale, oh = shape.height / shape.scale;
                 const double gx = outline.origin.x / rs, gy = outline.origin.y / rs;
                 const double gw = outline.width / outline.scale,
