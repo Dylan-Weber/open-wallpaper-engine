@@ -1356,7 +1356,7 @@ void MdlParser::GenMeshFromMdl(SceneMesh::Submesh& submesh, const Mdl::Mesh& src
     submesh.PublishGeometry();
 }
 
-auto MdlParser::MakeMorph(const Mdl::Mesh& src, array<float, 3> position_offset)
+auto MdlParser::MakeMorph(const Mdl::Mesh& src, array<float, 3> position_offset, bool model)
     -> Option<Arc<MdlMorph>> {
     if (! HasMorph(src)) return None();
     auto morph = Arc<MdlMorph>::make();
@@ -1364,6 +1364,11 @@ auto MdlParser::MakeMorph(const Mdl::Mesh& src, array<float, 3> position_offset)
         morph->rest.push(array<float, 3> { position[usize(0)] + position_offset[usize(0)],
                                            position[usize(1)] + position_offset[usize(1)],
                                            position[usize(2)] + position_offset[usize(2)] });
+    }
+    if (src.morph_indices.is_empty()) {
+        // the editor's 3D models: no morph index, the shapes hold an entry for every vertex in order
+        for (usize vertex {}; vertex < src.positions.len(); ++vertex)
+            morph->index.push(static_cast<rstd::uint32_t>(vertex.to_primitive()) + 1u);
     }
     for (float index : src.morph_indices)
         morph->index.push(index > 0.0f ? static_cast<rstd::uint32_t>(index) : 0u);
@@ -1376,7 +1381,7 @@ auto MdlParser::MakeMorph(const Mdl::Mesh& src, array<float, 3> position_offset)
     }
     // wallpaper64.exe writes the shapes into the morph texture (offset and alpha, signed normalized
     // int16) only when flag_a has the alpha (0x1000); otherwise their texels stay zero
-    const bool filled = (src.flag_a & MDL_MORPH_ALPHA) != 0;
+    const bool filled = model || (src.flag_a & MDL_MORPH_ALPHA) != 0;
     for (const auto& shape : src.morph_shapes) {
         Vec<float> alpha;
         if (filled) {
@@ -1417,7 +1422,11 @@ auto MdlParser::MorphAlpha(const MdlMorph& morph, slice<float> weights) -> Vec<f
 }
 
 bool MdlParser::HasMorph(const Mdl::Mesh& src) {
-    return ! src.morph_shapes.is_empty() && src.morph_indices.len() == src.positions.len();
+    if (src.morph_shapes.is_empty()) return false;
+    // image puppets: a morph index in every vertex; the editor's 3D models: none, and a shape
+    // entry for every vertex
+    return src.morph_indices.len() == src.positions.len() ||
+           (src.morph_indices.is_empty() && usize(src.morph_vertex_count) == src.positions.len());
 }
 
 void MdlParser::AddMorphShaderInfo(ShaderInfo& info, const Mdl::Mesh& src) {
@@ -1482,7 +1491,7 @@ auto MdlParser::MorphNormals(const MdlMorph& morph, slice<float> weights) -> Vec
 
 void MdlParser::BindMorph(Scene& scene, SceneMesh& mesh, usize submesh, const Mdl::Mesh& src,
                           Arc<PuppetLayer> layer, array<float, 3> position_offset, bool model) {
-    auto morph = MakeMorph(src, position_offset);
+    auto morph = MakeMorph(src, position_offset, model);
     if (morph.is_none() || submesh >= mesh.Submeshes().len()) return;
     scene.RegisterTransformUpdater(
         Box<dyn<FnMut<void(f64)>>>::make([target = &mesh,

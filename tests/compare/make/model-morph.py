@@ -1,21 +1,18 @@
-# model-morph: a skinned strip as a 3D model object (generic4) whose blend shapes move its vertices. Wallpaper Engine
-# morphs a model's positions by scale x weight x offset and its normals by normalize(n + 3.465 x sum(normal offset x
-# weight)); nothing morphs the tangents or the alpha. The strips: a shape at weight 1 and 0.5 (the last column is not
-# morphed); two shapes that add up; offsets without the alpha flag (0x1000, which an image puppet needs to fill its
-# morph texture: whether a model needs it too is part of what this probe measures); and two lit strips, one whose
-# shape turns the normals (0x400) and one that keeps them, under a directional light.
+# model-morph: a skinned strip as a 3D model object (generic4) whose blend shapes move its vertices, written the way the
+# editor writes a 3D model imported from an FBX (strip2, 2026-11-10): three-float positions with no morph index, a shape
+# entry for every vertex in order, mesh flag_a 0x400 (normal offsets) and no alpha. generic4 morphs a model's positions by
+# scale x weight x offset and its normals by normalize(n + 3.465 x sum(normal offset x weight)); nothing morphs tangents
+# or alpha. The strips: no shapes (control), a shape at weight 0, 1 and 0.5; two shapes that add up; offsets with flag_a 0;
+# and two lit strips, one whose shape turns the normals and one that keeps them, under a directional light.
 w = Scene3D('model-morph', "a 3D model's blend shapes", ambient='0.15 0.15 0.15', clear='0 0 0')
 columns = 9
 width, height = 6.0, 1.0
 vertices, indices = strip_mesh(width=width, height=height, columns=columns)
-# the shapes move every vertex but the last column's two
-index = [0 if number % columns == columns - 1 else 1 + (number // columns) * (columns - 1) + number % columns
-         for number in range(len(vertices))]
-count = max(index)
+count = len(vertices)  # the editor's shapes hold every vertex
 still = [((0, 0, 0), (0, 0, 0), (1, 1, 1))] * 4
 bones = [('root', None, (0, 0, 0)), ('end', 0, (width / 2, 0, 0))]
 tilt = (0.9 / 3.465, 0, -0.6 / 3.465)  # normal offset (the shader adds 3.465 times it): towards +x
-ramp = [(entry % (columns - 1)) / (columns - 1) for entry in range(count)]  # 0 .. 0.875 along the strip
+ramp = [(entry % columns) / (columns - 1) for entry in range(count)]  # 0 .. 1 along the strip
 
 def shape(up=0.0, normals=None, along=0.0):
     return {"offsets": [(along * ramp[entry], up, 0) for entry in range(count)], "alpha": [1.0] * count,
@@ -26,16 +23,16 @@ def weights(*values):
 
 cells = [
     ('control: no blend shapes', None, None, None, False),
-    ('one shape at weight 0', 0x1000, [shape(up=1.2)], weights(0.0), False),
-    ('one shape, weight 1', 0x1000, [shape(up=1.2)], weights(1.0), False),
-    ('one shape, weight 0.5', 0x1000, [shape(up=1.2)], weights(0.5), False),
-    ('two shapes added', 0x1000, [shape(up=0.8), shape(up=0.6, along=0.8)], weights(1.0, 1.0), False),
+    ('one shape at weight 0', 0x400, [shape(up=1.2)], weights(0.0), False),
+    ('one shape, weight 1', 0x400, [shape(up=1.2)], weights(1.0), False),
+    ('one shape, weight 0.5', 0x400, [shape(up=1.2)], weights(0.5), False),
+    ('two shapes added', 0x400, [shape(up=0.8), shape(up=0.6, along=0.8)], weights(1.0, 1.0), False),
     ('offsets without the alpha flag', 0x0, [shape(up=1.2)], weights(1.0), False),
-    ('lit, normals turned', 0x1400, [shape(normals=[tilt] * count)], weights(1.0), True),
-    ('lit, normals kept', 0x1000, [shape()], weights(1.0), True),
+    ('lit, normals turned', 0x400, [shape(normals=[tilt] * count)], weights(1.0), True),
+    ('lit, normals kept', 0x400, [shape()], weights(1.0), True),
 ]
 for i, (title, flags, shapes, curves, lit) in enumerate(cells):
-    morph = {"index": index, "scale": 3.0, "flags": flags, "shapes": shapes} if shapes else None
+    morph = {"model": True, "scale": 3.0, "flags": flags, "shapes": shapes} if shapes else None
     if curves is None:
         curves = []
     write_binary('model-morph/models/cell%d.mdl' % i, puppet_mdl(

@@ -153,7 +153,9 @@ public:
                                       array<float, 2>       texcoord_scale = { 1.0f, 1.0f });
     static void BindDrawOrder(SceneMesh::Submesh&, const Mdl::Mesh&, Arc<PuppetLayer>);
     // A mesh's blend shapes, or None without any.
-    static auto MakeMorph(const Mdl::Mesh&, array<float, 3> position_offset)
+    // `model`: a 3D model's shapes (the editor's layout: no morph indices, an entry per vertex), whose
+    // offsets are used without the alpha flag.
+    static auto MakeMorph(const Mdl::Mesh&, array<float, 3> position_offset, bool model = false)
         -> Option<Arc<MdlMorph>>;
     // The positions (three floats a vertex) with the shapes at these weights.
     static auto MorphPositions(const MdlMorph&, slice<float> weights) -> Vec<float>;

@@ -1587,6 +1587,49 @@ TEST(MdlMesh, ModelBlendShapeMeshesHaveNoVertexColour) {
     EXPECT_TRUE(image.vertex_arrays[usize()].AttributeOffset(owe::VAttr::Color.name).is_some());
 }
 
+// What the editor writes for a 3D model (strip2, imported from an FBX): three-float positions with
+// no morph index, flag_a 0x400 (no alpha), and a shape entry for every vertex, in vertex order.
+// A model's offsets are used whether or not the mesh has the image puppets' alpha flag.
+TEST(MdlMesh, ModelBlendShapesAreIndexedByVertex) {
+    owe::Mdl::Mesh mesh;
+    for (float x : { 0.0f, 1.0f, 2.0f }) mesh.positions.push(array<float, 3> { x, 0.0f, 0.0f });
+    for (int vertex = 0; vertex < 3; ++vertex) mesh.normals.push(array<float, 3> { 0.0f, 0.0f, 1.0f });
+    mesh.flag_a             = 0x400;
+    mesh.morph_scale        = 2.0f;
+    mesh.morph_vertex_count = 3;
+    auto& shape             = mesh.morph_shapes.emplace_back();
+    for (int vertex = 0; vertex < 3; ++vertex) {
+        shape.offsets.push(array<rstd::int16_t, 3> {
+            rstd::int16_t(0), rstd::int16_t(vertex == 1 ? 32767 : 0), rstd::int16_t(0) });
+        shape.normals.push(array<rstd::int16_t, 3> {
+            rstd::int16_t(vertex == 2 ? 32767 : 0), rstd::int16_t(0), rstd::int16_t(0) });
+    }
+    EXPECT_TRUE(owe::MdlParser::HasMorph(mesh));
+    EXPECT_TRUE(owe::MdlParser::MakeMorph(mesh, {}, true).is_some());
+    auto morph = owe::MdlParser::MakeMorph(mesh, {}, true);
+    ASSERT_TRUE(morph.is_some());
+    const float weights[] = { 0.5f };
+    const auto  weight    = slice<float>::from_raw_parts(weights, usize(1));
+    const auto  moved     = owe::MdlParser::MorphPositions(**morph, weight);
+    ASSERT_EQ(moved.len(), usize(9));
+    EXPECT_FLOAT_EQ(moved[usize(1)], 0.0f);
+    EXPECT_FLOAT_EQ(moved[usize(4)], 1.0f); // vertex 1: 2 x 0.5 up
+    EXPECT_FLOAT_EQ(moved[usize(7)], 0.0f);
+    const auto normals = owe::MdlParser::MorphNormals(**morph, weight);
+    ASSERT_EQ(normals.len(), usize(9));
+    const float x = 3.465f * 0.5f, length = __builtin_sqrtf(x * x + 1.0f);
+    EXPECT_NEAR(normals[usize(6)], x / length, 1e-5f); // vertex 2
+    EXPECT_NEAR(normals[usize(8)], 1.0f / length, 1e-5f);
+    // image puppets keep needing the alpha flag for their offsets; a model's morph does not
+    mesh.flag_a = 0x0;
+    auto plain  = owe::MdlParser::MakeMorph(mesh, {}, false);
+    ASSERT_TRUE(plain.is_some());
+    EXPECT_FLOAT_EQ(owe::MdlParser::MorphPositions(**plain, weight)[usize(4)], 0.0f);
+    auto model = owe::MdlParser::MakeMorph(mesh, {}, true);
+    ASSERT_TRUE(model.is_some());
+    EXPECT_FLOAT_EQ(owe::MdlParser::MorphPositions(**model, weight)[usize(4)], 1.0f);
+}
+
 TEST(MdlMesh, NativeMaterialPathsShareResolutionAndPreserveDefaults) {
     auto temporary = rstd::fs::TempDir::make("owe-mdl-material"_str).unwrap();
     auto root      = rstd::path::PathBuf::from(temporary.path().as_os_str().to_os_string());

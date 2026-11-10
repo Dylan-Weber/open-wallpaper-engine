@@ -76,11 +76,14 @@ def puppet_mdl(material, vertices, indices, bones, animations=(), shading=False,
     morph: the mesh's blend shapes, as Wallpaper Engine's editor writes them (Reze, Workshop 3686252018), a dict:
     "index" (per vertex: 0, or 1..V for the V vertices the shapes move), "scale" (an offset of 32767 moves this far),
     "flags" (the mesh's morph flags: 0x400 normal offsets, 0x1000 a per-vertex alpha; the editor always sets 0x1000),
-    "shapes" (each a dict of "offsets", V (x, y, z) in scene units, and "alpha" and "normals" as the flags need)."""
+    "shapes" (each a dict of "offsets", V (x, y, z) in scene units, and "alpha" and "normals" as the flags need);
+    "model": True writes what the editor writes for a 3D model (strip2, an FBX import): three-float positions, no
+    index, and every vertex in each shape (so "index" is not needed)."""
     flags = 0x1 | 0x8 | 0x800000 | 0x1000000  # positions, texture coordinates, bone numbers and weights
     if shading:
         flags |= 0x2 | 0x4  # and a normal and a tangent
-    if morph:
+    editor = bool(morph and morph.get("model"))
+    if morph and not editor:
         flags = flags & ~0x1 | 0x10000  # a four-float position in place of the three: w is the blend shape index
     weighted = morph is not None and any(len(animation) > 3 for animation in animations)
     data = b'MDLV0013\0' + struct.pack('<iII', flags, 1, 1)
@@ -88,7 +91,7 @@ def puppet_mdl(material, vertices, indices, bones, animations=(), shading=False,
     body = b''
     for number, (x, y, z, u, v, blend, weight) in enumerate(vertices):
         body += struct.pack('<3f', x, y, z)
-        if morph:
+        if morph and not editor:
             body += struct.pack('<f', morph["index"][number])
         if shading:
             body += struct.pack('<3f', 0, 0, 1) + struct.pack('<4f', 1, 0, 0, 1)
@@ -142,7 +145,7 @@ def puppet_mdl(material, vertices, indices, bones, animations=(), shading=False,
     if morph:
         # MDMP: per mesh a u16 shape count, the scale and V; per shape its id, a zero, its name, then length-prefixed
         # int16 blocks over 32767: the offsets (in units of the scale), the normal offsets, the alpha
-        count = len(morph["index"]) and max(morph["index"])
+        count = len(vertices) if editor else len(morph["index"]) and max(morph["index"])
         block = struct.pack('<HfI', len(morph["shapes"]), morph["scale"], count)
         def int16s(values):
             packed = [max(-32767, min(32767, round(value * 32767))) for value in values]
