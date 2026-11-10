@@ -25,9 +25,9 @@
   },
   "objects": [
     {
-      "name": "strip 0: one shape, weight 1",
+      "name": "strip 0: control: no blend shapes",
       "model": "models/cell0.mdl",
-      "origin": "-5.5 3.6 0",
+      "origin": "-5.5 4.2 0",
       "angles": "0 0 0",
       "scale": "1 1 1",
       "animationlayers": [
@@ -48,9 +48,9 @@
       "visible": true
     },
     {
-      "name": "strip 1: one shape, weight 0.5",
+      "name": "strip 1: one shape at weight 0",
       "model": "models/cell1.mdl",
-      "origin": "5.5 3.6 0",
+      "origin": "5.5 4.2 0",
       "angles": "0 0 0",
       "scale": "1 1 1",
       "animationlayers": [
@@ -71,9 +71,9 @@
       "visible": true
     },
     {
-      "name": "strip 2: two shapes added",
+      "name": "strip 2: one shape, weight 1",
       "model": "models/cell2.mdl",
-      "origin": "-5.5 0 0",
+      "origin": "-5.5 1.4 0",
       "angles": "0 0 0",
       "scale": "1 1 1",
       "animationlayers": [
@@ -94,9 +94,9 @@
       "visible": true
     },
     {
-      "name": "strip 3: offsets without the alpha flag",
+      "name": "strip 3: one shape, weight 0.5",
       "model": "models/cell3.mdl",
-      "origin": "5.5 0 0",
+      "origin": "5.5 1.4 0",
       "angles": "0 0 0",
       "scale": "1 1 1",
       "animationlayers": [
@@ -117,9 +117,9 @@
       "visible": true
     },
     {
-      "name": "strip 4: lit, normals turned",
+      "name": "strip 4: two shapes added",
       "model": "models/cell4.mdl",
-      "origin": "-5.5 -3.6 0",
+      "origin": "-5.5 -1.4 0",
       "angles": "0 0 0",
       "scale": "1 1 1",
       "animationlayers": [
@@ -140,9 +140,9 @@
       "visible": true
     },
     {
-      "name": "strip 5: lit, normals kept",
+      "name": "strip 5: offsets without the alpha flag",
       "model": "models/cell5.mdl",
-      "origin": "5.5 -3.6 0",
+      "origin": "5.5 -1.4 0",
       "angles": "0 0 0",
       "scale": "1 1 1",
       "animationlayers": [
@@ -163,6 +163,52 @@
       "visible": true
     },
     {
+      "name": "strip 6: lit, normals turned",
+      "model": "models/cell6.mdl",
+      "origin": "-5.5 -4.2 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "animationlayers": [
+        {
+          "animation": 1,
+          "additive": false,
+          "blend": 1.0,
+          "blendin": false,
+          "blendout": false,
+          "blendtime": 0.5,
+          "rate": 1.0,
+          "visible": true,
+          "id": 100,
+          "name": "shapes"
+        }
+      ],
+      "id": 7,
+      "visible": true
+    },
+    {
+      "name": "strip 7: lit, normals kept",
+      "model": "models/cell7.mdl",
+      "origin": "5.5 -4.2 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "animationlayers": [
+        {
+          "animation": 1,
+          "additive": false,
+          "blend": 1.0,
+          "blendin": false,
+          "blendout": false,
+          "blendtime": 0.5,
+          "rate": 1.0,
+          "visible": true,
+          "id": 100,
+          "name": "shapes"
+        }
+      ],
+      "id": 8,
+      "visible": true
+    },
+    {
       "name": "directional",
       "light": "ldirectional",
       "origin": "0 0 5",
@@ -171,11 +217,11 @@
       "radius": 30,
       "angles": "0 1.5708 0",
       "scale": "1 1 1",
-      "id": 7,
+      "id": 9,
       "visible": true
     },
     {
-      "id": 8,
+      "id": 10,
       "name": "owe clock probe",
       "image": "models/util/fullscreenlayer.json",
       "origin": "0 0 0",
@@ -187,12 +233,12 @@
       "effects": [
         {
           "file": "effects/oweclock/effect.json",
-          "id": 9,
+          "id": 11,
           "name": "oweclock",
           "visible": true,
           "passes": [
             {
-              "id": 10,
+              "id": 12,
               "constantshadervalues": {
                 "scriptframe": {
                   "script": "'use strict';\n\nexport function update(value) {\n\treturn Math.floor(engine.runtime * 30 + 0.5);\n}\n",

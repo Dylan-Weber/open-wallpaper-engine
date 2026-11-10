@@ -7,7 +7,7 @@
       "depthtest": "enabled",
       "depthwrite": "enabled",
       "combos": {
-        "LIGHTING": 1,
+        "LIGHTING": 0,
         "REFLECTION": 0,
         "RIMLIGHTING": 0,
         "SHADINGGRADIENT": 0

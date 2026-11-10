@@ -25,6 +25,8 @@ def weights(*values):
     return [[value] * 4 for value in values]
 
 cells = [
+    ('control: no blend shapes', None, None, None, False),
+    ('one shape at weight 0', 0x1000, [shape(up=1.2)], weights(0.0), False),
     ('one shape, weight 1', 0x1000, [shape(up=1.2)], weights(1.0), False),
     ('one shape, weight 0.5', 0x1000, [shape(up=1.2)], weights(0.5), False),
     ('two shapes added', 0x1000, [shape(up=0.8), shape(up=0.6, along=0.8)], weights(1.0, 1.0), False),
@@ -33,16 +35,18 @@ cells = [
     ('lit, normals kept', 0x1000, [shape()], weights(1.0), True),
 ]
 for i, (title, flags, shapes, curves, lit) in enumerate(cells):
-    morph = {"index": index, "scale": 3.0, "flags": flags, "shapes": shapes}
+    morph = {"index": index, "scale": 3.0, "flags": flags, "shapes": shapes} if shapes else None
+    if curves is None:
+        curves = []
     write_binary('model-morph/models/cell%d.mdl' % i, puppet_mdl(
-        'materials/cell%d.json' % i, vertices, indices, bones, [('shapes', 30.0, [still, still], curves)],
+        'materials/cell%d.json' % i, vertices, indices, bones, [('shapes', 30.0, [still, still], *([curves] if curves else []))],
         shading=True, morph=morph))
     w.files['materials/cell%d.json' % i] = {"passes": [{
         "shader": "generic4", "blending": "normal", "cullmode": "nocull", "depthtest": "enabled",
         "depthwrite": "enabled",
         "combos": {"LIGHTING": 1 if lit else 0, "REFLECTION": 0, "RIMLIGHTING": 0, "SHADINGGRADIENT": 0},
         "constantshadervalues": {"color": "0.9 0.9 0.9", "alpha": 1.0}, "textures": [None]}]}
-    x, y = (-5.5, 5.5)[i % 2], 3.6 - 3.6 * (i // 2)
+    x, y = (-5.5, 5.5)[i % 2], 4.2 - 2.8 * (i // 2)
     w.add({"name": "strip %d: %s" % (i, title), "model": 'models/cell%d.mdl' % i, "origin": vec(x, y, 0),
            "angles": "0 0 0", "scale": "1 1 1",
            "animationlayers": [{"animation": 1, "additive": False, "blend": 1.0, "blendin": False,
