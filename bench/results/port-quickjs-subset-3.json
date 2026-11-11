@@ -1,0 +1,104 @@
+{
+ "label": "quickjs-3",
+ "viewer": "/home/dylan/code/wallpaper-engine/owe-sm/build/release/bin/owe-sceneviewer/SceneViewer",
+ "gpu": "nvidia",
+ "gpu_idle_mb": 30,
+ "results": [
+  {
+   "name": "littlebigplanet",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "ms_per_frame": 17.701,
+   "fps_max": 56.5,
+   "cpu_ms_per_frame": 15.839,
+   "load_s": 1.97,
+   "rss_mb": 491,
+   "gpu_mem_mb": 196,
+   "gpu_util_pct": 15
+  },
+  {
+   "name": "ocarina-of-time",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "ms_per_frame": 41.876,
+   "fps_max": 23.9,
+   "cpu_ms_per_frame": 35.713,
+   "load_s": 3.31,
+   "rss_mb": 516,
+   "gpu_mem_mb": 220,
+   "gpu_util_pct": 20
+  },
+  {
+   "name": "reze",
+   "category": "effects",
+   "size": "1920x1080",
+   "ms_per_frame": 7.775,
+   "fps_max": 128.6,
+   "cpu_ms_per_frame": 5.071,
+   "load_s": 1.51,
+   "rss_mb": 509,
+   "gpu_mem_mb": 581,
+   "gpu_util_pct": 40
+  },
+  {
+   "name": "pixels-100-text",
+   "category": "text",
+   "size": "1920x1080",
+   "ms_per_frame": 5.612,
+   "fps_max": 178.2,
+   "cpu_ms_per_frame": 5.404,
+   "load_s": 1.42,
+   "rss_mb": 413,
+   "gpu_mem_mb": 115,
+   "gpu_util_pct": 14
+  },
+  {
+   "name": "lonely-cat",
+   "category": "text",
+   "size": "1920x1080",
+   "ms_per_frame": 4.324,
+   "fps_max": 231.3,
+   "cpu_ms_per_frame": 3.467,
+   "load_s": 1.57,
+   "rss_mb": 534,
+   "gpu_mem_mb": 337,
+   "gpu_util_pct": 24
+  },
+  {
+   "name": "arknights",
+   "category": "scripts",
+   "size": "1920x1080",
+   "ms_per_frame": 8.02,
+   "fps_max": 124.7,
+   "cpu_ms_per_frame": 6.193,
+   "load_s": 1.52,
+   "rss_mb": 485,
+   "gpu_mem_mb": 647,
+   "gpu_util_pct": 30
+  },
+  {
+   "name": "outer-wilds-solar",
+   "category": "scripts",
+   "size": "1920x1080",
+   "ms_per_frame": 1.867,
+   "fps_max": 535.5,
+   "cpu_ms_per_frame": 1.456,
+   "load_s": 1.34,
+   "rss_mb": 496,
+   "gpu_mem_mb": 471,
+   "gpu_util_pct": 28
+  },
+  {
+   "name": "more-physics",
+   "category": "physics",
+   "size": "1920x1080",
+   "ms_per_frame": 226.916,
+   "fps_max": 4.4,
+   "cpu_ms_per_frame": 226.3,
+   "load_s": 2.43,
+   "rss_mb": 510,
+   "gpu_mem_mb": 185,
+   "gpu_util_pct": 6
+  }
+ ]
+}

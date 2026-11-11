@@ -1,0 +1,70 @@
+{
+ "quickjs-ng -O3": {
+  "mean": 179.34416783333333,
+  "p50": 199.0942,
+  "p99": 244.5991,
+  "max": 265.7308,
+  "over16_first300": 300,
+  "over8_first300": 300,
+  "first10": 205.38081,
+  "last100": 111.149438,
+  "peak_mb": 30.9,
+  "end": "bodies 705 meany 1.658 maxy 20.000 asleep 440 contacts 54 stepnumber 600 layersMeanY 0.474 sceneLayers 503 meshUploads 600",
+  "all_means": [
+   179.088,
+   179.344,
+   182.047
+  ]
+ },
+ "quickjs-ng PGO+LTO": {
+  "mean": 154.66568633333333,
+  "p50": 169.1734,
+  "p99": 208.93,
+  "max": 221.5201,
+  "over16_first300": 300,
+  "over8_first300": 300,
+  "first10": 176.5292,
+  "last100": 96.477983,
+  "peak_mb": 30.7,
+  "end": "bodies 705 meany 1.658 maxy 20.000 asleep 440 contacts 54 stepnumber 600 layersMeanY 0.474 sceneLayers 503 meshUploads 600",
+  "all_means": [
+   153.909,
+   157.062,
+   154.666
+  ]
+ },
+ "spidermonkey 140": {
+  "mean": 11.147806333333333,
+  "p50": 12.0712,
+  "p99": 15.7581,
+  "max": 29.1739,
+  "over16_first300": 3,
+  "over8_first300": 300,
+  "first10": 14.50818,
+  "last100": 6.529319,
+  "peak_mb": 108.9,
+  "end": "bodies 705 meany 1.658 maxy 20.000 asleep 439 contacts 51 stepnumber 600 layersMeanY 0.474 sceneLayers 503 meshUploads 600",
+  "all_means": [
+   11.206,
+   11.114,
+   11.148
+  ]
+ },
+ "v8 12.4": {
+  "mean": 7.4420055,
+  "p50": 7.5041,
+  "p99": 23.2607,
+  "max": 59.9493,
+  "over16_first300": 7,
+  "over8_first300": 276,
+  "first10": 17.07658,
+  "last100": 4.383528,
+  "peak_mb": 128.0,
+  "end": "bodies 705 meany 1.658 maxy 20.000 asleep 439 contacts 51 stepnumber 600 layersMeanY 0.474 sceneLayers 503 meshUploads 600",
+  "all_means": [
+   7.701,
+   7.436,
+   7.442
+  ]
+ }
+}
