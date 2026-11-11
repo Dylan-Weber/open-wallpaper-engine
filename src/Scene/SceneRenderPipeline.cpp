@@ -246,6 +246,21 @@ auto SceneRenderPipeline::rebuild(vulkan::RenderGraphResourceRetention retention
     return finishAttempt(rstd::move(result));
 }
 
+bool SceneRenderPipeline::beginFrameScripts(const script::FrameInputs& inputs) {
+    if (m_scripts_started_early) return true;
+    m_scripts_started_early = script::BeginSceneScripts(m_scene, inputs);
+    return m_scripts_started_early;
+}
+
+void SceneRenderPipeline::endFrameForScripts() {
+    if (! m_scripts_started_early) return;
+    if (! m_animations_ticked_early) {
+        m_scene.TickNodeFieldAnimations();
+        m_animations_ticked_early = true;
+    }
+    script::SceneGate::ReleaseRender();
+}
+
 auto SceneRenderPipeline::prepare(const script::FrameInputs& inputs,
                                   SceneLoadBenchRecorderView bench)
     -> Result<PrepareOutcome, ScenePrepareError> {
@@ -264,7 +279,7 @@ auto SceneRenderPipeline::prepare(const script::FrameInputs& inputs,
     auto animations_span = SceneLoadSpan(bench, &SceneLoadProbeIds::render_frame_animations);
     {
         perf::Scope timer(perf::Stage::Anim);
-        m_scene.TickNodeFieldAnimations();
+        if (! m_animations_ticked_early) m_scene.TickNodeFieldAnimations();
     }
     (void)animations_span.finish();
     {
@@ -272,6 +287,8 @@ auto SceneRenderPipeline::prepare(const script::FrameInputs& inputs,
         perf::Scope timer(perf::Stage::Scripts);
         script::TickSceneScripts(m_scene, inputs);
     }
+    m_scripts_started_early   = false;
+    m_animations_ticked_early = false;
     animations_span = SceneLoadSpan(bench, &SceneLoadProbeIds::render_frame_animations);
     {
         perf::Scope timer(perf::Stage::Anim);

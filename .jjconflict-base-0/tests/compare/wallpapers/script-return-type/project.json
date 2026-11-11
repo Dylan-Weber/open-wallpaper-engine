@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test vector property scripts that return a number",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

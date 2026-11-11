@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test a checkerboard of opaque and transparent squares in the sun",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

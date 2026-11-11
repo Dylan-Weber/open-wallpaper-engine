@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test four point lights listed before a sun",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

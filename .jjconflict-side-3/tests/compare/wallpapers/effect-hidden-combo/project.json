@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test a hidden combo read as a value",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

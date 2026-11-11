@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test the scene copy behind text with an effect",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

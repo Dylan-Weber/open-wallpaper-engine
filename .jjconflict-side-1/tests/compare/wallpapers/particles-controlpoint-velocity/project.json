@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test particles inheriting a control point's velocity",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test image layers of fractional size",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

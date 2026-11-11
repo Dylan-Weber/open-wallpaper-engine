@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test gravity with the object scaled",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

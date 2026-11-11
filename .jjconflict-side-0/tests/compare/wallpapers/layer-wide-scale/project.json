@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test image layers wider than the scene",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

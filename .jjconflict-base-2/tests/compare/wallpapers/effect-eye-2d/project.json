@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test an effect painting the eye of a 2D scene",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

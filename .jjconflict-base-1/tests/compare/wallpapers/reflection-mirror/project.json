@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test where the planar reflection puts things",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

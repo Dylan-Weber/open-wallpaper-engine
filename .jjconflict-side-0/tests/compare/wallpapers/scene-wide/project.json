@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test a scene wider than the screen",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test thin post phase scan (shadow-thin-phase-ax)",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

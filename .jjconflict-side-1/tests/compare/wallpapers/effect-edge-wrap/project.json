@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test what an effect reads past the edge of its layer",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

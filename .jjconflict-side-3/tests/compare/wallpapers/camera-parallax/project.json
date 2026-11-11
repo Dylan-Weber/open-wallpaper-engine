@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test camera parallax with the pointer outside the window",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

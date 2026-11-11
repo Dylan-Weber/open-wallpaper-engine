@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test a model in a hidden group, wearing a layer of the group",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test a script reads the camera while a camera path moves it",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

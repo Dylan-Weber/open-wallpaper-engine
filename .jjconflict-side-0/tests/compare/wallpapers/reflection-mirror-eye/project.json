@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test the eye a reflected shader sees",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

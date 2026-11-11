@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test multi-pass effects",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

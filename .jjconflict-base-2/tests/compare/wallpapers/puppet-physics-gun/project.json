@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test a real puppet bone: negative rotation spring, long tip",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

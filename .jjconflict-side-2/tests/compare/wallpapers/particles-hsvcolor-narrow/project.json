@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test particle colours from narrow hue, saturation and value ranges",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

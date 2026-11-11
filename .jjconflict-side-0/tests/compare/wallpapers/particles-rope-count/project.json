@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test ropes through 2, 3, 5 and 10 particles",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test depth order of models",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

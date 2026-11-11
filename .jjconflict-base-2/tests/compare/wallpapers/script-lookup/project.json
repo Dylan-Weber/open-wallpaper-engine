@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test what scripts find when they start",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test blending of effect passes",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

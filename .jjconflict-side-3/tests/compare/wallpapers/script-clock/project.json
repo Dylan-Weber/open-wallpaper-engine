@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test bars as long as the hour, minute and second of the scripts' Date",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

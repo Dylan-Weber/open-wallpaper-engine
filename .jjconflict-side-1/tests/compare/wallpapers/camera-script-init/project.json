@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test a camera set from a script's init",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

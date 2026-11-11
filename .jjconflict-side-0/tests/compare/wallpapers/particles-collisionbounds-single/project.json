@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test single particles bouncing off the scene edges",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

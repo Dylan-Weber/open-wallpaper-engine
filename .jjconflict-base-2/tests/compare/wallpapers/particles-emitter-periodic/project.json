@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test emitter timing: periodic emission, delay, duration",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

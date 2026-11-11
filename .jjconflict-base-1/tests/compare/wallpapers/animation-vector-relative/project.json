@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test vector animations without a relative key",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

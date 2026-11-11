@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test what a script's value is in each call",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test particles resting on collision shapes",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

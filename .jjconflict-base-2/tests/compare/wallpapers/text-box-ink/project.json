@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test a background box around ink above the line",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

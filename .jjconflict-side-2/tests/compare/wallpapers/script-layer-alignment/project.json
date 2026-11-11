@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test setting a layer's alignment from a script",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

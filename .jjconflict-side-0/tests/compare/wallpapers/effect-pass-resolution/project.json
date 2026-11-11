@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test the resolution of an effect's passes on an upscaled layer",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

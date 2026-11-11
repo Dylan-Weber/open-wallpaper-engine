@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test shader constants and built-in uniforms",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test a video texture: 640x480 tagged BT.709",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test child particles inheriting from the parent",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

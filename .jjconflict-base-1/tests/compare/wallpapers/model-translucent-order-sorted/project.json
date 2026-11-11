@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test two translucent models, translucent sorting on",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}

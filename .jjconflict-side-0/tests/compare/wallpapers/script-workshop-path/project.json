@@ -1,9 +1,0 @@
-{
-  "title": "wpe-test createLayer and a workshop script's asset paths",
-  "type": "scene",
-  "file": "scene.json",
-  "version": 1,
-  "general": {
-    "properties": {}
-  }
-}
