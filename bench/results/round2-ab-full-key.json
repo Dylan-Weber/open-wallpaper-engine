@@ -1,0 +1,96 @@
+{
+ "configs": [
+  "base",
+  "full"
+ ],
+ "rounds": 3,
+ "results": [
+  {
+   "name": "littlebigplanet",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 15.858,
+    "cpu_ms_per_frame": 15.92,
+    "rss_mb": 491,
+    "gpu_mem_mb": 3979,
+    "gpu_util_pct": 78,
+    "all_ms": [
+     15.62,
+     15.858,
+     16.465
+    ]
+   },
+   "full": {
+    "ms_per_frame": 9.106,
+    "cpu_ms_per_frame": 10.023,
+    "rss_mb": 532,
+    "gpu_mem_mb": 3979,
+    "gpu_util_pct": 79,
+    "all_ms": [
+     9.106,
+     8.833,
+     9.529
+    ]
+   }
+  },
+  {
+   "name": "ocarina-of-time",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 41.995,
+    "cpu_ms_per_frame": 36.683,
+    "rss_mb": 516,
+    "gpu_mem_mb": 257,
+    "gpu_util_pct": 29,
+    "all_ms": [
+     41.995,
+     42.817,
+     40.594
+    ]
+   },
+   "full": {
+    "ms_per_frame": 18.982,
+    "cpu_ms_per_frame": 20.188,
+    "rss_mb": 562,
+    "gpu_mem_mb": 207,
+    "gpu_util_pct": 19,
+    "all_ms": [
+     18.982,
+     19.39,
+     18.879
+    ]
+   }
+  },
+  {
+   "name": "more-physics",
+   "category": "physics",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 219.186,
+    "cpu_ms_per_frame": 224.734,
+    "rss_mb": 509,
+    "gpu_mem_mb": 408,
+    "gpu_util_pct": 30,
+    "all_ms": [
+     219.186,
+     224.151,
+     209.611
+    ]
+   },
+   "full": {
+    "ms_per_frame": 36.997,
+    "cpu_ms_per_frame": 39.295,
+    "rss_mb": 562,
+    "gpu_mem_mb": 408,
+    "gpu_util_pct": 15,
+    "all_ms": [
+     34.965,
+     40.002,
+     36.997
+    ]
+   }
+  }
+ ]
+}

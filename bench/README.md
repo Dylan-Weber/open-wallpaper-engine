@@ -9,7 +9,15 @@ profile again.
     stages.py     one wallpaper's per-stage CPU breakdown (and per-pass GPU breakdown) from the viewer's perf log
     wallpapers.json   the wallpapers measured, by category (simple, particles, puppet, 3d-shadow, effects, text, scripts,
                   audio, physics)
-    results/      JSON of each run (and baseline-*.md: the analysis of the run)
+    ab.py         A/B: several builds measured in interleaved rounds, medians (per-wallpaper bench locks); ab_table.py makes the
+                  markdown table of its result
+    same_output.py  do two builds draw byte-identical pictures (frame N, fixed seed)? identical.py: the same across
+                  OWE_FRAMES_IN_FLIGHT depths
+    windowed.py + headless-shell.sh   the presented path (swapchain, FIFO, compositor) in a headless GNOME Shell with a
+                  virtual monitor of a chosen refresh rate (60 or 120 Hz)
+    video.py      decode cost of the video wallpapers per video second: software vs NVDEC vs Vulkan video (ffmpeg)
+    web.py        CEF WebViewer process tree (cgroup CPU/memory, rAF rate, which GPU); needs a WebViewer that starts
+    results/      JSON of each run; 2026-11-11-baseline.md (round 1) and 2026-11-11-round2.md (round 2) are the analyses
 
 ## Rules for numbers
 
@@ -57,3 +65,10 @@ profile again.
 by `pass_timing_take`). `lito.toml` here points at a local checkout, `vrento = { path = "../vrento-perf" }`: make it with
 `git worktree add --detach ../vrento-perf 01ab903 && git -C ../vrento-perf apply ../owe-perf/bench/vrento-pass-timing.patch`
 (rev 01ab903 is vrento's pinned revision). To upstream it, the patch goes to vrento and `lito.toml` back to a git rev.
+
+## Sharing the machine
+
+Several sessions measure on the same GPU. Long jobs take the three locks in `~/.cache/wpe-locks` (`bench.lock`,
+`bench-gpu.lock`, `perf-bench.lock`) always in that order; `ab.py` takes them per wallpaper (blocking, canonical order, a
+3 s gap after each) so jobs interleave instead of one starving behind another's whole sweep. Compare builds only inside one
+interleaved table: the same build's numbers move by 20-30 % between sessions on a shared GPU.

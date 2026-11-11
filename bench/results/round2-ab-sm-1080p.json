@@ -1,0 +1,338 @@
+{
+ "configs": [
+  "base",
+  "r2",
+  "sm"
+ ],
+ "rounds": 3,
+ "results": [
+  {
+   "name": "littlebigplanet",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 19.384,
+    "cpu_ms_per_frame": 16.51,
+    "rss_mb": 489,
+    "gpu_mem_mb": 196,
+    "gpu_util_pct": 25,
+    "all_ms": [
+     19.384,
+     18.718,
+     19.556
+    ]
+   },
+   "r2": {
+    "ms_per_frame": 9.347,
+    "cpu_ms_per_frame": 9.755,
+    "rss_mb": 512,
+    "gpu_mem_mb": 196,
+    "gpu_util_pct": 13,
+    "all_ms": [
+     9.347,
+     9.344,
+     9.452
+    ]
+   },
+   "sm": {
+    "ms_per_frame": 18.624,
+    "cpu_ms_per_frame": 16.527,
+    "rss_mb": 507,
+    "gpu_mem_mb": 196,
+    "gpu_util_pct": 24,
+    "all_ms": [
+     15.677,
+     19.208,
+     18.624
+    ]
+   }
+  },
+  {
+   "name": "ocarina-of-time",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 31.881,
+    "cpu_ms_per_frame": 31.946,
+    "rss_mb": 517,
+    "gpu_mem_mb": 3967,
+    "gpu_util_pct": 42,
+    "all_ms": [
+     31.781,
+     31.881,
+     32.56
+    ]
+   },
+   "r2": {
+    "ms_per_frame": 17.268,
+    "cpu_ms_per_frame": 17.962,
+    "rss_mb": 534,
+    "gpu_mem_mb": 3967,
+    "gpu_util_pct": 44,
+    "all_ms": [
+     17.164,
+     17.268,
+     17.451
+    ]
+   },
+   "sm": {
+    "ms_per_frame": 31.801,
+    "cpu_ms_per_frame": 32.279,
+    "rss_mb": 533,
+    "gpu_mem_mb": 3967,
+    "gpu_util_pct": 42,
+    "all_ms": [
+     24.041,
+     31.966,
+     31.801
+    ]
+   }
+  },
+  {
+   "name": "pixels-100-text",
+   "category": "text",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 5.054,
+    "cpu_ms_per_frame": 5.05,
+    "rss_mb": 410,
+    "gpu_mem_mb": 105,
+    "gpu_util_pct": 5,
+    "all_ms": [
+     4.989,
+     5.138,
+     5.054
+    ]
+   },
+   "r2": {
+    "ms_per_frame": 3.478,
+    "cpu_ms_per_frame": 3.592,
+    "rss_mb": 409,
+    "gpu_mem_mb": 105,
+    "gpu_util_pct": 7,
+    "all_ms": [
+     3.442,
+     3.559,
+     3.478
+    ]
+   },
+   "sm": {
+    "ms_per_frame": 4.927,
+    "cpu_ms_per_frame": 5.192,
+    "rss_mb": 427,
+    "gpu_mem_mb": 105,
+    "gpu_util_pct": 6,
+    "all_ms": [
+     4.913,
+     4.927,
+     5.06
+    ]
+   }
+  },
+  {
+   "name": "lofi-cafe",
+   "category": "text",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 5.516,
+    "cpu_ms_per_frame": 3.685,
+    "rss_mb": 422,
+    "gpu_mem_mb": 671,
+    "gpu_util_pct": 42,
+    "all_ms": [
+     5.211,
+     5.569,
+     5.516
+    ]
+   },
+   "r2": {
+    "ms_per_frame": 2.221,
+    "cpu_ms_per_frame": 2.253,
+    "rss_mb": 421,
+    "gpu_mem_mb": 671,
+    "gpu_util_pct": 73,
+    "all_ms": [
+     2.013,
+     2.221,
+     2.307
+    ]
+   },
+   "sm": {
+    "ms_per_frame": 5.532,
+    "cpu_ms_per_frame": 3.909,
+    "rss_mb": 435,
+    "gpu_mem_mb": 671,
+    "gpu_util_pct": 42,
+    "all_ms": [
+     4.236,
+     5.59,
+     5.532
+    ]
+   }
+  },
+  {
+   "name": "arknights",
+   "category": "scripts",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 6.653,
+    "cpu_ms_per_frame": 5.792,
+    "rss_mb": 491,
+    "gpu_mem_mb": 433,
+    "gpu_util_pct": 18,
+    "all_ms": [
+     6.653,
+     6.581,
+     6.71
+    ]
+   },
+   "r2": {
+    "ms_per_frame": 4.101,
+    "cpu_ms_per_frame": 4.265,
+    "rss_mb": 501,
+    "gpu_mem_mb": 433,
+    "gpu_util_pct": 21,
+    "all_ms": [
+     3.947,
+     4.101,
+     4.235
+    ]
+   },
+   "sm": {
+    "ms_per_frame": 6.439,
+    "cpu_ms_per_frame": 6.005,
+    "rss_mb": 509,
+    "gpu_mem_mb": 433,
+    "gpu_util_pct": 16,
+    "all_ms": [
+     5.97,
+     6.439,
+     6.663
+    ]
+   }
+  },
+  {
+   "name": "outer-wilds-solar",
+   "category": "scripts",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 1.987,
+    "cpu_ms_per_frame": 1.451,
+    "rss_mb": 511,
+    "gpu_mem_mb": 630,
+    "gpu_util_pct": 44,
+    "all_ms": [
+     2.054,
+     1.963,
+     1.987
+    ]
+   },
+   "r2": {
+    "ms_per_frame": 0.749,
+    "cpu_ms_per_frame": 0.63,
+    "rss_mb": 497,
+    "gpu_mem_mb": 630,
+    "gpu_util_pct": 58,
+    "all_ms": [
+     0.727,
+     0.749,
+     0.755
+    ]
+   },
+   "sm": {
+    "ms_per_frame": 1.937,
+    "cpu_ms_per_frame": 1.645,
+    "rss_mb": 509,
+    "gpu_mem_mb": 630,
+    "gpu_util_pct": 39,
+    "all_ms": [
+     1.79,
+     1.988,
+     1.937
+    ]
+   }
+  },
+  {
+   "name": "one-of-us",
+   "category": "scripts",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 1.401,
+    "cpu_ms_per_frame": 1.145,
+    "rss_mb": 340,
+    "gpu_mem_mb": 205,
+    "gpu_util_pct": 16,
+    "all_ms": [
+     1.387,
+     1.426,
+     1.401
+    ]
+   },
+   "r2": {
+    "ms_per_frame": 0.4,
+    "cpu_ms_per_frame": 0.426,
+    "rss_mb": 340,
+    "gpu_mem_mb": 205,
+    "gpu_util_pct": 27,
+    "all_ms": [
+     0.366,
+     0.4,
+     0.429
+    ]
+   },
+   "sm": {
+    "ms_per_frame": 1.484,
+    "cpu_ms_per_frame": 1.236,
+    "rss_mb": 354,
+    "gpu_mem_mb": 205,
+    "gpu_util_pct": 14,
+    "all_ms": [
+     1.288,
+     1.484,
+     1.578
+    ]
+   }
+  },
+  {
+   "name": "more-physics",
+   "category": "physics",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 207.878,
+    "cpu_ms_per_frame": 214.859,
+    "rss_mb": 510,
+    "gpu_mem_mb": 3969,
+    "gpu_util_pct": 77,
+    "all_ms": [
+     205.94,
+     209.557,
+     207.878
+    ]
+   },
+   "r2": {
+    "ms_per_frame": 197.162,
+    "cpu_ms_per_frame": 204.983,
+    "rss_mb": 509,
+    "gpu_mem_mb": 3969,
+    "gpu_util_pct": 77,
+    "all_ms": [
+     197.516,
+     197.162,
+     196.169
+    ]
+   },
+   "sm": {
+    "ms_per_frame": 40.237,
+    "cpu_ms_per_frame": 40.905,
+    "rss_mb": 564,
+    "gpu_mem_mb": 3969,
+    "gpu_util_pct": 78,
+    "all_ms": [
+     23.52,
+     40.237,
+     43.726
+    ]
+   }
+  }
+ ]
+}
