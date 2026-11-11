@@ -1,0 +1,104 @@
+{
+ "label": "spidermonkey-3",
+ "viewer": "/home/dylan/code/wallpaper-engine/owe-sm/build/release-sm/bin/owe-sceneviewer/SceneViewer",
+ "gpu": "nvidia",
+ "gpu_idle_mb": 30,
+ "results": [
+  {
+   "name": "littlebigplanet",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "ms_per_frame": 18.108,
+   "fps_max": 55.2,
+   "cpu_ms_per_frame": 16.359,
+   "load_s": 2.08,
+   "rss_mb": 510,
+   "gpu_mem_mb": 196,
+   "gpu_util_pct": 15
+  },
+  {
+   "name": "ocarina-of-time",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "ms_per_frame": 41.563,
+   "fps_max": 24.1,
+   "cpu_ms_per_frame": 36.574,
+   "load_s": 3.41,
+   "rss_mb": 536,
+   "gpu_mem_mb": 220,
+   "gpu_util_pct": 20
+  },
+  {
+   "name": "reze",
+   "category": "effects",
+   "size": "1920x1080",
+   "ms_per_frame": 7.949,
+   "fps_max": 125.8,
+   "cpu_ms_per_frame": 5.616,
+   "load_s": 1.61,
+   "rss_mb": 493,
+   "gpu_mem_mb": 581,
+   "gpu_util_pct": 39
+  },
+  {
+   "name": "pixels-100-text",
+   "category": "text",
+   "size": "1920x1080",
+   "ms_per_frame": 5.52,
+   "fps_max": 181.2,
+   "cpu_ms_per_frame": 5.573,
+   "load_s": 1.38,
+   "rss_mb": 435,
+   "gpu_mem_mb": 105,
+   "gpu_util_pct": 12
+  },
+  {
+   "name": "lonely-cat",
+   "category": "text",
+   "size": "1920x1080",
+   "ms_per_frame": 3.813,
+   "fps_max": 262.2,
+   "cpu_ms_per_frame": 3.228,
+   "load_s": 1.72,
+   "rss_mb": 550,
+   "gpu_mem_mb": 337,
+   "gpu_util_pct": 29
+  },
+  {
+   "name": "arknights",
+   "category": "scripts",
+   "size": "1920x1080",
+   "ms_per_frame": 7.214,
+   "fps_max": 138.6,
+   "cpu_ms_per_frame": 6.07,
+   "load_s": 1.57,
+   "rss_mb": 504,
+   "gpu_mem_mb": 647,
+   "gpu_util_pct": 28
+  },
+  {
+   "name": "outer-wilds-solar",
+   "category": "scripts",
+   "size": "1920x1080",
+   "ms_per_frame": 1.875,
+   "fps_max": 533.3,
+   "cpu_ms_per_frame": 1.661,
+   "load_s": 1.36,
+   "rss_mb": 511,
+   "gpu_mem_mb": 471,
+   "gpu_util_pct": 29
+  },
+  {
+   "name": "more-physics",
+   "category": "physics",
+   "size": "1920x1080",
+   "ms_per_frame": 43.665,
+   "fps_max": 22.9,
+   "cpu_ms_per_frame": 45.113,
+   "load_s": 2.4,
+   "rss_mb": 568,
+   "gpu_mem_mb": 185,
+   "gpu_util_pct": 2
+  }
+ ]
+}

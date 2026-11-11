@@ -1,0 +1,178 @@
+{
+ "node (V8 JIT)": {
+  "startup_ms": 51.55404099969019,
+  "peak_rss_mb": 123.5390625,
+  "tower_mean": 2.74,
+  "tower_first30": 15.33,
+  "tower_last30": 1.2,
+  "contacts": 68.0,
+  "meany": 6.581,
+  "maxy": 20.42,
+  "asleep": 1.0,
+  "at30": "35.557/69.410/295",
+  "at100": "30.655/67.746/20",
+  "drift": 264.043,
+  "micro_mean": 0.15,
+  "micro_first30": 0.233,
+  "micro_last30": 0.167,
+  "micro_sum": [
+   "268780.158242"
+  ],
+  "raw_cannon": "tower bodies 449 steps 300 mean ms/step 2.71 first30 15.13 last30 1.20 contacts 68 meany 6.581 maxy 20.420 asleep 1 at30 35.557/69.410/295 at100 30.655/67.746/20 drift 264.043",
+  "raw_micro": "micro frames 600 mean ms/frame 0.150 first30 0.233 last30 0.167 sum 268780.158242"
+ },
+ "node --jitless": {
+  "startup_ms": 52.204944999175495,
+  "peak_rss_mb": 133.0546875,
+  "tower_mean": 34.14,
+  "tower_first30": 183.83,
+  "tower_last30": 13.37,
+  "contacts": 68.0,
+  "meany": 6.581,
+  "maxy": 20.42,
+  "asleep": 1.0,
+  "at30": "35.557/69.410/295",
+  "at100": "30.655/67.746/20",
+  "drift": 264.043,
+  "micro_mean": 0.275,
+  "micro_first30": 0.333,
+  "micro_last30": 0.267,
+  "micro_sum": [
+   "268780.158242"
+  ],
+  "raw_cannon": "tower bodies 449 steps 300 mean ms/step 34.14 first30 183.83 last30 13.60 contacts 68 meany 6.581 maxy 20.420 asleep 1 at30 35.557/69.410/295 at100 30.655/67.746/20 drift 264.043",
+  "raw_micro": "micro frames 600 mean ms/frame 0.277 first30 0.333 last30 0.267 sum 268780.158242"
+ },
+ "quickjs-ng -O3": {
+  "startup_ms": 1.6926180005611968,
+  "peak_rss_mb": 41.25,
+  "tower_mean": 61.31,
+  "tower_first30": 340.73,
+  "tower_last30": 24.23,
+  "contacts": 46.0,
+  "meany": 6.744,
+  "maxy": 21.846,
+  "asleep": 1.0,
+  "at30": "35.619/69.450/291",
+  "at100": "31.064/68.458/14",
+  "drift": 264.877,
+  "micro_mean": 0.293,
+  "micro_first30": 0.3,
+  "micro_last30": 0.3,
+  "micro_sum": [
+   "268780.158242"
+  ],
+  "raw_cannon": "tower bodies 449 steps 300 mean ms/step 60.73 first30 335.80 last30 24.23 contacts 46 meany 6.744 maxy 21.846 asleep 1 at30 35.619/69.450/291 at100 31.064/68.458/14 drift 264.877",
+  "raw_micro": "micro frames 600 mean ms/frame 0.292 first30 0.267 last30 0.267 sum 268780.158242"
+ },
+ "quickjs-ng PGO+LTO": {
+  "startup_ms": 1.8856429996958468,
+  "peak_rss_mb": 40.58203125,
+  "tower_mean": 53.69,
+  "tower_first30": 287.43,
+  "tower_last30": 22.37,
+  "contacts": 46.0,
+  "meany": 6.744,
+  "maxy": 21.846,
+  "asleep": 1.0,
+  "at30": "35.619/69.450/291",
+  "at100": "31.064/68.458/14",
+  "drift": 264.877,
+  "micro_mean": 0.26,
+  "micro_first30": 0.333,
+  "micro_last30": 0.267,
+  "micro_sum": [
+   "268780.158242"
+  ],
+  "raw_cannon": "tower bodies 449 steps 300 mean ms/step 53.44 first30 286.10 last30 22.03 contacts 46 meany 6.744 maxy 21.846 asleep 1 at30 35.619/69.450/291 at100 31.064/68.458/14 drift 264.877",
+  "raw_micro": "micro frames 600 mean ms/frame 0.260 first30 0.400 last30 0.267 sum 268780.158242"
+ },
+ "jsc (JIT)": {
+  "startup_ms": 7.249324999975215,
+  "peak_rss_mb": 119.6171875,
+  "tower_mean": 5.73,
+  "tower_first30": 16.97,
+  "tower_last30": 4.47,
+  "contacts": 46.0,
+  "meany": 6.744,
+  "maxy": 21.846,
+  "asleep": 1.0,
+  "at30": "35.619/69.450/291",
+  "at100": "31.064/68.458/14",
+  "drift": 264.877,
+  "micro_mean": 0.022,
+  "micro_first30": 0.067,
+  "micro_last30": 0.033,
+  "micro_sum": [
+   "268780.158242"
+  ],
+  "raw_cannon": "tower bodies 449 steps 300 mean ms/step 5.38 first30 16.77 last30 4.47 contacts 46 meany 6.744 maxy 21.846 asleep 1 at30 35.619/69.450/291 at100 31.064/68.458/14 drift 264.877",
+  "raw_micro": "micro frames 600 mean ms/frame 0.022 first30 0.067 last30 0.033 sum 268780.158242"
+ },
+ "jsc (JSC_useJIT=0)": {
+  "startup_ms": 6.815232999542786,
+  "peak_rss_mb": 52.33984375,
+  "tower_mean": 33.91,
+  "tower_first30": 176.9,
+  "tower_last30": 14.57,
+  "contacts": 46.0,
+  "meany": 6.744,
+  "maxy": 21.846,
+  "asleep": 1.0,
+  "at30": "35.619/69.450/291",
+  "at100": "31.064/68.458/14",
+  "drift": 264.877,
+  "micro_mean": 0.355,
+  "micro_first30": 0.367,
+  "micro_last30": 0.333,
+  "micro_sum": [
+   "268780.158242"
+  ],
+  "raw_cannon": "tower bodies 449 steps 300 mean ms/step 34.05 first30 178.10 last30 14.57 contacts 46 meany 6.744 maxy 21.846 asleep 1 at30 35.619/69.450/291 at100 31.064/68.458/14 drift 264.877",
+  "raw_micro": "micro frames 600 mean ms/frame 0.353 first30 0.367 last30 0.367 sum 268780.158242"
+ },
+ "spidermonkey (default)": {
+  "startup_ms": 10.576020999906177,
+  "peak_rss_mb": 56.15625,
+  "tower_mean": 3.59,
+  "tower_first30": 20.13,
+  "tower_last30": 1.4,
+  "contacts": 68.0,
+  "meany": 6.581,
+  "maxy": 20.42,
+  "asleep": 1.0,
+  "at30": "35.557/69.410/295",
+  "at100": "30.655/67.746/20",
+  "drift": 264.043,
+  "micro_mean": 0.105,
+  "micro_first30": 0.133,
+  "micro_last30": 0.1,
+  "micro_sum": [
+   "268780.158242"
+  ],
+  "raw_cannon": "tower bodies 449 steps 300 mean ms/step 3.60 first30 20.30 last30 1.40 contacts 68 meany 6.581 maxy 20.420 asleep 1 at30 35.557/69.410/295 at100 30.655/67.746/20 drift 264.043",
+  "raw_micro": "micro frames 600 mean ms/frame 0.112 first30 0.233 last30 0.100 sum 268780.158242"
+ },
+ "spidermonkey (no ion/baseline)": {
+  "startup_ms": 9.319822999714233,
+  "peak_rss_mb": 44.375,
+  "tower_mean": 120.01,
+  "tower_first30": 640.43,
+  "tower_last30": 47.43,
+  "contacts": 68.0,
+  "meany": 6.581,
+  "maxy": 20.42,
+  "asleep": 1.0,
+  "at30": "35.557/69.410/295",
+  "at100": "30.655/67.746/20",
+  "drift": 264.043,
+  "micro_mean": 0.635,
+  "micro_first30": 0.633,
+  "micro_last30": 0.633,
+  "micro_sum": [
+   "268780.158242"
+  ],
+  "raw_cannon": "tower bodies 449 steps 300 mean ms/step 120.01 first30 639.80 last30 47.47 contacts 68 meany 6.581 maxy 20.420 asleep 1 at30 35.557/69.410/295 at100 30.655/67.746/20 drift 264.043",
+  "raw_micro": "micro frames 600 mean ms/frame 0.638 first30 0.667 last30 0.633 sum 268780.158242"
+ }
+}
