@@ -32,10 +32,11 @@ enum class Stage : int {
     GBegin,  // beginFrame: GraphFrame::begin
     Gpu,     // GPU time of the frame's passes (OWE_GPU_TIMING; the sum of the pass timestamps)
     Wait,    // waiting for the frame's completion fence (GPU time not overlapped with CPU work)
+    Queued,  // frames still executing on the GPU when a frame is submitted (a count, shown as "ms"): the display latency a deeper queue adds, in frames of GPU time
     Count
 };
 
-inline const char* const kStageNames[] = { "frame", "prepare", "scripts", "anim", "draw", "update", "begin", "advance", "record", "submit", "capture", "gbegin", "gpu", "wait" };
+inline const char* const kStageNames[] = { "frame", "prepare", "scripts", "anim", "draw", "update", "begin", "advance", "record", "submit", "capture", "gbegin", "gpu", "wait", "queued" };
 
 namespace detail
 {
@@ -46,12 +47,13 @@ inline std::map<std::string, double>              g_gpu_pending;
 inline std::map<std::string, std::vector<double>> g_gpu_samples;
 inline uint64_t                 g_pending[int(Stage::Count)];
 inline bool                     g_registered = false;
+inline uint64_t                 g_first_frame_ns = 0, g_last_frame_ns = 0; // CLOCK_MONOTONIC of the first and last closed frame
 
 inline void Write() {
     const char* path = getenv("OWE_PERF_LOG");
     FILE*       f    = path ? fopen(path, "w") : nullptr;
     if (! f) return;
-    fprintf(f, "{\"frames\": %zu, \"stages\": {", g_samples[0].size());
+    fprintf(f, "{\"frames\": %zu, \"span_s\": %.4f, \"stages\": {", g_samples[0].size(), double(g_last_frame_ns - g_first_frame_ns) / 1e9);
     for (int s = 0; s < int(Stage::Count); ++s) {
         auto v = g_samples[s];
         if (v.size() > 10) v.erase(v.begin(), v.begin() + 10);
@@ -101,6 +103,11 @@ inline uint64_t Now() {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec);
 }
+// adds a count to the frame's value in `stage` (stored like a time in ms)
+inline void AddCount(Stage stage, uint64_t count) {
+    if (! detail::g_enabled) return;
+    detail::g_pending[int(stage)] += count * 1000000ull;
+}
 // adds `Now() - start` to the frame's time in `stage` (a stage may run several times a frame)
 inline void Add(Stage stage, uint64_t start) {
     if (! detail::g_enabled) return;
@@ -118,6 +125,13 @@ inline void FrameDone() {
     if (! detail::g_registered) {
         detail::g_registered = true;
         atexit(detail::Write);
+    }
+    {
+        timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        const uint64_t now = uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec);
+        if (! detail::g_first_frame_ns) detail::g_first_frame_ns = now;
+        detail::g_last_frame_ns = now;
     }
     for (int s = 0; s < int(Stage::Count); ++s) {
         detail::g_samples[s].push_back(double(detail::g_pending[s]) / 1e6);
