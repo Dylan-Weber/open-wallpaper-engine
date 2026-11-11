@@ -1,0 +1,225 @@
+{
+ "configs": [
+  "base",
+  "full"
+ ],
+ "rounds": 2,
+ "results": [
+  {
+   "name": "nebula",
+   "category": "simple",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 14.877,
+    "cpu_ms_per_frame": 0.71,
+    "rss_mb": 256.5,
+    "gpu_mem_mb": -520.0,
+    "gpu_util_pct": 2.0,
+    "all_ms": [
+     14.319,
+     15.434
+    ]
+   },
+   "full": {
+    "ms_per_frame": 0.203,
+    "cpu_ms_per_frame": 0.144,
+    "rss_mb": 444.0,
+    "gpu_mem_mb": -366.0,
+    "gpu_util_pct": 8.0,
+    "all_ms": [
+     -0.604,
+     1.011
+    ]
+   }
+  },
+  {
+   "name": "rain",
+   "category": "particles",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 39.248,
+    "cpu_ms_per_frame": 5.063,
+    "rss_mb": 283.0,
+    "gpu_mem_mb": -520.0,
+    "gpu_util_pct": 0.0,
+    "all_ms": [
+     38.818,
+     39.677
+    ]
+   },
+   "full": {
+    "ms_per_frame": 0.955,
+    "cpu_ms_per_frame": 1.342,
+    "rss_mb": 419.5,
+    "gpu_mem_mb": 252.0,
+    "gpu_util_pct": 14.0,
+    "all_ms": [
+     0.614,
+     1.296
+    ]
+   }
+  },
+  {
+   "name": "biker",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 22.048,
+    "cpu_ms_per_frame": 1.784,
+    "rss_mb": 427.5,
+    "gpu_mem_mb": -520.0,
+    "gpu_util_pct": 1.0,
+    "all_ms": [
+     21.749,
+     22.347
+    ]
+   },
+   "full": {
+    "ms_per_frame": 0.465,
+    "cpu_ms_per_frame": 0.354,
+    "rss_mb": 972.5,
+    "gpu_mem_mb": -112.0,
+    "gpu_util_pct": 6.0,
+    "all_ms": [
+     0.516,
+     0.413
+    ]
+   }
+  },
+  {
+   "name": "noita",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 13.902,
+    "cpu_ms_per_frame": 0.865,
+    "rss_mb": 211.5,
+    "gpu_mem_mb": -520.0,
+    "gpu_util_pct": 2.0,
+    "all_ms": [
+     13.704,
+     14.101
+    ]
+   },
+   "full": {
+    "ms_per_frame": 0.095,
+    "cpu_ms_per_frame": 0.215,
+    "rss_mb": 321.5,
+    "gpu_mem_mb": -446.0,
+    "gpu_util_pct": 5.5,
+    "all_ms": [
+     0.077,
+     0.113
+    ]
+   }
+  },
+  {
+   "name": "reze",
+   "category": "effects",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 69.533,
+    "cpu_ms_per_frame": 7.912,
+    "rss_mb": 370.0,
+    "gpu_mem_mb": -467.5,
+    "gpu_util_pct": 0.5,
+    "all_ms": [
+     68.727,
+     70.339
+    ]
+   },
+   "full": {
+    "ms_per_frame": 3.526,
+    "cpu_ms_per_frame": 3.639,
+    "rss_mb": 496.0,
+    "gpu_mem_mb": 75.5,
+    "gpu_util_pct": 69.5,
+    "all_ms": [
+     2.842,
+     4.209
+    ]
+   }
+  },
+  {
+   "name": "bleach",
+   "category": "effects",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 78.165,
+    "cpu_ms_per_frame": 4.873,
+    "rss_mb": 321.0,
+    "gpu_mem_mb": -407.0,
+    "gpu_util_pct": 4.5,
+    "all_ms": [
+     77.811,
+     78.518
+    ]
+   },
+   "full": {
+    "ms_per_frame": 2.014,
+    "cpu_ms_per_frame": 0.426,
+    "rss_mb": 519.5,
+    "gpu_mem_mb": 39.5,
+    "gpu_util_pct": 42.0,
+    "all_ms": [
+     -0.008,
+     4.035
+    ]
+   }
+  },
+  {
+   "name": "night-city",
+   "category": "effects",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 72.15,
+    "cpu_ms_per_frame": 4.795,
+    "rss_mb": 699.5,
+    "gpu_mem_mb": -517.0,
+    "gpu_util_pct": 1.0,
+    "all_ms": [
+     72.463,
+     71.838
+    ]
+   },
+   "full": {
+    "ms_per_frame": 1.625,
+    "cpu_ms_per_frame": 0.716,
+    "rss_mb": 1225.5,
+    "gpu_mem_mb": 1248.0,
+    "gpu_util_pct": 36.0,
+    "all_ms": [
+     0.82,
+     2.43
+    ]
+   }
+  },
+  {
+   "name": "arknights",
+   "category": "scripts",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 35.084,
+    "cpu_ms_per_frame": 7.139,
+    "rss_mb": 352.0,
+    "gpu_mem_mb": -494.5,
+    "gpu_util_pct": 2.5,
+    "all_ms": [
+     35.064,
+     35.105
+    ]
+   },
+   "full": {
+    "ms_per_frame": 3.671,
+    "cpu_ms_per_frame": 4.556,
+    "rss_mb": 520.5,
+    "gpu_mem_mb": -98.0,
+    "gpu_util_pct": 17.0,
+    "all_ms": [
+     4.23,
+     3.112
+    ]
+   }
+  }
+ ]
+}

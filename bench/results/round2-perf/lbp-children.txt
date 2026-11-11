@@ -1,0 +1,69 @@
+    86.02%     0.00%  [.] __GI___clone3
+    86.02%     0.00%  [.] rstd_thread_start
+    86.02%     0.00%  [.] rstd_thread_start_impl@rstd.sys.thread(void*)
+    86.02%     0.00%  [.] start_thread
+    83.35%     0.00%  [.] owe::SceneRenderController@wescene.scene_wallpaper::start()::{lambda()#1}::operator()()
+    83.35%     0.00%  [.] void VTableStaticStorage@rstd.core<rstd::FnMut@rstd.core<void ()>, rstd::thread::lifecycle::spawn_unchecked@rstd<owe::SceneRenderController@wescene.scene_wallpaper::start()::{lambda()#
+    83.26%     0.00%  [.] owe::SceneRenderController@wescene.scene_wallpaper::onDraw()
+    79.23%     0.00%  [.] owe::vulkan::VulkanRender@wescene.vulkan_render::Impl::drawFrame(owe::Scene@wescene.scene&)
+    79.22%     0.02%  [.] owe::vulkan::VulkanRender@wescene.vulkan_render::Impl::drawFrameOffscreen(owe::Scene@wescene.scene&)
+    57.03%     0.01%  [.] owe::vulkan::VulkanRender@wescene.vulkan_render::Impl::prepareOutputFrame(owe::Scene@wescene.scene&)
+    43.54%     0.04%  [.] owe::vulkan::VulkanRender@wescene.vulkan_render::Impl::beginFrame(vrento::texture::Submission@vrento)
+    21.56%     0.10%  [.] owe::vulkan::SceneRenderState@wescene.vulkan_render::captureFrame(owe::vulkan::RenderingResources@wescene.vulkan_render&, vrento::vulkan::CompiledGraph@vrento const&, vrento::vulkan::T
+    20.45%     0.06%  [.] vrento::vulkan::GraphFrame@vrento::begin(alloc::sync::Arc@rstd.alloc<vrento::resource_registry::RenderResourceSystem@vrento>, vrento::vulkan::CompiledGraph@vrento, vrento::vulkan::Grap
+    15.45%     0.04%  [.] vrento::vulkan::CompiledGraph@vrento::prepare_frame(vrento::vulkan::GraphBindings@vrento const&, rstd::ref@rstd.core<vrento::vulkan::PassFrameBinding@vrento []>, alloc::boxed::Box@rstd
+    15.23%     0.00%  [.] vrento::vulkan::PreparedGraphProgram@vrento::begin_prepare(vrento::vulkan::DeviceSession@vrento, vrento::vulkan::VulkanPassSet@vrento, vrento::vulkan::GraphBindings@vrento const&, bool
+    13.88%     1.00%  [.] vrento::vulkan::GraphBindings@vrento::prepare(vrento::vulkan::VulkanPassSet@vrento const&, vrento::vulkan::DeviceSession@vrento const&, vrento::texture::Submission@vrento*) const
+    12.99%     0.04%  [.] owe::vulkan::SceneRenderState@wescene.vulkan_render::update(vrento::FrameContext@vrento const&, VkExtent2D, rstd::ref@rstd.core<rstd::ptr_::dyn@rstd.core<owe::SceneTextureAnimationView
+    11.43%     0.87%  [.] vrento::vulkan::capture_resources@vrento(vrento::pass::GraphResourceMap@vrento const&, vrento::resource_registry::PreparedResourceTable@vrento const&, rstd::ref@rstd.core<vrento::vulka
+    10.03%     0.01%  [.] owe::vulkan::VulkanRender@wescene.vulkan_render::Impl::executeFrame()
+     9.35%     0.60%  [.] owe::vulkan::UniformBufferBinding@wescene.vulkan_render::Update(rstd::ref@rstd.core<rstd::ptr_::dyn@rstd.core<owe::vulkan::UniformBufferFrameContext@wescene.vulkan_render> >, rstd::mut
+     8.90%     0.15%  [.] vrento::UniformBinding@vrento::Update(rstd::ref@rstd.core<rstd::ptr_::dyn@rstd.core<vrento::UniformUpdateContext@vrento> >, rstd::mut_ref@rstd.core<rstd::ptr_::dyn@rstd.core<vrento::re
+     7.74%     0.00%  [.] vrento::vulkan::GraphFrame@vrento::record()
+     7.73%     0.04%  [.] vrento::vulkan::PreparedGraphProgram@vrento::record(vrento::texture::Submission@vrento&) const
+     7.30%     0.01%  [.] owe::CaptureSurface@wescene.capture_surface::CompleteRendered(vrento::FrameSurfaceIdentity@vrento, int)
+     7.30%     0.00%  [.] vrento::FrameSurfaceCompletionCapability@vrento::Submit(int)
+     7.20%     7.20%  [.] owe::CaptureSurface@wescene.capture_surface::read()
+     6.18%     6.16%  [.] ArcHeader@rstd.alloc::inc_strong()
+     5.98%     0.47%  [.] owe::vulkan::SceneDraw@wescene.vulkan_render::frameData(owe::vulkan::DrawBindingContext@wescene.vulkan_render const&) const
+     5.97%     0.36%  [.] vrento::vulkan::record_pass_access@vrento(vrento::vulkan::PassExecutionInfo@vrento const&, vrento::vulkan::GraphBindings@vrento const&, vrento::texture::Submission@vrento&)
+     5.95%     0.36%  [.] rstd::Impl@rstd.core<rstd::alloc::Allocator@rstd.core, alloc::Global@rstd.alloc>::allocate(rstd::alloc::Layout@rstd.core) const
+     5.70%     2.65%  [.] __libc_malloc2
+     5.68%     0.54%  [.] vrento::vulkan::GraphBindings@vrento::validate_info(rstd::ref@rstd.core<vrento::vulkan::GraphBindingRequirement@vrento []>, vrento::vulkan::GraphBindingLayout@vrento const&, vrento::vu
+     5.18%     0.17%  [.] vrento::vulkan::GraphBindings@vrento::freeze_info(rstd::ref@rstd.core<vrento::vulkan::PassExecutionInfo@vrento []>, rstd::ref@rstd.core<vrento::vulkan::GraphBindingRequirement@vrento [
+     5.03%     0.27%  [.] vrento::vulkan::GraphBindings@vrento::append(vrento::vulkan::GraphBindingEntry@vrento)
+     4.76%     0.86%  [.] vrento::texture::TextureViewRef@vrento::operator=(vrento::texture::TextureViewRef@vrento const&)
+     4.61%     0.00%  [.] vrento::vulkan::TextureContext@vrento::Poll()
+     4.60%     0.01%  [.] vrento::vulkan::TextureRecording@vrento::~TextureRecording()
+     4.60%     0.00%  [.] alloc::boxed::Box@rstd.alloc<rstd::ptr_::dyn@rstd.core<vrento::texture::TextureCommands@vrento>, alloc::Global@rstd.alloc>::drop()
+     4.60%     0.00%  [.] void dyn_drop@rstd.core<vrento::vulkan::TextureRecordingReceiver@vrento>(void*)
+     4.60%     0.00%  [.] vrento::texture::Submission@vrento::~Submission()
+     4.40%     0.00%  [.] alloc::boxed::Box@rstd.alloc<rstd::ptr_::dyn@rstd.core<rstd::any::Any@rstd.core>, alloc::Global@rstd.alloc>::drop()
+     4.13%     0.00%  [.] vrento::resource_registry::RenderResourceSystem@vrento::Collect(rstd::ref@rstd.core<rstd::ptr_::dyn@rstd.core<vrento::vulkan::MemoryBudgetSource@vrento> >)
+     4.05%     0.00%  [.] vrento::resource_registry::RegistryTextureContext@vrento::Poll()
+     4.04%     0.00%  [.] void dyn_drop@rstd.core<alloc::sync::Arc@rstd.alloc<vrento::vulkan::PreparedGraphProgram@vrento::Data> >(void*)
+     4.04%     0.00%  [.] vrento::vulkan::PreparedGraphProgram@vrento::Data::~Data()
+     3.99%     0.00%  [.] owe::SceneRenderController@wescene.scene_wallpaper::onDraw()::{lambda()#1}::operator()() const
+     3.96%     0.00%  [.] owe::SceneRenderPipeline@wescene.scene_render_pipeline::prepare(owe::script::FrameInputs@wescene.script const&, owe::SceneLoadBenchRecorderView@wescene.load_bench)
+     3.52%     2.15%  [.] _int_free_chunk
+     3.48%     0.21%  [.] rstd::Impl@rstd.core<rstd::alloc::Allocator@rstd.core, alloc::Global@rstd.alloc>::deallocate(void*, rstd::alloc::Layout@rstd.core) const
+     3.43%     0.01%  [.] rstd::result::Result@rstd.core<rstd::empty@rstd.basic, vrento::vulkan::GraphExecutionError@vrento> VTableStaticStorage@rstd.core<vrento::vulkan::GraphBinding@vrento, vrento::vulkan::Gr
+     3.37%     0.53%  [.] owe::TransformUniformSource@wescene.pkg.parse::Evaluate(rstd::ref@rstd.core<rstd::ptr_::dyn@rstd.core<vrento::UniformUpdateContext@vrento> >, rstd::mut_ref@rstd.core<rstd::ptr_::dyn@rs
+     3.37%     0.15%  [.] vrento::vulkan::GraphTextureBinding@vrento::Use(vrento::texture::Submission@vrento&, vrento::vulkan::PassResourceUse@vrento const&) const
+     3.37%     0.10%  [.] vrento::vulkan::GraphBindings@vrento::bind_version(vrento::fg::ResourceVersion@vrento, alloc::sync::Arc@rstd.alloc<rstd::ptr_::dyn@rstd.core<vrento::vulkan::GraphBinding@vrento> >)
+     3.27%     2.52%  [.] _int_malloc
+     3.21%     3.19%  [.] alloc::sync::Arc@rstd.alloc<vrento::texture::ViewState@vrento>::reset()
+     2.92%     0.02%  [.] rstd::result::Result@rstd.core<rstd::empty@rstd.basic, vrento::texture::Error@vrento> VTableStaticStorage@rstd.core<vrento::texture::TextureCommands@vrento, vrento::vulkan::TextureReco
+     2.83%     0.06%  [.] rstd::Impl@rstd.core<vrento::texture::TextureCommands@vrento, vrento::vulkan::TextureRecordingReceiver@vrento>::UseTexture(vrento::texture::TextureAccess@vrento)
+     2.81%     1.76%  [.] owe::vulkan::SceneDraw@wescene.vulkan_render::resourceUses() const
+     2.76%     0.18%  [.] vrento::vulkan::TextureRecording@vrento::UseTexture(vrento::texture::TextureAccess@vrento)
+     2.67%     0.00%  [.] owe::ThreadTimer@wescene.timer::Start()::{lambda()#1}::operator()() const
+     2.67%     0.00%  [.] void VTableStaticStorage@rstd.core<rstd::FnMut@rstd.core<void ()>, rstd::thread::lifecycle::spawn_unchecked@rstd<owe::ThreadTimer@wescene.timer::Start()::{lambda()#1}>(rstd::option::Op
+     2.65%     0.00%  [.] rstd::sys::sync::condvar::futex::Condvar@rstd.sys.sync.condvar::wait_timeout(rstd::sys::sync::mutex::futex::Mutex@rstd.sys.sync.mutex&, rstd::time::Duration@rstd.core)
+     2.65%     0.00%  [.] syscall
+     2.50%     0.26%  [.] vrento::vulkan::GraphBindings@vrento::locate(vrento::fg::ResourceId@vrento, rstd::option::Option@rstd.core<unsigned int>) const
+     2.29%     2.29%  [.] vrento::vulkan::FastHasher@vrento::write(rstd::ref@rstd.core<U8@rstd.core []>)
+     2.29%     0.86%  [.] vrento::vulkan::TextureRecording@vrento::RecordAccess(vrento::texture::TextureAccess@vrento, bool, rstd::option::Option@rstd.core<vrento::vulkan::NativeAccess@vrento>, bool)
+     2.12%     1.48%  [.] _ZNK5alloc11collectionsW4rstdW5alloc7HashMapIN6vrento2fgW6vrento15ResourceVersionES1_W4core5UsizeN4rstd4hashS8_18BuildHasherDefaultINS4_6vulkanS6_10FastHasherEEENS0_S2_16DefaultHashEqu
+     2.12%     0.01%  [.] __GI___ioctl
+     2.02%     0.34%  [.] void arc_drop_strong@rstd.alloc<rstd::ptr_::dyn@rstd.core<vrento::vulkan::VulkanPass@vrento> >(rstd::mut_ptr@rstd.core<rstd::ptr_::dyn@rstd.core<vrento::vulkan::VulkanPass@vrento> >)

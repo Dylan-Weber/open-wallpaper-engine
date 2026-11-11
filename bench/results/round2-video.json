@@ -1,0 +1,343 @@
+[
+ {
+  "id": "1214148605",
+  "title": "Animated Forest Snow 4k",
+  "codec": "h264",
+  "size": "3840x2160",
+  "fps": 30.03,
+  "pix_fmt": "yuv420p",
+  "duration": 30.046621,
+  "mb": 69,
+  "none": {
+   "cpu_s": 7.75,
+   "wall_s": 0.789,
+   "frames": 601,
+   "cpu_per_video_s": 0.388,
+   "x_realtime": 25.3
+  },
+  "cuda": {
+   "cpu_s": 0.23,
+   "wall_s": 2.232,
+   "frames": 601,
+   "cpu_per_video_s": 0.011,
+   "x_realtime": 9.0
+  },
+  "vulkan": {
+   "cpu_s": 1.19,
+   "wall_s": 2.376,
+   "frames": 601,
+   "cpu_per_video_s": 0.059,
+   "x_realtime": 8.4
+  }
+ },
+ {
+  "id": "1289832516",
+  "title": "Aeolian by WLOP",
+  "codec": "h264",
+  "size": "1920x1080",
+  "fps": 29.97,
+  "pix_fmt": "yuv420p",
+  "duration": 174.040542,
+  "mb": 214,
+  "none": {
+   "cpu_s": 3.22,
+   "wall_s": 0.735,
+   "frames": 600,
+   "cpu_per_video_s": 0.161,
+   "x_realtime": 27.2
+  },
+  "cuda": {
+   "cpu_s": 0.13,
+   "wall_s": 0.664,
+   "frames": 600,
+   "cpu_per_video_s": 0.007,
+   "x_realtime": 30.1
+  },
+  "vulkan": {
+   "cpu_s": 0.48,
+   "wall_s": 0.773,
+   "frames": 600,
+   "cpu_per_video_s": 0.024,
+   "x_realtime": 25.9
+  }
+ },
+ {
+  "id": "1353655908",
+  "title": "Steven Universe",
+  "codec": "h264",
+  "size": "1920x1080",
+  "fps": 23.98,
+  "pix_fmt": "yuv420p",
+  "duration": 20.02,
+  "mb": 19,
+  "none": {
+   "cpu_s": 2.4,
+   "wall_s": 0.42,
+   "frames": 480,
+   "cpu_per_video_s": 0.12,
+   "x_realtime": 47.6
+  },
+  "cuda": {
+   "cpu_s": 0.11,
+   "wall_s": 0.499,
+   "frames": 480,
+   "cpu_per_video_s": 0.005,
+   "x_realtime": 40.1
+  },
+  "vulkan": {
+   "cpu_s": 0.41,
+   "wall_s": 0.592,
+   "frames": 480,
+   "cpu_per_video_s": 0.02,
+   "x_realtime": 33.8
+  }
+ },
+ {
+  "id": "2036327768",
+  "title": "Steven Universe Future Credits",
+  "codec": "h264",
+  "size": "1920x1080",
+  "fps": 59.94,
+  "pix_fmt": "yuv420p",
+  "duration": 129.462667,
+  "mb": 369,
+  "none": {
+   "cpu_s": 7.69,
+   "wall_s": 0.868,
+   "frames": 1199,
+   "cpu_per_video_s": 0.385,
+   "x_realtime": 23.0
+  },
+  "cuda": {
+   "cpu_s": 0.23,
+   "wall_s": 1.359,
+   "frames": 1199,
+   "cpu_per_video_s": 0.011,
+   "x_realtime": 14.7
+  },
+  "vulkan": {
+   "cpu_s": 0.92,
+   "wall_s": 1.517,
+   "frames": 1199,
+   "cpu_per_video_s": 0.046,
+   "x_realtime": 13.2
+  }
+ },
+ {
+  "id": "2196511721",
+  "title": "Outer Wilds Ventures Timelapse",
+  "codec": "h264",
+  "size": "1920x1080",
+  "fps": 60.0,
+  "pix_fmt": "yuv420p",
+  "duration": 165.312,
+  "mb": 27,
+  "none": {
+   "cpu_s": 2.92,
+   "wall_s": 0.272,
+   "frames": 1200,
+   "cpu_per_video_s": 0.146,
+   "x_realtime": 73.5
+  },
+  "cuda": {
+   "cpu_s": 0.19,
+   "wall_s": 1.298,
+   "frames": 1200,
+   "cpu_per_video_s": 0.009,
+   "x_realtime": 15.4
+  },
+  "vulkan": {
+   "cpu_s": 0.86,
+   "wall_s": 1.468,
+   "frames": 1200,
+   "cpu_per_video_s": 0.043,
+   "x_realtime": 13.6
+  }
+ },
+ {
+  "id": "2310435349",
+  "title": "Minecraft - Minecraft",
+  "codec": "h264",
+  "size": "3840x2160",
+  "fps": 30.0,
+  "pix_fmt": "yuv420p",
+  "duration": 254.665667,
+  "mb": 374,
+  "none": {
+   "cpu_s": 7.41,
+   "wall_s": 1.264,
+   "frames": 601,
+   "cpu_per_video_s": 0.37,
+   "x_realtime": 15.8
+  },
+  "cuda": {
+   "cpu_s": 0.23,
+   "wall_s": 2.419,
+   "frames": 601,
+   "cpu_per_video_s": 0.011,
+   "x_realtime": 8.3
+  },
+  "vulkan": {
+   "cpu_s": 1.21,
+   "wall_s": 2.597,
+   "frames": 601,
+   "cpu_per_video_s": 0.06,
+   "x_realtime": 7.7
+  }
+ },
+ {
+  "id": "2447928310",
+  "title": "Floating In Space By VISUALDON",
+  "codec": "h264",
+  "size": "1920x1080",
+  "fps": 24.0,
+  "pix_fmt": "yuv420p",
+  "duration": 112.0,
+  "mb": 217,
+  "none": {
+   "cpu_s": 5.2,
+   "wall_s": 0.495,
+   "frames": 480,
+   "cpu_per_video_s": 0.26,
+   "x_realtime": 40.4
+  },
+  "cuda": {
+   "cpu_s": 0.13,
+   "wall_s": 0.593,
+   "frames": 480,
+   "cpu_per_video_s": 0.007,
+   "x_realtime": 33.7
+  },
+  "vulkan": {
+   "cpu_s": 0.43,
+   "wall_s": 0.676,
+   "frames": 480,
+   "cpu_per_video_s": 0.021,
+   "x_realtime": 29.6
+  }
+ },
+ {
+  "id": "824586497",
+  "title": "\u7075\u68a6\u97f3\u4e50\u72481080 60FPS",
+  "codec": "h264",
+  "size": "1920x1080",
+  "fps": 60.0,
+  "pix_fmt": "yuv420p",
+  "duration": 280.916667,
+  "mb": 412,
+  "none": {
+   "cpu_s": 5.59,
+   "wall_s": 0.821,
+   "frames": 1200,
+   "cpu_per_video_s": 0.279,
+   "x_realtime": 24.4
+  },
+  "cuda": {
+   "cpu_s": 0.19,
+   "wall_s": 1.2,
+   "frames": 1200,
+   "cpu_per_video_s": 0.009,
+   "x_realtime": 16.7
+  },
+  "vulkan": {
+   "cpu_s": 0.88,
+   "wall_s": 1.382,
+   "frames": 1200,
+   "cpu_per_video_s": 0.044,
+   "x_realtime": 14.5
+  }
+ },
+ {
+  "id": "837766287",
+  "title": "Ori DE",
+  "codec": "h264",
+  "size": "1920x1080",
+  "fps": 60.0,
+  "pix_fmt": "yuv420p",
+  "duration": 115.989333,
+  "mb": 297,
+  "none": {
+   "cpu_s": 6.13,
+   "wall_s": 0.962,
+   "frames": 1200,
+   "cpu_per_video_s": 0.306,
+   "x_realtime": 20.8
+  },
+  "cuda": {
+   "cpu_s": 0.22,
+   "wall_s": 1.278,
+   "frames": 1200,
+   "cpu_per_video_s": 0.011,
+   "x_realtime": 15.6
+  },
+  "vulkan": {
+   "cpu_s": 0.89,
+   "wall_s": 1.448,
+   "frames": 1200,
+   "cpu_per_video_s": 0.044,
+   "x_realtime": 13.8
+  }
+ },
+ {
+  "id": "840749179",
+  "title": "Steven Universe Ending Theme - Ext",
+  "codec": "h264",
+  "size": "1920x1080",
+  "fps": 23.98,
+  "pix_fmt": "yuv420p",
+  "duration": 255.86068,
+  "mb": 68,
+  "none": {
+   "cpu_s": 1.95,
+   "wall_s": 0.219,
+   "frames": 480,
+   "cpu_per_video_s": 0.098,
+   "x_realtime": 91.3
+  },
+  "cuda": {
+   "cpu_s": 0.11,
+   "wall_s": 0.51,
+   "frames": 480,
+   "cpu_per_video_s": 0.005,
+   "x_realtime": 39.2
+  },
+  "vulkan": {
+   "cpu_s": 0.4,
+   "wall_s": 0.59,
+   "frames": 480,
+   "cpu_per_video_s": 0.02,
+   "x_realtime": 33.9
+  }
+ },
+ {
+  "id": "954843120",
+  "title": "Steven Universe",
+  "codec": "h264",
+  "size": "1920x1080",
+  "fps": 30.0,
+  "pix_fmt": "yuv420p",
+  "duration": 140.225306,
+  "mb": 68,
+  "none": {
+   "cpu_s": 1.22,
+   "wall_s": 0.172,
+   "frames": 600,
+   "cpu_per_video_s": 0.061,
+   "x_realtime": 116.3
+  },
+  "cuda": {
+   "cpu_s": 0.12,
+   "wall_s": 0.577,
+   "frames": 600,
+   "cpu_per_video_s": 0.006,
+   "x_realtime": 34.7
+  },
+  "vulkan": {
+   "cpu_s": 0.44,
+   "wall_s": 0.67,
+   "frames": 600,
+   "cpu_per_video_s": 0.022,
+   "x_realtime": 29.9
+  }
+ }
+]

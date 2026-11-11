@@ -1,0 +1,23 @@
+     7.20%  [.] owe::CaptureSurface@wescene.capture_surface::read()
+     6.16%  [.] ArcHeader@rstd.alloc::inc_strong()
+     3.19%  [.] alloc::sync::Arc@rstd.alloc<vrento::texture::ViewState@vrento>::reset()
+     2.65%  [.] __libc_malloc2
+     2.61%  [k] 0xffffffffa22a086b
+     2.52%  [.] _int_malloc
+     2.29%  [.] vrento::vulkan::FastHasher@vrento::write(rstd::ref@rstd.core<U8@rstd.core []>)
+     2.15%  [.] _int_free_chunk
+     1.76%  [.] owe::vulkan::SceneDraw@wescene.vulkan_render::resourceUses() const
+     1.48%  [.] _ZNK5alloc11collectionsW4rstdW5alloc7HashMapIN6vrento2fgW6vrento15ResourceVersionES1_W4core5UsizeN4rstd4hashS8_18BuildHasherDefaultINS4_6vulkanS6_10FastHasherEEENS0_S2_16DefaultHashEqualIS7_EENS
+     1.27%  [.] vrento::SerializeUniformValue@vrento(rstd::mut_ref@rstd.core<U8@rstd.core []>, vrento::UniformSlot@vrento const&, vrento::UniformValueView@vrento, vrento::ShaderMatrixConvention@vrento, vrento::
+     1.24%  [k] 0xffffffffc1946e6c
+     1.12%  [.] JS_CallInternal
+     1.12%  [.] _int_free_merge_chunk
+     1.00%  [.] vrento::vulkan::GraphBindings@vrento::prepare(vrento::vulkan::VulkanPassSet@vrento const&, vrento::vulkan::DeviceSession@vrento const&, vrento::texture::Submission@vrento*) const
+     0.94%  [.] cfree@GLIBC_2.2.5
+     0.91%  [.] unlink_chunk.isra.0
+     0.87%  [.] vrento::vulkan::capture_resources@vrento(vrento::pass::GraphResourceMap@vrento const&, vrento::resource_registry::PreparedResourceTable@vrento const&, rstd::ref@rstd.core<vrento::vulkan::Texture
+     0.86%  [.] vrento::texture::TextureRef@vrento::identity() const
+     0.86%  [.] vrento::texture::TextureViewRef@vrento::operator=(vrento::texture::TextureViewRef@vrento const&)
+     0.86%  [.] vrento::vulkan::TextureRecording@vrento::RecordAccess(vrento::texture::TextureAccess@vrento, bool, rstd::option::Option@rstd.core<vrento::vulkan::NativeAccess@vrento>, bool)
+     0.84%  [.] vrento::vulkan::FastHasher@vrento::finish() const
+     0.81%  [.] _ZNK5alloc11collectionsW4rstdW5alloc7HashMapIN6vrento2fgW6vrento10ResourceIdES1_W4core5UsizeN4rstd4hashS8_18BuildHasherDefaultINS4_6vulkanS6_10FastHasherEEENS0_S2_16DefaultHashEqualIS7_EENS_S2_6

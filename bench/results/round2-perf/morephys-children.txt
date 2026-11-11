@@ -1,0 +1,28 @@
+    91.27%     0.00%  [.] __GI___clone3
+    91.27%     0.00%  [.] rstd_thread_start
+    91.27%     0.00%  [.] rstd_thread_start_impl@rstd.sys.thread(void*)
+    91.27%     0.00%  [.] start_thread
+    88.49%     0.00%  [.] owe::SceneRenderController@wescene.scene_wallpaper::onDraw()
+    88.49%     0.00%  [.] owe::SceneRenderController@wescene.scene_wallpaper::start()::{lambda()#1}::operator()()
+    88.49%     0.00%  [.] void VTableStaticStorage@rstd.core<rstd::FnMut@rstd.core<void ()>, rstd::thread::lifecycle::spawn_unchecked@rstd<owe::SceneRenderController@wescene.scene_wallpaper::start()::{lambda()#
+    71.22%    67.52%  [.] JS_CallInternal
+    70.69%     0.00%  [.] owe::SceneRenderController@wescene.scene_wallpaper::onDraw()::{lambda()#1}::operator()() const
+    70.69%     0.00%  [.] owe::SceneRenderPipeline@wescene.scene_render_pipeline::prepare(owe::script::FrameInputs@wescene.script const&, owe::SceneLoadBenchRecorderView@wescene.load_bench)
+    70.65%     0.00%  [.] owe::script::ScriptScene@wescene.script::Tick(owe::script::FrameInputs@wescene.script const&, rstd::ref@rstd.core<owe::SceneAnimationEventDispatch@wescene.scene []>)
+    70.65%     0.00%  [.] owe::script::TickSceneScripts@wescene.script(owe::Scene@wescene.scene&, owe::script::FrameInputs@wescene.script const&)
+    70.63%     0.00%  [.] JS_Call
+    39.56%     0.00%  [.] js_function_call
+    17.80%     0.00%  [.] owe::vulkan::VulkanRender@wescene.vulkan_render::Impl::drawFrame(owe::Scene@wescene.scene&)
+    17.80%     0.00%  [.] owe::vulkan::VulkanRender@wescene.vulkan_render::Impl::drawFrameOffscreen(owe::Scene@wescene.scene&)
+     9.03%     0.00%  [.] owe::CaptureSurface@wescene.capture_surface::CompleteRendered(vrento::FrameSurfaceIdentity@vrento, int)
+     9.03%     0.00%  [.] vrento::FrameSurfaceCompletionCapability@vrento::Submit(int)
+     8.92%     8.91%  [.] owe::CaptureSurface@wescene.capture_surface::read()
+     7.42%     0.01%  [.] owe::vulkan::VulkanRender@wescene.vulkan_render::Impl::prepareOutputFrame(owe::Scene@wescene.scene&)
+     6.35%     0.00%  [.] owe::vulkan::VulkanRender@wescene.vulkan_render::Impl::beginFrame(vrento::texture::Submission@vrento)
+     4.27%     0.01%  [.] owe::vulkan::SceneRenderState@wescene.vulkan_render::captureFrame(owe::vulkan::RenderingResources@wescene.vulkan_render&, vrento::vulkan::CompiledGraph@vrento const&, vrento::vulkan::T
+     3.05%     0.24%  [.] vrento::vulkan::capture_resources@vrento(vrento::pass::GraphResourceMap@vrento const&, vrento::resource_registry::PreparedResourceTable@vrento const&, rstd::ref@rstd.core<vrento::vulka
+     2.78%     0.00%  [.] owe::ThreadTimer@wescene.timer::Start()::{lambda()#1}::operator()() const
+     2.78%     0.00%  [.] rstd::sys::sync::condvar::futex::Condvar@rstd.sys.sync.condvar::wait_timeout(rstd::sys::sync::mutex::futex::Mutex@rstd.sys.sync.mutex&, rstd::time::Duration@rstd.core)
+     2.78%     0.00%  [.] void VTableStaticStorage@rstd.core<rstd::FnMut@rstd.core<void ()>, rstd::thread::lifecycle::spawn_unchecked@rstd<owe::ThreadTimer@wescene.timer::Start()::{lambda()#1}>(rstd::option::Op
+     2.77%     0.00%  [.] syscall
+     2.07%     0.36%  [.] vrento::texture::TextureViewRef@vrento::operator=(vrento::texture::TextureViewRef@vrento const&)

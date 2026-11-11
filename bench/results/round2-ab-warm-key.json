@@ -1,0 +1,170 @@
+{
+ "configs": [
+  "base",
+  "r2",
+  "stack",
+  "full"
+ ],
+ "rounds": 3,
+ "results": [
+  {
+   "name": "littlebigplanet",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 19.214,
+    "cpu_ms_per_frame": 15.974,
+    "rss_mb": 487,
+    "gpu_mem_mb": 196,
+    "gpu_util_pct": 24,
+    "all_ms": [
+     19.377,
+     18.07,
+     19.214
+    ]
+   },
+   "r2": {
+    "ms_per_frame": 8.922,
+    "cpu_ms_per_frame": 9.131,
+    "rss_mb": 509,
+    "gpu_mem_mb": 196,
+    "gpu_util_pct": 12,
+    "all_ms": [
+     8.982,
+     8.849,
+     8.922
+    ]
+   },
+   "stack": {
+    "ms_per_frame": 8.865,
+    "cpu_ms_per_frame": 9.187,
+    "rss_mb": 513,
+    "gpu_mem_mb": 196,
+    "gpu_util_pct": 14,
+    "all_ms": [
+     8.865,
+     8.948,
+     8.859
+    ]
+   },
+   "full": {
+    "ms_per_frame": 9.054,
+    "cpu_ms_per_frame": 9.719,
+    "rss_mb": 530,
+    "gpu_mem_mb": 196,
+    "gpu_util_pct": 19,
+    "all_ms": [
+     9.054,
+     9.088,
+     8.993
+    ]
+   }
+  },
+  {
+   "name": "ocarina-of-time",
+   "category": "3d-shadow",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 40.98,
+    "cpu_ms_per_frame": 35.339,
+    "rss_mb": 515,
+    "gpu_mem_mb": 220,
+    "gpu_util_pct": 20,
+    "all_ms": [
+     40.98,
+     40.421,
+     41.632
+    ]
+   },
+   "r2": {
+    "ms_per_frame": 18.659,
+    "cpu_ms_per_frame": 19.448,
+    "rss_mb": 538,
+    "gpu_mem_mb": 220,
+    "gpu_util_pct": 17,
+    "all_ms": [
+     19.357,
+     18.659,
+     18.34
+    ]
+   },
+   "stack": {
+    "ms_per_frame": 18.763,
+    "cpu_ms_per_frame": 19.539,
+    "rss_mb": 541,
+    "gpu_mem_mb": 220,
+    "gpu_util_pct": 16,
+    "all_ms": [
+     18.763,
+     19.289,
+     18.604
+    ]
+   },
+   "full": {
+    "ms_per_frame": 19.286,
+    "cpu_ms_per_frame": 20.386,
+    "rss_mb": 560,
+    "gpu_mem_mb": 220,
+    "gpu_util_pct": 18,
+    "all_ms": [
+     19.32,
+     19.286,
+     19.021
+    ]
+   }
+  },
+  {
+   "name": "more-physics",
+   "category": "physics",
+   "size": "1920x1080",
+   "base": {
+    "ms_per_frame": 224.114,
+    "cpu_ms_per_frame": 223.799,
+    "rss_mb": 508,
+    "gpu_mem_mb": 185,
+    "gpu_util_pct": 6,
+    "all_ms": [
+     219.393,
+     224.114,
+     227.796
+    ]
+   },
+   "r2": {
+    "ms_per_frame": 203.805,
+    "cpu_ms_per_frame": 215.343,
+    "rss_mb": 506,
+    "gpu_mem_mb": 185,
+    "gpu_util_pct": 5,
+    "all_ms": [
+     198.659,
+     205.809,
+     203.805
+    ]
+   },
+   "stack": {
+    "ms_per_frame": 196.874,
+    "cpu_ms_per_frame": 209.149,
+    "rss_mb": 510,
+    "gpu_mem_mb": 185,
+    "gpu_util_pct": 6,
+    "all_ms": [
+     201.974,
+     196.745,
+     196.874
+    ]
+   },
+   "full": {
+    "ms_per_frame": 36.252,
+    "cpu_ms_per_frame": 38.6,
+    "rss_mb": 562,
+    "gpu_mem_mb": 185,
+    "gpu_util_pct": 2,
+    "all_ms": [
+     36.252,
+     37.992,
+     33.937
+    ]
+   }
+  }
+ ]
+}

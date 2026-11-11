@@ -1,0 +1,171 @@
+{
+ "configs": [
+  "base",
+  "full"
+ ],
+ "rounds": 2,
+ "results": [
+  {
+   "name": "rain",
+   "category": "particles",
+   "size": "5120x1440",
+   "base": {
+    "ms_per_frame": 7.756,
+    "cpu_ms_per_frame": 3.965,
+    "rss_mb": 437.0,
+    "gpu_mem_mb": 1480.0,
+    "gpu_util_pct": 53.0,
+    "all_ms": [
+     7.87,
+     7.642
+    ]
+   },
+   "full": {
+    "ms_per_frame": 3.354,
+    "cpu_ms_per_frame": 2.678,
+    "rss_mb": 466.5,
+    "gpu_mem_mb": 1480.0,
+    "gpu_util_pct": 60.5,
+    "all_ms": [
+     3.884,
+     2.824
+    ]
+   }
+  },
+  {
+   "name": "winter",
+   "category": "particles",
+   "size": "5120x1440",
+   "base": {
+    "ms_per_frame": 5.545,
+    "cpu_ms_per_frame": 2.931,
+    "rss_mb": 477.0,
+    "gpu_mem_mb": 1244.0,
+    "gpu_util_pct": 47.0,
+    "all_ms": [
+     5.245,
+     5.845
+    ]
+   },
+   "full": {
+    "ms_per_frame": 1.635,
+    "cpu_ms_per_frame": 2.12,
+    "rss_mb": 494.5,
+    "gpu_mem_mb": 1244.0,
+    "gpu_util_pct": 26.0,
+    "all_ms": [
+     1.901,
+     1.37
+    ]
+   }
+  },
+  {
+   "name": "sculpture-forest",
+   "category": "particles",
+   "size": "5120x1440",
+   "base": {
+    "ms_per_frame": 7.89,
+    "cpu_ms_per_frame": 4.013,
+    "rss_mb": 1463.5,
+    "gpu_mem_mb": 1260.0,
+    "gpu_util_pct": 51.0,
+    "all_ms": [
+     7.992,
+     7.789
+    ]
+   },
+   "full": {
+    "ms_per_frame": 4.205,
+    "cpu_ms_per_frame": 2.902,
+    "rss_mb": 1552.5,
+    "gpu_mem_mb": 1260.0,
+    "gpu_util_pct": 58.0,
+    "all_ms": [
+     3.927,
+     4.482
+    ]
+   }
+  },
+  {
+   "name": "reze",
+   "category": "effects",
+   "size": "5120x1440",
+   "base": {
+    "ms_per_frame": 7.87,
+    "cpu_ms_per_frame": 5.04,
+    "rss_mb": 513.5,
+    "gpu_mem_mb": 218.0,
+    "gpu_util_pct": 40.5,
+    "all_ms": [
+     7.65,
+     8.091
+    ]
+   },
+   "full": {
+    "ms_per_frame": 3.234,
+    "cpu_ms_per_frame": 3.687,
+    "rss_mb": 528.5,
+    "gpu_mem_mb": 218.0,
+    "gpu_util_pct": 56.0,
+    "all_ms": [
+     3.135,
+     3.334
+    ]
+   }
+  },
+  {
+   "name": "bleach",
+   "category": "effects",
+   "size": "5120x1440",
+   "base": {
+    "ms_per_frame": 5.78,
+    "cpu_ms_per_frame": 2.018,
+    "rss_mb": 531.5,
+    "gpu_mem_mb": 252.0,
+    "gpu_util_pct": 69.5,
+    "all_ms": [
+     5.7,
+     5.861
+    ]
+   },
+   "full": {
+    "ms_per_frame": 4.213,
+    "cpu_ms_per_frame": 1.204,
+    "rss_mb": 514.5,
+    "gpu_mem_mb": 252.0,
+    "gpu_util_pct": 71.5,
+    "all_ms": [
+     4.21,
+     4.215
+    ]
+   }
+  },
+  {
+   "name": "night-city",
+   "category": "effects",
+   "size": "5120x1440",
+   "base": {
+    "ms_per_frame": 5.623,
+    "cpu_ms_per_frame": 2.325,
+    "rss_mb": 1243.0,
+    "gpu_mem_mb": 1246.0,
+    "gpu_util_pct": 53.5,
+    "all_ms": [
+     5.678,
+     5.568
+    ]
+   },
+   "full": {
+    "ms_per_frame": 3.696,
+    "cpu_ms_per_frame": 1.954,
+    "rss_mb": 1261.0,
+    "gpu_mem_mb": 1246.0,
+    "gpu_util_pct": 60.5,
+    "all_ms": [
+     3.629,
+     3.763
+    ]
+   }
+  }
+ ]
+}

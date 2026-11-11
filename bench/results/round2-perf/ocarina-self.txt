@@ -1,0 +1,18 @@
+    10.90%  [.] owe::CaptureSurface@wescene.capture_surface::read()
+     5.09%  [.] ArcHeader@rstd.alloc::inc_strong()
+     2.66%  [k] 0xffffffffa22a086b
+     2.36%  [.] vrento::SerializeUniformValue@vrento(rstd::mut_ref@rstd.core<U8@rstd.core []>, vrento::UniformSlot@vrento const&, vrento::UniformValueView@vrento, vrento::ShaderMatrixConvention@vrento, vrento::
+     2.33%  [.] _int_malloc
+     2.21%  [.] __libc_malloc2
+     2.20%  [.] owe::vulkan::SceneDraw@wescene.vulkan_render::resourceUses() const
+     2.12%  [.] _int_free_chunk
+     1.93%  [k] 0xffffffffc1946e6c
+     1.80%  [.] cfree@GLIBC_2.2.5
+     1.65%  [.] vrento::vulkan::FastHasher@vrento::write(rstd::ref@rstd.core<U8@rstd.core []>)
+     1.52%  [.] _ZNK5alloc11collectionsW4rstdW5alloc7HashMapIN6vrento2fgW6vrento15ResourceVersionES1_W4core5UsizeN4rstd4hashS8_18BuildHasherDefaultINS4_6vulkanS6_10FastHasherEEENS0_S2_16DefaultHashEqualIS7_EENS
+     1.52%  [.] _int_free_merge_chunk
+     1.41%  [.] unlink_chunk.isra.0
+     1.22%  [.] alloc::sync::Arc@rstd.alloc<vrento::texture::ViewState@vrento>::reset()
+     1.05%  [.] vrento::texture::TextureRef@vrento::identity() const
+     1.01%  [.] _ZNK5alloc11collectionsW4rstdW5alloc7HashMapIN6vrento8resourceW6vrento14ResourceHandleINS5_S6_18BufferUseHandleTagEEENS4_17resource_registryS6_17PreparedBufferUseEN4rstd4hashS1_W4core18BuildHash
+     0.99%  [.] _ZNK5alloc11collectionsW4rstdW5alloc7HashMapIN6vrento2fgW6vrento10ResourceIdES1_W4core5UsizeN4rstd4hashS8_18BuildHasherDefaultINS4_6vulkanS6_10FastHasherEEENS0_S2_16DefaultHashEqualIS7_EENS_S2_6
