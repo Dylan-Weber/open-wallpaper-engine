@@ -1330,6 +1330,20 @@ private:
 
     vrento::CameraState<Eigen::Matrix4d> m_camera;
     vrento::CameraState<Eigen::Matrix4d> m_reflection_camera;
+    // What m_camera was computed from. The view and projection were recomputed, an inverse and a
+    // look-at, on every call (once per transform source per draw per frame); they are now only
+    // when one of these changes.
+    struct ViewKey {
+        double          width {}, height {}, aspect {}, near_clip {}, far_clip {}, fov {};
+        Eigen::Vector3d eye, center, up, offset;
+        const SceneNode* node {};
+        u64              revision {};
+        bool             perspective {}, lookat {};
+    };
+    auto MakeViewKey() const -> ViewKey;
+    static bool SameViewKey(const ViewKey& a, const ViewKey& b);
+    ViewKey     m_view_key;
+    bool        m_view_key_valid { false };
 
     SceneNode*             m_node { nullptr };
     Option<Arc<SceneNode>> m_owned_node;
@@ -1722,6 +1736,9 @@ public:
     // A model layer: with the scene's transparent sorting, models are ordered by depth.
     bool            DrawsAsModel() const { return m_draws_as_model; }
     void            SetDrawsAsModel(bool value) { m_draws_as_model = value; }
+    // The gates of the framebuffer snapshot copies this node's draw samples (set when the render graph is built).
+    auto&           SnapshotGates() { return m_snapshot_gates; }
+    const auto&     SnapshotGates() const { return m_snapshot_gates; }
     void            AddMesh(Arc<SceneMesh> mesh) { m_mesh = Some(rstd::move(mesh)); }
     bool            AppendChild(Arc<SceneNode> sub) { return m_node.AppendChild(rstd::move(sub)); }
     bool            RemoveChild(SceneNode& child) { return m_node.RemoveChild(child); }
@@ -1973,6 +1990,8 @@ public:
 
     void            UpdateTrans();
     Eigen::Matrix4d ModelTrans() const { return m_node.WorldMatrix(); };
+    // Counts the times the world matrix was recomputed: equal after UpdateTrans, equal matrix.
+    u64 TransRevision() const { return u64(m_node.WorldRevision()); }
 
     SceneMesh* Mesh() const { return m_mesh.is_some() ? m_mesh->as_ptr().as_raw_ptr() : nullptr; }
     const Option<Arc<SceneMesh>>& MeshShared() const { return m_mesh; }
@@ -2054,6 +2073,7 @@ private:
     bool   m_perspective { false };
     bool   m_reflected { false };
     bool   m_draws_as_model { false };
+    Vec<rstd::uint64_t> m_snapshot_gates;
 
     Option<Arc<SceneNodeLayer>> m_layer;
 };
@@ -2725,6 +2745,9 @@ struct SceneShadowDefinition {
     }
 };
 
+// Whether a light lights now: shown by its user property, and shown with every layer it is in.
+bool SceneLightLightsNow(const SceneLight& light);
+
 struct RenderShadowCasterRecord {
     RenderItemId       render_item;
     Arc<SceneMaterial> material;
@@ -3284,6 +3307,14 @@ public:
     bool TransparentSorting() const { return m_transparent_sorting; }
     void SetTransparentSorting(bool value) { m_transparent_sorting = value; }
     bool ConsumeRenderGraphDirty();
+    // Bit d: the shadow definition d's light lights now (a light that does not is never sampled, so
+    // its shadow map is not drawn). Always at least one bit when there are definitions, so the
+    // atlas keeps a writer. The graph is dirty when it changes.
+    auto ShadowLightMask() const -> rstd::uint64_t;
+    void RecordRenderGraphShadowLightMask(rstd::uint64_t mask) {
+        m_render_graph_shadow_light_mask          = mask;
+        m_render_graph_shadow_light_mask_recorded = true;
+    }
     bool ApplyUserNodeVisibilityBindings(ref<str> key, const Json& property);
     bool ApplyUserImageEffectVisibilityBindings(ref<str> key, const Json& property);
     bool ApplyUserLightVisibilityBindings(ref<str> key, const Json& property);
@@ -3632,6 +3663,8 @@ private:
     HashSet<i32>            m_visibility_elidable_layer_ids;
     HashSet<rstd::uint64_t> m_hidden_scene_node_ids;
     HashSet<rstd::uint64_t> m_render_graph_hidden_scene_node_ids;
+    rstd::uint64_t          m_render_graph_shadow_light_mask {};
+    bool                    m_render_graph_shadow_light_mask_recorded { false };
 };
 
 // SceneViewer --camera-eye-log: the scene's clock and its active camera's eye (t, x, y, z), None
