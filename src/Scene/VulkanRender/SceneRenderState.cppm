@@ -494,7 +494,11 @@ public:
                 }
             if (! found) draws_by_class.push(DrawClassCount { .key = rstd::move(key), .draws = u64(1) });
         }
-        rstd_error("draw classes: {} draws, {} uniform blocks, over {} frames", draws.len(), uniform_update_owners.len(), frames);
+        usize members {};
+        for (const auto& entry : draws)
+            if (entry.batch_member) ++members;
+        rstd_error("draw classes: {} draws ({} recorded inside another draw's pass, {} passes), {} uniform blocks, over {} frames",
+                   draws.len(), members, draws.len() - members, uniform_update_owners.len(), frames);
         for (const auto& count : draws_by_class) {
             u64 changed {}, identical {};
             for (const auto& block : class_counts)

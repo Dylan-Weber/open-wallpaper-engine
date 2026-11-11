@@ -1,5 +1,10 @@
 module;
 #include <rstd/macro.hpp>
+#include <cstdlib>
+#include <algorithm>
+#include <string>
+#include <array>
+#include <vector>
 module wescene.vulkan_render;
 import wescene.spec_names;
 import wescene.core;
@@ -42,6 +47,11 @@ struct ExtraInfo {
         bool       writes_depth;
     };
     Vec<DepthDraw> pending_depth_draws;
+    // Shadow casters whose pipelines are the same record in one pass (see EmitShadowPasses): off
+    // when a group's pipelines turn out to differ, and the graph is built again without batching
+    bool batch_shadow { true };
+    std::vector<size_t> batch_blocked; // draws whose pipeline differed from their group's, ...
+    std::vector<int>    batch_tags;    // ... and the alternate group (by rebuild) each now tries
     ExtraInfo(Scene& value, const RenderSceneSnapshot& snapshot)
         : graph(NextSceneRenderScope()),
           textures(u64(graph.data().scope)),
@@ -95,6 +105,16 @@ void EmitDraw(ExtraInfo& extra, ref<str> name, Callback&& callback) {
     auto draw = Box<vulkan::SceneDraw>::make(rstd::move(input));
     (void)draw->finalizeResourceRequests(*extra.scene);
     extra.draws.push({ id, rstd::move(draw) });
+}
+// A draw recorded inside the pass of the draw `leader`: no pass of its own.
+template<typename Callback>
+void EmitBatchMember(ExtraInfo& extra, fg::PassId leader, Callback&& callback) {
+    vulkan::SceneDraw::Input input {};
+    callback(leader, input);
+    if (extra.error) return;
+    auto draw = Box<vulkan::SceneDraw>::make(rstd::move(input));
+    (void)draw->finalizeResourceRequests(*extra.scene);
+    extra.draws.push({ leader, rstd::move(draw), vulkan::PassInvalidationNone, true });
 }
 auto AddTextureCopy(ExtraInfo& extra, ContentRef source, ContentRef target) -> ContentRef {
     if (extra.error) return {};
@@ -861,12 +881,56 @@ static void EmitPlanarReflectionNode(SceneNode* node, ExtraInfo& extra,
     }
 }
 
+// What two shadow casters must share to record in one pass: the same shadow shader and its combos
+// (skinning, morphing), the same vertex layout and the same lights' views. Equal signatures are only a guess at equal pipelines: the graph build
+// checks the pipelines themselves, and builds again without batching when they differ.
+static Option<String> ShadowBatchSignature(const SceneMaterial& material, SceneMesh& mesh,
+                                           usize submesh, usize definition, usize covered) {
+    if (! material.customShader.shader || ! material.customShader.variant) {
+        static int logged = 0;
+        if (logged++ < 3)
+            rstd_error("batch signature: shader {} variant {}", material.customShader.shader.is_some(), material.customShader.variant.is_some());
+        return None();
+    }
+    if (submesh >= mesh.Submeshes().len()) {
+        static int logged = 0;
+        if (logged++ < 3) rstd_error("batch signature: submesh {} of {}", submesh, mesh.Submeshes().len());
+        return None();
+    }
+    auto text = String::make();
+    const auto& description = material.customShader.variant->Description();
+    text.push_str(description.shader_name.as_str());
+    for (const auto& [key, value] : description.resolved_combos.iter()) {
+        text.push_str(";"_str);
+        text.push_str(key->as_str());
+        text.push_str("="_str);
+        text.push_str(value->as_str());
+    }
+    text.push_str(rstd::format("|{}+{}|", definition, covered).as_str());
+    for (const auto& vertices : mesh.Submeshes()[submesh].vertex_arrays) {
+        text.push_str(rstd::format("[{}]", vertices.OneSize()).as_str());
+        for (const auto& attribute : vertices.Attributes())
+            text.push_str(rstd::format("{}:{}:{};", attribute.name, static_cast<unsigned>(attribute.type),
+                                       attribute.padding ? 1 : 0).as_str());
+    }
+    return Some(rstd::move(text));
+}
+
 static void EmitShadowPasses(ExtraInfo& extra) {
     if (extra.render_scene == nullptr) return;
     auto definitions = extra.render_scene->ShadowDefinitions();
     if (definitions.is_empty()) return;
     // the first draw clears the whole atlas; every light's casters draw into its own squares
     bool first = true;
+    // the casters batched into one pass: the first with a signature leads, the next ones with it follow
+    struct BatchGroup {
+        String                             signature;
+        fg::PassId                         leader;
+        Option<resource::TextureUseHandle> depth_use;
+        Option<vulkan::TextureRequest>     depth_request;
+    };
+    auto groups = Vec<BatchGroup>::make();
+    long batch_seen {};
 
     for (const auto& caster : extra.render_scene->ShadowCasters()) {
         const auto* item = extra.render_scene->renderItem(caster.render_item);
@@ -879,75 +943,172 @@ static void EmitShadowPasses(ExtraInfo& extra) {
         if (draw.is_none() || draw->node == nullptr || draw->mesh == nullptr) continue;
         extra.scene->ResolveMaterialTextureSources(*caster.material);
 
-        EmitDraw(
-            extra,
-            caster.material->name.is_empty() ? "shadow"_str : caster.material->name.as_str(),
-            [&,
-             item,
-             draw,
-             material       = caster.material.clone(),
-             instance_count = caster.instance_count,
-             silent         = caster.silent,
-             clear_depth    = first,
-             covered,
-             definitions,
-             first_definition = caster.definition,
-             target](fg::PassId pass, vulkan::SceneDraw::Input& input) {
-                auto& pdesc            = input.description;
-                input.updates.node     = Some(mut_ref<SceneNode>::from_raw_parts(draw->node));
-                pdesc.draw_item        = item->scene_draw_item;
-                pdesc.render_item      = item->id;
-                pdesc.submesh_index    = item->submesh_index;
-                pdesc.graph_pass_index = usize(pass.value);
-                input.updates.material_override = Some(material.clone());
-                pdesc.depth_only                = true;
-                pdesc.instance_count            = instance_count;
-                pdesc.output                    = rstd::into(target);
-                pdesc.clear_depth               = clear_depth;
-
-                // the views of every definition this draw covers, in the scene's order: instance i
-                // draws view i
-                for (usize covered_index {}; covered_index < covered; ++covered_index)
-                    for (const auto& viewport : definitions[first_definition + covered_index].viewports) {
-                        pdesc.viewports.push(VkViewport {
-                            .x        = viewport.x.to_primitive(),
-                            .y        = viewport.y.to_primitive(),
-                            .width    = viewport.width.to_primitive(),
-                            .height   = viewport.height.to_primitive(),
-                            .minDepth = 0.0f,
-                            .maxDepth = 1.0f,
-                        });
-                        pdesc.scissors.push(VkRect2D {
-                            .offset = { viewport.scissor_x.to_primitive(),
-                                        viewport.scissor_y.to_primitive() },
-                            .extent = { silent ? 0u : viewport.scissor_width.to_primitive(),
-                                        silent ? 0u : viewport.scissor_height.to_primitive() },
-                        });
+        Option<String> signature;
+        if (extra.batch_shadow && ! first && ! caster.silent && draw->node->Mesh() != nullptr) {
+            signature = ShadowBatchSignature(*caster.material,
+                                             *draw->node->Mesh(),
+                                             usize(item->submesh_index.to_primitive()),
+                                             caster.definition,
+                                             covered);
+            // a draw that did not fit its group's pipeline last time joins an alternate group
+            const auto here = size_t(extra.draws.len().to_primitive());
+            for (size_t b {}; b < extra.batch_blocked.size(); ++b)
+                if (extra.batch_blocked[b] == here) {
+                    // the first rebuilds try an alternate group; one that keeps mismatching is left alone
+                    if (extra.batch_tags[b] > 2) {
+                        signature = None<String>();
+                        break;
                     }
+                    signature->push_str(rstd::format("#{}", extra.batch_tags[b]).as_str());
+                }
+        }
+        static const bool batch_skinned = [] { const char* v = std::getenv("OWE_SHADOW_MULTIDRAW_SKINNED"); return v == nullptr || v[0] != '0'; }();
+        if (signature && ! batch_skinned && std::string_view(reinterpret_cast<const char*>(signature->as_str().data()), signature->as_str().len().to_primitive()).find("SKINNING=1") != std::string_view::npos)
+            signature = None<String>();
+        // alpha-tested casters sample a texture of their own: they draw in a pass of their own
+        static const bool batch_alpha = [] { const char* v = std::getenv("OWE_SHADOW_MULTIDRAW_ALPHA"); return v == nullptr || v[0] != '0'; }();
+        if (signature && ! batch_alpha && std::string_view(reinterpret_cast<const char*>(signature->as_str().data()), signature->as_str().len().to_primitive()).find("ALPHATOCOVERAGE=1") != std::string_view::npos)
+            signature = None<String>();
+        BatchGroup* group {};
+        if (signature)
+            for (auto& candidate : groups)
+                if (candidate.signature == *signature) group = &candidate;
 
-                AddMaterialTextureReads(*material, target, extra, pass, pdesc, true);
-                auto atlas = Remember(
-                    extra,
-                    extra.textures.output(
-                        extra.graph, pass, SelectTexture(extra, MakeTextureDesc(extra, target))));
-                auto state = extra.textures.find(atlas);
-                if (state == nullptr) return;
-                pdesc.depth_use     = Some(Use(extra, atlas));
-                pdesc.depth_request = state->spec.definition.valid()
-                                          ? Some(state->spec.request().clone())
-                                          : None<vulkan::TextureRequest>();
-                PublishTexture(extra, atlas);
+        auto fill = [&, item, draw, material = caster.material.clone(),
+                     instance_count = caster.instance_count, silent = caster.silent,
+                     clear_depth = first, covered, definitions,
+                     first_definition = caster.definition, target](
+                        fg::PassId pass, vulkan::SceneDraw::Input& input, const BatchGroup* leader) {
+            auto& pdesc            = input.description;
+            input.updates.node     = Some(mut_ref<SceneNode>::from_raw_parts(draw->node));
+            pdesc.draw_item        = item->scene_draw_item;
+            pdesc.render_item      = item->id;
+            pdesc.submesh_index    = item->submesh_index;
+            // (a member names its own buffers: its leader's pass index would give two draws of one
+            // submesh index the same uniform buffer)
+            pdesc.graph_pass_index = leader != nullptr ? usize(1u << 20) + extra.draws.len() : usize(pass.value);
+            input.updates.material_override = Some(material.clone());
+            pdesc.depth_only                = true;
+            pdesc.instance_count            = instance_count;
+            pdesc.output                    = rstd::into(target);
+            pdesc.clear_depth               = clear_depth;
+
+            // the views of every definition this draw covers, in the scene's order: instance i
+            // draws view i
+            for (usize covered_index {}; covered_index < covered; ++covered_index)
+                for (const auto& viewport : definitions[first_definition + covered_index].viewports) {
+                    pdesc.viewports.push(VkViewport {
+                        .x        = viewport.x.to_primitive(),
+                        .y        = viewport.y.to_primitive(),
+                        .width    = viewport.width.to_primitive(),
+                        .height   = viewport.height.to_primitive(),
+                        .minDepth = 0.0f,
+                        .maxDepth = 1.0f,
+                    });
+                    pdesc.scissors.push(VkRect2D {
+                        .offset = { viewport.scissor_x.to_primitive(),
+                                    viewport.scissor_y.to_primitive() },
+                        .extent = { silent ? 0u : viewport.scissor_width.to_primitive(),
+                                    silent ? 0u : viewport.scissor_height.to_primitive() },
+                    });
+                }
+            AddMaterialTextureReads(*material, target, extra, pass, pdesc, true);
+            if (leader != nullptr) {
+                // a member writes the atlas inside its leader's pass
+                pdesc.depth_use     = leader->depth_use;
+                pdesc.depth_request = leader->depth_request.is_some() ? Some(leader->depth_request->clone()) : None<vulkan::TextureRequest>();
+                return;
+            }
+            auto atlas = Remember(
+                extra,
+                extra.textures.output(
+                    extra.graph, pass, SelectTexture(extra, MakeTextureDesc(extra, target))));
+            auto state = extra.textures.find(atlas);
+            if (state == nullptr) return;
+            pdesc.depth_use     = Some(Use(extra, atlas));
+            pdesc.depth_request = state->spec.definition.valid()
+                                      ? Some(state->spec.request().clone())
+                                      : None<vulkan::TextureRequest>();
+            PublishTexture(extra, atlas);
+        };
+        const auto name = caster.material->name.is_empty() ? "shadow"_str : caster.material->name.as_str();
+        static const long batch_max = [] { const char* v = std::getenv("OWE_SHADOW_MULTIDRAW_MAX"); return v ? std::atol(v) : -1L; }();
+        static const long batch_only = [] { const char* v = std::getenv("OWE_SHADOW_MULTIDRAW_ONLY"); return v ? std::atol(v) : -1L; }();
+        bool forced_alone {};
+        if (group != nullptr && batch_max >= 0 && ++batch_seen > batch_max) group = nullptr;
+        // (for finding the member that breaks: only the batch_only'th would-be member joins its leader)
+        static const std::vector<long> batch_list = [] {
+            std::vector<long> list;
+            if (const char* v = std::getenv("OWE_SHADOW_MULTIDRAW_LIST")) {
+                std::string text(v);
+                size_t      at {};
+                while (at < text.size()) {
+                    auto comma = text.find(',', at);
+                    list.push_back(std::atol(text.substr(at, comma == std::string::npos ? comma : comma - at).c_str()));
+                    if (comma == std::string::npos) break;
+                    at = comma + 1;
+                }
+            }
+            return list;
+        }();
+        if (group != nullptr && ! batch_list.empty()) {
+            ++batch_seen;
+            if (std::find(batch_list.begin(), batch_list.end(), batch_seen) == batch_list.end()) {
+                group        = nullptr;
+                forced_alone = true;
+            }
+        }
+        static const long batch_to = [] { const char* v = std::getenv("OWE_SHADOW_MULTIDRAW_TO"); return v ? std::atol(v) : -1L; }();
+        if (group != nullptr && batch_list.empty() && batch_only >= 0 && batch_to >= 0) {
+            // a range: members batch_only..batch_to join their leaders
+            ++batch_seen;
+            if (batch_seen < batch_only || batch_seen > batch_to) {
+                group        = nullptr;
+                forced_alone = true;
+            }
+        } else if (group != nullptr && batch_list.empty() && batch_only >= 0 && ++batch_seen != batch_only) {
+            group        = nullptr;
+            forced_alone = true;
+        }
+        if (group != nullptr) {
+            static const long log_at = [] { const char* v = std::getenv("OWE_SHADOW_MULTIDRAW_LOG"); return v ? std::atol(v) : -1L; }();
+            if (batch_seen == log_at)
+                rstd_error("batch member {}: material {} meshp {} submesh {} instances {} definition {} covered {} sig {} leader pass {}",
+                           batch_seen, caster.material->name, draw->node->Mesh() != nullptr ? 1 : 0,
+                           item->submesh_index.to_primitive(), caster.instance_count, caster.definition, covered, group->signature,
+                           group->leader.value);
+            const BatchGroup* leader = group;
+            EmitBatchMember(extra, group->leader, [&](fg::PassId pass, vulkan::SceneDraw::Input& input) {
+                fill(pass, input, leader);
             });
+        } else {
+            EmitDraw(extra, name, [&](fg::PassId pass, vulkan::SceneDraw::Input& input) {
+                fill(pass, input, nullptr);
+            });
+            if (signature && ! forced_alone && ! extra.error && ! extra.draws.is_empty()) {
+                const auto& parameters = extra.draws.last().unwrap().get().source->parameters();
+                groups.push(BatchGroup { .signature     = rstd::move(*signature),
+                                         .leader        = extra.draws.last().unwrap().get().id,
+                                         .depth_use     = parameters.depth_use,
+                                         .depth_request = parameters.depth_request.is_some() ? Some(parameters.depth_request->clone()) : None<vulkan::TextureRequest>() });
+            }
+        }
         first = false;
     }
 }
 
 } // namespace
 
-auto owe::BuildSceneRenderState(Scene& scene, const RenderSceneSnapshot& render_scene,
-                                fg::AnalysisStatistics* statistics)
+static auto BuildSceneRenderStateImpl(Scene& scene, const RenderSceneSnapshot& render_scene,
+                                      fg::AnalysisStatistics* statistics, bool batch_shadow,
+                                      const std::vector<size_t>& blocked,
+                                      const std::vector<int>& tags,
+                                      std::vector<size_t>* batch_mismatch)
     -> Result<vulkan::SceneRenderStateInput, fg::Error> {
     ExtraInfo extra(scene, render_scene);
+    extra.batch_shadow = batch_shadow;
+    extra.batch_blocked = blocked;
+    extra.batch_tags    = tags;
     auto      clear_id = fg::PassId { extra.next_pass++ };
     auto      result   = SelectTexture(extra, MakeTextureDesc(extra, SpecTex_Default));
     if (extra.error) return Err(*extra.error);
@@ -1073,16 +1234,84 @@ auto owe::BuildSceneRenderState(Scene& scene, const RenderSceneSnapshot& render_
             return Err(fg::Error { fg::ErrorKind::Conflict, draw.id });
         recipes.push({ draw.id, rstd::move(*recipe) });
     }
+    // A batch member records in its leader's pass with the leader's pipeline: the pipelines must be the
+    // same (the signatures that grouped them only guessed), and the pass reads the members' buffers.
+    Vec<usize> leader_of;
+    {
+        usize leader {};
+        for (usize index {}; index < extra.draws.len(); ++index) {
+            if (! extra.draws[index].batch_member) leader = index;
+            leader_of.push(usize(leader));
+        }
+    }
+    for (usize index {}; index < extra.draws.len(); ++index) {
+        if (! extra.draws[index].batch_member) continue;
+        const auto leader  = leader_of[index];
+        // (the layout handle is assigned per draw and planned together later: the shaders decide it)
+        auto lead_request            = recipes[leader].description.request.clone();
+        auto request                 = recipes[index].description.request.clone();
+        lead_request.pipeline_layout = {};
+        request.pipeline_layout      = {};
+        const auto lead_key = vrento::vulkan::MakePipelineCacheKey(lead_request);
+        const auto key      = vrento::vulkan::MakePipelineCacheKey(request);
+        if (! vrento::vulkan::SamePipelineCacheKey(lead_key, key)) {
+            // the signature guessed wrong for this one: it records in a pass of its own on the retry
+            if (batch_mismatch != nullptr) batch_mismatch->push_back(size_t(index.to_primitive()));
+            continue;
+        }
+        extra.draws[index].source->shareBatchLeader(*extra.draws[leader].source);
+    }
+    if (batch_mismatch != nullptr && ! batch_mismatch->empty())
+        return Err(fg::Error { fg::ErrorKind::Conflict, extra.draws[usize(batch_mismatch->front())].id });
     auto buffers = extra.textures.declare_buffers(extra.graph, resource_plan.buffers.as_slice());
     if (buffers.is_err()) return Err(buffers.unwrap_err());
+    // each draw's buffer reads; a member's join its leader's (a buffer read twice once)
+    Vec<Vec<vrento::vulkan::GraphicsBufferRead>> all_reads;
     for (const auto& draw : extra.draws) {
         const auto& uses  = draw.source->resourceUses();
         auto reads = vrento::vulkan::graphics_buffer_reads(
             extra.graph, extra.textures, resource_plan, uses.buffers.as_slice());
         if (reads.is_err()) return Err(reads.unwrap_err());
+        all_reads.push(reads.unwrap());
+    }
+    for (usize index {}; index < extra.draws.len(); ++index) {
+        if (! extra.draws[index].batch_member) continue;
+        auto& into = all_reads[leader_of[index]];
+        for (const auto& read : all_reads[index]) {
+            bool present {};
+            for (const auto& existing : into)
+                if (existing.content.version() == read.content.version()) present = true;
+            if (! present) into.push(read.clone());
+        }
+    }
+    // and the textures a member samples
+    Vec<Vec<vrento::vulkan::GraphicsTextureRead>> member_textures;
+    for (usize index {}; index < extra.draws.len(); ++index) member_textures.push({});
+    for (usize index {}; index < extra.draws.len(); ++index) {
+        if (! extra.draws[index].batch_member) continue;
+        auto described =
+            extra.draws[index].source->describePass(extra.graph, extra.textures, extra.draws[index].id);
+        if (described.is_err()) return Err(described.unwrap_err());
+        auto& into = member_textures[leader_of[index]];
+        for (const auto& read : described->textures) {
+            bool present {};
+            for (const auto& existing : into)
+                if (existing.content.version() == read.content.version()) present = true;
+            if (! present) into.push(read.clone());
+        }
+    }
+    for (usize draw_index {}; draw_index < extra.draws.len(); ++draw_index) {
+        const auto& draw = extra.draws[draw_index];
+        if (draw.batch_member) continue;
         auto graphics = draw.source->describePass(extra.graph, extra.textures, draw.id);
         if (graphics.is_err()) return Err(graphics.unwrap_err());
-        graphics->buffers = reads.unwrap();
+        for (const auto& read : member_textures[draw_index]) {
+            bool present {};
+            for (const auto& existing : graphics->textures)
+                if (existing.content.version() == read.content.version()) present = true;
+            if (! present) graphics->textures.push(read.clone());
+        }
+        graphics->buffers = rstd::move(all_reads[draw_index]);
         auto declared =
             vrento::vulkan::resolve_graphics_inputs(extra.graph, draw.id, graphics.unwrap());
         if (declared.is_err()) return Err(declared.unwrap_err());
@@ -1122,6 +1351,30 @@ auto owe::BuildSceneRenderState(Scene& scene, const RenderSceneSnapshot& render_
     input.resource_data = declarations.takeData();
     input.resource_plan = rstd::move(resource_plan);
     return Ok(rstd::move(input));
+}
+
+// Casters of equal pipelines record in one pass; if a batch turns out wrong, the graph is built
+// again without batching. OWE_SHADOW_MULTIDRAW=0 turns it off.
+auto owe::BuildSceneRenderState(Scene& scene, const RenderSceneSnapshot& render_scene,
+                                fg::AnalysisStatistics* statistics)
+    -> Result<vulkan::SceneRenderStateInput, fg::Error> {
+    static const bool batch = [] {
+        const char* value = std::getenv("OWE_SHADOW_MULTIDRAW");
+        return value == nullptr || value[0] != '0';
+    }();
+    std::vector<size_t> blocked;
+    std::vector<int>    tags;
+    for (int attempt {}; attempt < 6; ++attempt) {
+        std::vector<size_t> mismatch;
+        auto result = BuildSceneRenderStateImpl(scene, render_scene, statistics, batch, blocked, tags, &mismatch);
+        if (mismatch.empty()) return result;
+        for (auto index : mismatch) {
+            blocked.push_back(index);
+            tags.push_back(attempt + 1);
+        }
+    }
+    auto result = BuildSceneRenderStateImpl(scene, render_scene, statistics, false, {}, {}, nullptr);
+    return result;
 }
 
 auto owe::BuildSceneRenderState(Scene& scene) -> Result<vulkan::SceneRenderStateInput, fg::Error> {

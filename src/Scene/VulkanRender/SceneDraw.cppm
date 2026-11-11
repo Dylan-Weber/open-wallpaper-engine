@@ -126,6 +126,12 @@ public:
     auto parameters() const -> const Desc& { return m_desc; }
     // The node this draw renders and the material it draws with in place of the mesh's (a shadow
     // caster's), for diagnostics and culling decisions.
+    // A batch member records with its leader's pipeline and render pass.
+    void shareBatchLeader(const SceneDraw& leader) {
+        m_desc.pipeline_use    = leader.m_desc.pipeline_use;
+        m_desc.render_pass_use = leader.m_desc.render_pass_use;
+        m_uses_cache           = None();
+    }
     auto sourceNode() const -> SceneNode* { return updates_.node.is_some() ? updates_.node->as_raw_ptr() : nullptr; }
     auto sourceMaterial() const -> const SceneMaterial* {
         return updates_.material_override.is_some() ? updates_.material_override->as_ptr().as_raw_ptr() : nullptr;

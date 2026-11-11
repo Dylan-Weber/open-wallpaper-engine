@@ -13,6 +13,9 @@ struct SceneRenderDrawSource {
     fg::PassId            id;
     Box<SceneDraw>        source;
     PassInvalidationFlags invalidation { PassInvalidationNone };
+    // A member of a batch: its draw is recorded inside the pass of the draw before it that is not a
+    // member (the leader, whose id it carries), after the leader's own, with the leader's pipeline
+    bool batch_member { false };
 };
 struct SceneRenderStateInput {
     fg::FrameGraph                     graph;

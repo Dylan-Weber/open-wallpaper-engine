@@ -5,6 +5,7 @@ module;
 
 #include <cerrno>
 #include <cstdlib>
+#include <ctime>
 #include <unistd.h>
 
 module wescene.vulkan_render;
@@ -19,6 +20,17 @@ import wescene.utils;
 import wescene.scene;
 import wescene.text;
 import wescene.video;
+
+namespace
+{
+// Where a frame's time goes (OWE_GRAPH_STATS): microseconds summed over the frames
+unsigned long long g_us_update {}, g_us_capture {}, g_us_gfbegin {}, g_us_exec {}, g_us_submit {}, g_us_advance {}, g_us_record {}, g_us_fsubmit {}, g_us_wait {};
+inline unsigned long long NowUs() {
+    timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (unsigned long long)t.tv_sec * 1000000ull + (unsigned long long)t.tv_nsec / 1000ull;
+}
+} // namespace
 
 using rstd::mem::memcpy;
 using rstd::mem::memset;
@@ -487,11 +499,13 @@ bool VulkanRender::Impl::beginFrame(vrento::texture::Submission work) {
         reportFrameError(vrento::vulkan::GraphExecutionErrorSnapshot::capture(error));
         return false;
     }
+    const auto t_capture = NowUs();
     auto request = m_scene_render_state.captureFrame(m_rendering_resources,
                                                      m_renderer->compiled().unwrap(),
                                                      m_texture_output,
                                                      m_output->target,
                                                      (*m_graphics)->shared_descriptor());
+    g_us_capture += NowUs() - t_capture;
     if (request.is_err()) {
         reportFrameError(
             vrento::vulkan::GraphExecutionErrorSnapshot::capture(request.unwrap_err()));
@@ -504,11 +518,13 @@ bool VulkanRender::Impl::beginFrame(vrento::texture::Submission work) {
                                                     .semaphore = **sync.signal,
                                                     .owner     = m_output->target.owner() }))
         return false;
+    const auto t_gfbegin = NowUs();
     auto frame = vrento::vulkan::GraphFrame::begin(m_rendering_resources.resource_owner.clone(),
                                                    m_renderer->compiled().unwrap(),
                                                    request.unwrap(),
                                                    rstd::move(work),
                                                    rstd::move(uploads));
+    g_us_gfbegin += NowUs() - t_gfbegin;
     if (frame.is_err()) {
         reportFrameError(vrento::vulkan::GraphExecutionErrorSnapshot::capture(frame.unwrap_err()));
         return false;
@@ -535,6 +551,11 @@ bool VulkanRender::Impl::beginFrame(vrento::texture::Submission work) {
                   stats.hits,
                   stats.misses,
                   stats.last_difference);
+        rstd_error("frame phases (us per frame): state update {}, capture {}, GraphFrame::begin {}, execute (prepare+record) {}, submit {}",
+                   g_us_update / m_frames_begun, g_us_capture / m_frames_begun, g_us_gfbegin / m_frames_begun,
+                   g_us_exec / m_frames_begun, g_us_submit / m_frames_begun);
+        rstd_error("GraphFrame::begin split (us per frame): pending uploads {}, record upload batch {}, bind buffers {}, prepare frame {}", vrento::vulkan::g_begin_us[0] / m_frames_begun, vrento::vulkan::g_begin_us[1] / m_frames_begun, vrento::vulkan::g_begin_us[2] / m_frames_begun, vrento::vulkan::g_begin_us[3] / m_frames_begun);
+        rstd_error("execute split (us per frame): advance (prepare) {}, record {}, vkQueueSubmit {}, wait for the GPU {}", g_us_advance / m_frames_begun, g_us_record / m_frames_begun, g_us_fsubmit / m_frames_begun, g_us_wait / m_frames_begun);
         auto uniforms = vrento::uniform_update_stats();
         rstd_error("uniform blocks: {} updates, {} evaluated, {} uploaded, {} identical to the last upload",
                    uniforms.updates,
@@ -575,10 +596,12 @@ bool VulkanRender::Impl::prepareOutputFrame(Scene& scene) {
         if (started.is_err()) return false;
         m_output->work = Some(started.unwrap());
     }
-    auto textures = dyn<SceneTextureAnimationView>::from_ref(scene);
-    if (! m_scene_render_state.update(
-            scene.Runtime().Frame(), m_extent, textures.as_ref(), rr, m_output->updates))
-        return false;
+    auto       textures = dyn<SceneTextureAnimationView>::from_ref(scene);
+    const auto t_update = NowUs();
+    const bool updated  = m_scene_render_state.update(
+        scene.Runtime().Frame(), m_extent, textures.as_ref(), rr, m_output->updates);
+    g_us_update += NowUs() - t_update;
+    if (! updated) return false;
     if (! beginFrame(m_output->work.take().unwrap())) {
         failOutput();
         return false;
@@ -589,19 +612,27 @@ bool VulkanRender::Impl::prepareOutputFrame(Scene& scene) {
 bool VulkanRender::Impl::executeFrame() {
     if (! m_frame || ! m_output || m_output->blocked) return false;
     if (m_frame->state() == FrameState::Pending) {
-        auto prepared = m_frame->advance();
+        const auto t_advance = NowUs();
+        auto       prepared  = m_frame->advance();
+        g_us_advance += NowUs() - t_advance;
         if (prepared.is_err()) {
             failOutput();
             return false;
         }
         if (*prepared == vrento::vulkan::FrameProgress::Pending) return false;
     }
-    if (m_frame->state() == FrameState::Ready && m_frame->record().is_err()) {
+    const bool was_ready    = m_frame->state() == FrameState::Ready;
+    const auto t_record     = NowUs();
+    const bool recorded_err = was_ready && m_frame->record().is_err();
+    if (was_ready) g_us_record += NowUs() - t_record;
+    if (recorded_err) {
         failOutput();
         return false;
     }
     if (m_frame->state() == FrameState::Recorded) {
-        auto submitted = m_frame->submit();
+        const auto t_fsubmit = NowUs();
+        auto       submitted = m_frame->submit();
+        g_us_fsubmit += NowUs() - t_fsubmit;
         if (submitted.is_err()) {
             failOutput(m_frame->receipt().uncertain() || m_frame->receipt().submitted());
             return false;
@@ -610,7 +641,9 @@ bool VulkanRender::Impl::executeFrame() {
         ackFontUploads();
     }
     if (m_frame->state() == FrameState::Submitted) {
-        auto waited = m_frame->wait(vk_wait_time);
+        const auto t_wait = NowUs();
+        auto       waited = m_frame->wait(vk_wait_time);
+        g_us_wait += NowUs() - t_wait;
         if (waited.is_err()) {
             if (waited.unwrap_err().kind != vrento::texture::ErrorKind::Timeout) {
                 m_output->blocked = true;
@@ -1151,7 +1184,10 @@ void VulkanRender::Impl::drawFrameOffscreen(Scene& scene) {
             target.unwrap(), rstd::move(owner), Some(rstd::move(acquired.completion)), None() });
     }
     if (! prepareOutputFrame(scene)) return;
-    if (! executeFrame()) return;
+    const auto t_exec = NowUs();
+    const bool executed = executeFrame();
+    g_us_exec += NowUs() - t_exec;
+    if (! executed) return;
     int sync_fd = -1;
     if (m_device->handle().Dispatch().vkGetSemaphoreFdKHR) {
         VkSemaphoreGetFdInfoKHR info { VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR };
@@ -1164,7 +1200,9 @@ void VulkanRender::Impl::drawFrameOffscreen(Scene& scene) {
             return;
         }
     }
-    auto completed = m_output->completion->Submit(sync_fd);
+    const auto t_submit  = NowUs();
+    auto       completed = m_output->completion->Submit(sync_fd);
+    g_us_submit += NowUs() - t_submit;
     if (completed.error) rstd_error("output completion failed: {}", *completed.error);
     if (completed.status != FrameSurfaceCompletionStatus::Submitted &&
         completed.status != FrameSurfaceCompletionStatus::SessionLost) {

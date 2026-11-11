@@ -28,10 +28,10 @@ auto SceneRenderState::captureFrame(
     auto                      request = captured.unwrap();
     auto&                     frames  = request.parameters;
     Vec<vk::TextureSelection> selections;
+    // every draw's frame data first: the members of a batch join their leader's, which is the pass
+    Vec<Arc<ShaderDrawInput>> snapshots;
     for (const auto& draw : draws) {
-        auto desc = compiled.description(draw.id);
-        if (! desc || ! (*desc)->get<vk::GraphicsDrawDesc>()) return failure();
-        const auto&                  uses = draw.source->resourceUses();
+        const auto&           uses = draw.source->resourceUses();
         PreparedPassResources selected(prepared, uses);
         DrawBindingContext    context {
             .resources         = ref<PreparedPassResources>::from_raw_parts(&selected),
@@ -45,6 +45,44 @@ auto SceneRenderState::captureFrame(
         auto snapshot = value.unwrap();
         for (usize i {}; i < snapshot->texture_uses.len(); ++i)
             selections.push({ snapshot->texture_uses[i], snapshot->textures[i] });
+        snapshots.push(rstd::move(snapshot));
+    }
+    for (usize index {}; index < draws.len(); ++index) {
+        const auto& draw = draws[index];
+        if (draw.batch_member) continue;
+        auto desc = compiled.description(draw.id);
+        if (! desc || ! (*desc)->get<vk::GraphicsDrawDesc>()) return failure();
+        auto snapshot = rstd::move(snapshots[index]);
+        for (usize member = index + usize(1); member < draws.len() && draws[member].batch_member;
+             ++member) {
+            vk::GraphicsSubDraw sub;
+            auto&               source = *snapshots[member];
+            sub.descriptors            = rstd::move(source.descriptors);
+            sub.vertices               = rstd::move(source.vertices);
+            sub.buffers                = rstd::move(source.buffers);
+            sub.indices                = rstd::move(source.indices);
+            sub.textures               = rstd::move(source.textures);
+            sub.samplers               = rstd::move(source.samplers);
+            sub.draws                  = rstd::move(source.draws);
+            sub.instances              = source.instances;
+            sub.visible                = source.visible;
+            if (std::getenv("OWE_SHADOW_BATCH_DESC") != nullptr) {
+                auto dump = [](const char* who, const auto& list) {
+                    for (const auto& d : list)
+                        rstd_error("  {} set_index {} backend {} set {} layout {} images {} buffers {}", who,
+                                   d.set_index, static_cast<int>(d.backend),
+                                   d.set.is_some() && d.set->valid() ? reinterpret_cast<unsigned long>(d.set->handle) : 0ul,
+                                   d.layout.index, d.images.len().to_primitive(), d.buffers.len().to_primitive());
+                };
+                rstd_error("batch pass {}: leader descriptors {} member descriptors {} (vertices {}/{} buffers {}/{})", index.to_primitive(),
+                           snapshot->descriptors.len().to_primitive(), sub.descriptors.len().to_primitive(),
+                           snapshot->vertices.len().to_primitive(), sub.vertices.len().to_primitive(),
+                           snapshot->buffers.len().to_primitive(), sub.buffers.len().to_primitive());
+                dump("leader", snapshot->descriptors);
+                dump("member", sub.descriptors);
+            }
+            snapshot->more.push(rstd::move(sub));
+        }
         auto frame = compiled.frame<vk::GraphicsDrawPass>(
             draw.id,
             (*desc)->revision(),
