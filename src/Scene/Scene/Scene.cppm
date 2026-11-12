@@ -3454,6 +3454,16 @@ public:
         m_shadow_batch_context = context;
         m_shadow_batch_release = release;
     }
+    // The same for the matrices of a batched scene draw; uses the shadow batch's context.
+    using ObjectBatchSourceFactory = Box<dyn<UniformSource>> (*)(const void* context,
+                                                                  Vec<SceneNode*> nodes);
+    void SetObjectBatchSourceFactory(ObjectBatchSourceFactory factory) {
+        m_object_batch_factory = factory;
+    }
+    auto MakeObjectBatchSource(Vec<SceneNode*> nodes) const -> Option<Box<dyn<UniformSource>>> {
+        if (m_object_batch_factory == nullptr || m_shadow_batch_context == nullptr) return None();
+        return Some(m_object_batch_factory(m_shadow_batch_context, rstd::move(nodes)));
+    }
     bool HasShadowBatchSource() const { return m_shadow_batch_factory != nullptr; }
     auto MakeShadowBatchSource(Vec<SceneNode*> nodes, u32 views) const
         -> Option<Box<dyn<UniformSource>>> {
@@ -3598,6 +3608,7 @@ private:
 
     SceneUniformRegistry          m_uniforms;
     ShadowBatchSourceFactory      m_shadow_batch_factory { nullptr };
+    ObjectBatchSourceFactory      m_object_batch_factory { nullptr };
     const void*                   m_shadow_batch_context { nullptr };
     void (*m_shadow_batch_release)(const void*) { nullptr };
     SceneTextureAnimationRegistry m_texture_animations;
