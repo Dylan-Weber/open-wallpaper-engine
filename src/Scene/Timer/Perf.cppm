@@ -6,6 +6,7 @@ module;
 
 #include <algorithm>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -56,6 +57,12 @@ inline std::map<std::string, double>              g_gpu_pending;
 inline std::map<std::string, std::vector<double>> g_gpu_samples;
 inline uint64_t                 g_pending[int(Stage::Count)];
 inline bool                     g_registered = false;
+// pointer events as the renderer receives them (any thread): kind, CLOCK_MONOTONIC ns of arrival, sender timestamp (us), x, y
+struct InputEvent { char kind; uint64_t arrival_ns; int64_t ts_us; double x, y; };
+inline std::vector<InputEvent>  g_inputs;
+inline std::mutex               g_inputs_mutex;
+inline std::vector<std::pair<double, double>> g_frame_cursor; // cursor position each frame read
+inline std::vector<uint32_t> g_frame_buttons;                 // buttons down (bit 0 left) and bit 8 = cursor in window, each frame
 inline std::vector<uint64_t>    g_frame_times_ns;
 inline uint64_t                 g_first_frame_ns = 0, g_last_frame_ns = 0; // CLOCK_MONOTONIC of the first and last closed frame
 
@@ -85,15 +92,23 @@ inline void Write() {
         // one line per frame: its timestamp (ms since the first), the time since the previous frame, then each stage
         if (FILE* t = fopen(raw, "w")) {
             fprintf(t, "frame,t_ms,dt_ms");
+            (void)0;
             for (int s = 0; s < int(Stage::Count); ++s) fprintf(t, ",%s", kStageNames[s]);
-            fprintf(t, "\n");
+            fprintf(t, ",abs_ns,cx,cy,btn\n");
             for (size_t i = 0; i < g_frame_times_ns.size(); ++i) {
                 const double at = double(g_frame_times_ns[i] - g_frame_times_ns[0]) / 1e6;
                 const double dt = i ? double(g_frame_times_ns[i] - g_frame_times_ns[i - 1]) / 1e6 : 0.0;
                 fprintf(t, "%zu,%.3f,%.3f", i, at, dt);
                 for (int s = 0; s < int(Stage::Count); ++s) fprintf(t, ",%.3f", g_samples[s][i]);
-                fprintf(t, "\n");
+                const auto cur = i < g_frame_cursor.size() ? g_frame_cursor[i] : std::pair<double, double> {};
+                fprintf(t, ",%llu,%.3f,%.3f,%u\n", (unsigned long long)g_frame_times_ns[i], cur.first, cur.second, i < g_frame_buttons.size() ? g_frame_buttons[i] : 0u);
             }
+            fclose(t);
+        }
+        if (FILE* t = fopen((std::string(raw) + ".input.csv").c_str(), "w")) {
+            fprintf(t, "kind,arrival_ns,ts_us,x,y\n");
+            for (auto& e : g_inputs)
+                fprintf(t, "%c,%llu,%lld,%.3f,%.3f\n", e.kind, (unsigned long long)e.arrival_ns, (long long)e.ts_us, e.x, e.y);
             fclose(t);
         }
     }
@@ -149,6 +164,19 @@ inline void GpuPass(const std::string& name, double ms) {
     if (! detail::g_enabled) return;
     detail::g_gpu_pending[name] += ms;
     detail::g_pending[int(Stage::Gpu)] += uint64_t(ms * 1e6);
+}
+// a pointer event reaching the renderer (control thread); kept for OWE_PERF_RAW's input file
+inline void Input(char kind, int64_t ts_us, double x, double y) {
+    if (! detail::g_enabled) return;
+    const uint64_t now = Now();
+    std::lock_guard lock(detail::g_inputs_mutex);
+    detail::g_inputs.push_back({ kind, now, ts_us, x, y });
+}
+// the cursor position the frame's scripts read
+inline void Cursor(double x, double y, uint32_t buttons = 0, bool in_window = false) {
+    if (! detail::g_enabled) return;
+    detail::g_frame_cursor.emplace_back(x, y);
+    detail::g_frame_buttons.push_back(buttons | (in_window ? 0x100u : 0u));
 }
 // closes the frame: every stage's accumulated time becomes one sample
 inline void FrameDone() {

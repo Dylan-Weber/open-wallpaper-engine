@@ -569,6 +569,7 @@ auto SceneRenderController::makeFrameInputs(bool next) -> owe::script::FrameInpu
     }
     fi.cursor_in_window       = cursorInWindow();
     fi.mouse_buttons_down     = buttonsDown().to_primitive();
+    perf::Cursor(fi.cursor_x, fi.cursor_y, fi.mouse_buttons_down, fi.cursor_in_window);
     fi.mouse_buttons_pressed  = consumePressed().to_primitive();
     fi.mouse_buttons_released = consumeReleased().to_primitive();
     if (m_fixed_audio)
@@ -582,6 +583,7 @@ void SceneRenderController::onDraw() {
 #ifdef OWE_JS_SPIDERMONKEY
     bool script_kick = false;
 #endif
+    perf::Input('T', 0, 0, 0);
     if (m_pending_swapchain && ! m_render->framePending()) on(m_pending_swapchain.take().unwrap());
     if (m_pending_scene && ! m_render->framePending()) on(m_pending_scene.take().unwrap());
     applyPendingChanges();
@@ -619,6 +621,7 @@ void SceneRenderController::onDraw() {
         perf::Add(perf::Stage::Prepare, perf_prepare_start);
         if (prepared.is_err() || *prepared != PrepareOutcome::Ready) {
             if (prepared.is_err()) ReportScenePreparationError(prepared.unwrap_err());
+            perf::Input('D', 1, 0, 0);
             frame_timer.FrameEnd();
             return;
         }
@@ -664,10 +667,12 @@ void SceneRenderController::onDraw() {
         (void)first_frame_span.finish();
 
         if (! m_render->frameSubmitted()) {
+            perf::Input('D', 2, 0, 0);
             frame_timer.FrameEnd();
             return;
         }
         perf::Add(perf::Stage::Frame, perf_frame_start);
+        perf::Input('D', 0, 0, 0);
         perf::FrameDone();
         if (! m_camera_eye_log.is_empty()) {
             // the whole log is rewritten each frame: a capture run may end at any frame

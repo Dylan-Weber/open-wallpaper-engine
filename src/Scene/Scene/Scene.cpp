@@ -2963,8 +2963,17 @@ bool Scene::ConsumeRenderGraphDirty() {
     }
     const bool dirty =
         m_render_graph_dirty || elision_changed || scene_node_visibility_changed || shadow_changed;
+    if (dirty && getenv("OWE_LOG_GRAPH_DIRTY"))
+        rstd_info("render graph dirty: flag={} elision={} node_visibility={} shadow={}",
+                  m_render_graph_dirty, elision_changed, scene_node_visibility_changed, shadow_changed);
     if (shadow_changed) m_render_graph_shadow_light_mask = shadow_mask;
     m_render_graph_dirty = false;
+    if (elision_changed && getenv("OWE_LOG_GRAPH_DIRTY")) {
+        for (auto id : m_elidable_layer_ids.iter())
+            if (! m_render_graph_elidable_layer_ids.contains(*id)) rstd_info("elision: layer {} now elided", *id);
+        for (auto id : m_render_graph_elidable_layer_ids.iter())
+            if (! m_elidable_layer_ids.contains(*id)) rstd_info("elision: layer {} no longer elided", *id);
+    }
     if (elision_changed) m_render_graph_elidable_layer_ids = m_elidable_layer_ids.clone();
     if (scene_node_visibility_changed)
         m_render_graph_hidden_scene_node_ids = m_hidden_scene_node_ids.clone();
