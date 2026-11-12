@@ -410,6 +410,10 @@ private:
 
 // The model and normal matrices of the objects of one batched scene draw (g_OweInstanceModel and
 // g_OweInstanceNormal).
+// Whether a scene shader's only per-object uniforms are the model and normal matrices, so that a run of
+// objects of one mesh can be drawn as one instanced draw (OWE_SCENE_BATCH).
+bool ObjectBatchable(const SceneShader& shader);
+
 class BatchedObjectUniformSource {
 public:
     BatchedObjectUniformSource(Arc<UniformSceneState> state, Vec<SceneNode*> nodes)

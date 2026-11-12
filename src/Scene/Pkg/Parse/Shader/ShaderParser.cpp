@@ -703,6 +703,7 @@ inline String BatchObjectMatrices(ref<str> src) {
                  "#define OWE_SCENE_BATCH 1\n"
                  "#endif\n"
                  "#if OWE_SCENE_BATCH > 1\n"
+                 "in uint gl_InstanceID;\n"
                  "uniform mat4 g_OweInstanceModel[OWE_SCENE_BATCH];\n"
                  "#define g_ModelMatrix g_OweInstanceModel[gl_InstanceID]\n"_str);
     if (normal_at.is_some())

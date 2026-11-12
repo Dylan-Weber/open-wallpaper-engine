@@ -961,6 +961,39 @@ auto BatchedModelMatrix(const UniformSceneState& state, SceneNode& node, SceneRe
     return Some(rstd::move(model));
 }
 
+bool ObjectBatchable(const SceneShader& shader) {
+    if (! shader.reflection) return false;
+    // every uniform that depends on the object, but the model and normal matrices (the batch's arrays)
+    const array<ref<str>, 19> per_object { G_MI,
+                                           G_AM,
+                                           G_MVP,
+                                           G_MVPI,
+                                           G_EFFECTMODELMATRIX,
+                                           G_EFFECTMODELVIEWPROJECTIONMATRIXINVERSE,
+                                           G_EMVP,
+                                           G_ETVP,
+                                           G_ETVPI,
+                                           G_LAYERMODELMATRIX,
+                                           G_ORIENTATIONFORWARD,
+                                           G_ORIENTATIONRIGHT,
+                                           G_ORIENTATIONUP,
+                                           G_VIEWFORWARD,
+                                           G_VIEWRIGHT,
+                                           G_VIEWUP,
+                                           G_COLOR4,
+                                           G_COLOR,
+                                           G_ALPHA };
+    bool                    has_model = false;
+    for (const auto& block : (*shader.reflection)->Reflected().blocks)
+        for (const auto& [name, member] : block.member_map.iter()) {
+            if (name->as_str() == G_M) has_model = true;
+            if (name->as_str() == G_BONES || name->as_str() == G_BONESALPHA) return false;
+            for (const auto& forbidden : per_object)
+                if (name->as_str() == forbidden) return false;
+        }
+    return has_model;
+}
+
 auto BatchedModelUniformSource::Describe(mut_ref<dyn<UniformBindingSink>> sink) const
     -> Result<empty, UniformError> {
     using Output = BatchedModelUniformOutput;

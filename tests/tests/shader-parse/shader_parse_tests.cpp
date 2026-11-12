@@ -1517,7 +1517,7 @@ void main() {
     gl_Position = mul(mul(vec4(a_Position, 1.0), g_ModelMatrix), g_ViewProjectionMatrix);
 }
 )", owe::ShaderType::VERTEX);
-    EXPECT_NE(vertex.find("#if OWE_SCENE_BATCH > 1"), std::string::npos);
+    EXPECT_NE(vertex.find("#if OWE_SCENE_BATCH > 1\nin uint gl_InstanceID;"), std::string::npos);
     EXPECT_NE(vertex.find("uniform mat4 g_OweInstanceModel[OWE_SCENE_BATCH];"), std::string::npos);
     EXPECT_NE(vertex.find("#define g_ModelMatrix g_OweInstanceModel[gl_InstanceID]"), std::string::npos);
     EXPECT_NE(vertex.find("uniform mat3 g_OweInstanceNormal[OWE_SCENE_BATCH];"), std::string::npos);
