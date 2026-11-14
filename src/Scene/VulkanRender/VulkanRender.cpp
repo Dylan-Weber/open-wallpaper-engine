@@ -768,6 +768,18 @@ bool VulkanRender::Impl::beginFrame(vrento::texture::Submission work) {
                    uniforms.evaluated,
                    uniforms.uploaded,
                    uniforms.identical);
+        const auto pipelines = m_renderer->session().graphics_resources().pipelines.stats();
+        const auto renderer  = m_renderer->statistics();
+        rstd_error("pipelines: {} entries (peak {}), {} hits, {} misses, {} creations, {} evictions; graph: {} compiles, {} reuses, {} compile failures",
+                   pipelines.entries,
+                   pipelines.peak_entries,
+                   pipelines.hits,
+                   pipelines.misses,
+                   pipelines.creations,
+                   pipelines.evictions,
+                   renderer.graph_compiles,
+                   renderer.graph_reuses,
+                   renderer.compile_failures);
     }
     return true;
 }
