@@ -115,6 +115,7 @@ sources = [
   "src/Scene/Resource/Registry.cppm",
   "src/Scene/Resource/Resource.cppm",
   "src/Scene/Scene/Id.cppm",
+  "src/Scene/Scene/MaskedRegion.cppm",
   "src/Scene/Scene/Runtime.cppm",
   "src/Scene/Scene/Scene.cppm",
   "src/Scene/Scene/Scene.cpp",
