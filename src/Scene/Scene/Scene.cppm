@@ -13,6 +13,7 @@ import wescene.spec_names;
 // SceneLight + SceneLightType live in this partition. Re-exported here so
 // existing `import wescene.scene` consumers see them transparently.
 export import :visibility;
+export import :masked_region;
 export import :lighting;
 export import :id;
 export import :runtime;
@@ -2147,6 +2148,10 @@ struct SceneImageEffectNode {
     // a pass into a target of the effect's own (EffectPassUsesLayerMatrix)
     bool own_target { false };
     bool compose { false };
+    // a stock masked pass that changes only the pixels its masks reach (MaskedRegion.cppm), and, once the first
+    // render graph has read its masks, the part of the composite that is
+    Option<MaskedPassPlan> masked;
+    MaskedRegionState      masked_region;
 };
 
 struct SceneImageEffect {

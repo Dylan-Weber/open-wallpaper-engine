@@ -52,6 +52,58 @@ array<float, 2> ImageEffectTargetSize(const SceneLayerBuildContext& context,
     return { obj.size[usize(0)], obj.size[usize(1)] };
 }
 
+// Whether an effect pass is one of the stock masked passes that change only the pixels their masks reach
+// (PlanMaskedPass), from what the scene authored: combos as the shader compiles with them (an undefined one is 0),
+// and the strength and threshold constants unless something animates, scripts or binds them to a property.
+Option<MaskedPassPlan> PlanEffectPassRegion(const wpscene::Material& wpmat,
+                                            const ShaderInfo&        shader_info) {
+    MaskedPassFacts facts;
+    facts.shader = wpmat.shader.as_str();
+    auto combo   = [&](ref<str> name) -> rstd::int32_t {
+        auto value = shader_info.combos.get(name);
+        if (value.is_none()) return 0;
+        for (rstd::int32_t candidate = 0; candidate <= 64; ++candidate)
+            if ((**value).as_str() == rstd::format("{}", candidate).as_str()) return candidate;
+        return kComboUnknown;
+    };
+    auto constant = [&](ref<str> key, float fallback) -> Option<float> {
+        if (wpmat.constantshadervalues_bindings.Get(key).is_some()) return None();
+        for (auto [property, material_key] : wpmat.user_shader_values.iter())
+            if (material_key->as_str() == key) return None();
+        auto value = wpmat.constantshadervalues.get(key);
+        if (value.is_none()) return Some(fallback);
+        if ((**value).len() != usize(1)) return None();
+        return Some(static_cast<float>((**value)[usize()]));
+    };
+    facts.mask        = combo("MASK"_str);
+    facts.background  = combo("BACKGROUND"_str);
+    facts.write_alpha = combo("WRITEALPHA"_str);
+    facts.blend_mode  = combo("BLENDMODE"_str);
+    facts.audio       = combo("AUDIOPROCESSING"_str);
+    facts.refract = combo("REFRACT"_str);
+    // the stock shaders' defaults for what a scene leaves out
+    facts.strength     = constant("strength"_str, wpmat.shader == "effects/waterflow"_str ? 1.0f : 0.1f);
+    facts.noise_amount = constant("noiseamount"_str, 0.5f);
+    facts.distortion   = constant("distortion"_str, 1.0f);
+    facts.threshold    = constant("threshold"_str, 0.0f);
+    // iris: g_Scale is a vector (one number when linked); its larger component bounds the motion
+    facts.scale = None();
+    if (wpmat.constantshadervalues_bindings.Get("scale"_str).is_none()) {
+        auto value = wpmat.constantshadervalues.get("scale"_str);
+        if (value.is_none()) {
+            facts.scale = Some(1.0f);
+        } else if (! (**value).is_empty()) {
+            float largest = (**value)[usize()];
+            for (usize i {}; i < (**value).len(); ++i)
+                if ((**value)[i] > largest) largest = (**value)[i];
+            facts.scale = Some(static_cast<float>(largest));
+        }
+    }
+    for (usize i {}; i < wpmat.usertextures.len(); ++i)
+        if (! wpmat.usertextures[i].is_null()) facts.textures_static = false;
+    return PlanMaskedPass(facts);
+}
+
 void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& img_obj,
                        ImageParseGeometry parse_geometry = {}) {
     auto& wpimgobj = img_obj;
@@ -1112,6 +1164,12 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
                 spEffNode->AddMesh(spMesh.clone());
 
                 SetUniformConfig(context, spEffNode, rstd::move(svData));
+                // a masked pass that reads and writes the layer's composite alone (one without a puppet's
+                // clipping submeshes)
+                Option<MaskedPassPlan> masked;
+                if (! has_target && matOutRT.kind == SceneEffectTargetKind::LayerNext &&
+                    ! (puppet.is_some() && wpmat.use_puppet))
+                    masked = PlanEffectPassRegion(wpmat, wpEffShaderInfo);
                 imgEffect->AddNode(SceneImageEffectNode {
                     .output                   = rstd::move(matOutRT),
                     .sceneNode                = spEffNode.clone(),
@@ -1119,6 +1177,7 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
                     .final_quad_shader_values = rstd::move(final_quad_shader_values),
                     .own_target               = has_target,
                     .compose                  = wpeffobj.compose,
+                    .masked                   = rstd::move(masked),
                 });
             }
 
