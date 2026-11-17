@@ -1,0 +1,19 @@
+{
+  "note": "iGPU (Intel UHD 770) profiling set, 2026-11-12. Heavy scenes use fewer frames (the iGPU runs them at 15-80 ms/frame). Size 1920x1080 unless a run overrides it with --size (5120x1440 is the desktop); 'floor' entries are trivial scenes that show the fixed per-frame cost.",
+  "wallpapers": [
+    {"name": "noita", "id": "3277993869", "category": "floor"},
+    {"name": "water-effect-13", "id": "820654165", "category": "floor"},
+    {"name": "nebula", "id": "1824243132", "category": "simple"},
+    {"name": "rain", "id": "1444077782", "category": "particles", "frames_short": 30, "frames_long": 330},
+    {"name": "winter", "id": "1929493662", "category": "particles", "frames_short": 30, "frames_long": 330},
+    {"name": "preset-thunderbolt", "id": "preset-thunderbolt", "path": "~/code/wallpaper-engine/wpe-parity-comparer/wallpapers/_scratch/preset-thunderbolt", "category": "particles", "fps": 30},
+    {"name": "preset-dripping-water", "id": "preset-dripping-water", "path": "~/code/wallpaper-engine/wpe-parity-comparer/wallpapers/_scratch/preset-dripping-water", "category": "particles", "fps": 30},
+    {"name": "pixels-100-text", "id": "3122339805", "category": "text"},
+    {"name": "littlebigplanet", "id": "3081593255", "category": "3d-shadow", "frames_short": 30, "frames_long": 230},
+    {"name": "ocarina-of-time", "id": "3737268876", "category": "3d-shadow", "frames_short": 20, "frames_long": 150},
+    {"name": "reze", "id": "3686252018", "category": "effects", "frames_short": 30, "frames_long": 230},
+    {"name": "bleach", "id": "2854277071", "category": "effects", "frames_short": 30, "frames_long": 230},
+    {"name": "night-city", "id": "2281052567", "category": "effects", "frames_short": 30, "frames_long": 230},
+    {"name": "more-physics", "id": "3734636606", "category": "physics", "frames_short": 10, "frames_long": 40, "timeout": 1200}
+  ]
+}
