@@ -3107,6 +3107,36 @@ SceneMaterial* Scene::ImageEffectMaterial(const SceneImageEffectRef& ref, usize 
     return node->sceneNode->Mesh()->Material();
 }
 
+usize Scene::ImageEffectMaterialCount(const SceneImageEffectRef& effect) {
+    if (! effect.id.Valid() || effect.id.generation != m_resource_generation) return usize();
+    auto record = m_image_effects.get(scene_id_key(effect.id.index, effect.id.generation));
+    if (record.is_none() || ! (**record).effect) return usize();
+    return (**record).effect->Nodes().len();
+}
+
+usize Scene::SetImageEffectMaterialValue(const SceneImageEffectRef& effect, ref<str> material_key,
+                                         const ShaderValue& value) {
+    usize set {};
+    const auto count = ImageEffectMaterialCount(effect);
+    for (usize i {}; i < count; ++i) {
+        auto* material = ImageEffectMaterial(effect, i);
+        if (material == nullptr) continue;
+        auto uniform_name = material_key;
+        if (material->customShader.variant.is_some()) {
+            const auto& aliases = material->customShader.variant->Description().uniform_aliases;
+            if (auto alias = aliases.get(material_key); alias.is_some())
+                uniform_name = (**alias).as_str();
+        }
+        // only a material that has the property: a value it set, or its shader's default
+        const bool has =
+            material->customShader.constValues.get(uniform_name).is_some() ||
+            (material->customShader.shader.is_some() &&
+             (*material->customShader.shader)->default_uniforms.get(uniform_name).is_some());
+        if (has && material->SetShaderValue(uniform_name, value)) ++set;
+    }
+    return set;
+}
+
 bool Scene::SetImageEffectRuntimeVisible(const SceneImageEffectRef& ref, bool visible) {
     if (! ref.id.Valid() || ref.id.generation != m_resource_generation) return false;
     auto record = m_image_effects.get_mut(scene_id_key(ref.id.index, ref.id.generation));

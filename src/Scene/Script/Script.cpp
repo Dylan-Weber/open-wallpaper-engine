@@ -2779,6 +2779,35 @@ JSValue EffectGetMaterial(JSContext* ctx, JSValueConst this_val, int argc, JSVal
         ctx, handle->host->scene->ImageEffectMaterial(*handle->ref, usize(index)), owner);
 }
 
+JSValue EffectGetMaterialCount(JSContext* ctx, JSValueConst this_val, int, JSValueConst*) {
+    auto* handle = GetEffectHandle(this_val);
+    if (! handle || ! handle->host || ! handle->host->scene || ! handle->ref ||
+        (handle->owner.is_some() && ! (*handle->owner)->node))
+        return JS_NewInt32(ctx, 0);
+    return JS_NewInt64(
+        ctx,
+        static_cast<rstd::int64_t>(
+            handle->host->scene->ImageEffectMaterialCount(*handle->ref).to_primitive()));
+}
+
+// effect.setMaterialProperty(name, value): the value goes to every material of the effect that has the property
+JSValue EffectSetMaterialProperty(JSContext* ctx, JSValueConst this_val, int argc,
+                                  JSValueConst* argv) {
+    auto* handle = GetEffectHandle(this_val);
+    if (! handle || ! handle->host || ! handle->host->scene || ! handle->ref || argc < 2 ||
+        (handle->owner.is_some() && ! (*handle->owner)->node))
+        return JS_UNDEFINED;
+    const char* key = JS_ToCString(ctx, argv[0]);
+    if (! key) return JS_EXCEPTION;
+    auto shader_value = ReadShaderValue(ctx, argv[1]);
+    if (shader_value.is_some()) {
+        (void)handle->host->scene->SetImageEffectMaterialValue(
+            *handle->ref, rstd::cppstd::as_str(key).unwrap(), *shader_value);
+    }
+    JS_FreeCString(ctx, key);
+    return JS_UNDEFINED;
+}
+
 bool TreeContains(owe::SceneNode* root, owe::SceneNode* needle) {
     if (! root || ! needle) return false;
     if (root == needle) return true;
@@ -4327,6 +4356,8 @@ const JSCFunctionListEntry s_effect_proto_funcs[] = {
     JS_CGETSET_DEF("visible", EffectGetVisible, EffectSetVisible),
     JS_CGETSET_DEF("name", EffectGetName, NodeSetIgnore),
     JS_CFUNC_DEF("getMaterial", 1, EffectGetMaterial),
+    JS_CFUNC_DEF("getMaterialCount", 0, EffectGetMaterialCount),
+    JS_CFUNC_DEF("setMaterialProperty", 2, EffectSetMaterialProperty),
     JS_CFUNC_DEF("getAnimation", 1, EffectGetAnimation),
 };
 
