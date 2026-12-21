@@ -81,6 +81,24 @@ array<float, 2> ImageEffectTargetSize(const SceneLayerBuildContext& context,
 void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& img_obj,
                        ImageParseGeometry parse_geometry = {}) {
     auto& wpimgobj = img_obj;
+    // 2.9's "Follow path": the layer's origin is a place along the path object, and aligned it turns
+    // with the path (PATHS_2_9.md 5.1). [I] the path's place replaces the authored origin, the path's
+    // turn is added to the layer's own angle, and both are the place in the scene at the scene's
+    // progress (animating it is not wired); a layer with a parent follows in its parent's space.
+    if (wpimgobj.path_follow.enabled) {
+        auto layer_path = ResolveLayerPath(context, i32(wpimgobj.path_follow.source));
+        if (layer_path.is_none()) {
+            rstd_warn("image '{}': follow path object {} is not a path",
+                      wpimgobj.name,
+                      wpimgobj.path_follow.source);
+        } else if (auto pose = path::EvaluatePathFollow(layer_path->curve,
+                                                        layer_path->placement.cast<float>(),
+                                                        wpimgobj.path_follow);
+                   pose.is_some()) {
+            wpimgobj.origin = { pose->position.x(), pose->position.y(), pose->position.z() };
+            wpimgobj.angles[usize(2)] += pose->angle;
+        }
+    }
     // Invisible image layers are kept in the scene tree because their composite
     // may be sampled by other layers via `_rt_imageLayerComposite_<id>`. The
     // render-graph builder decides whether to actually emit passes for them.

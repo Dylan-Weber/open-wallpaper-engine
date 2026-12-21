@@ -156,6 +156,9 @@ public:
     // Wallpaper Engine 2.9: the layer drawn as a ribbon along a path object ("pathdeform*")
     path::PathDeformSettings path_deform;
 
+    // Wallpaper Engine 2.9: the layer's origin follows a path object ("pathfollow" and friends)
+    path::PathFollowSettings path_follow;
+
     // PKGV0019+ named anchor on the parent's puppet (MDAT attachment). The
     // owning image renders at the parent puppet's bone[attachment.bone_index]
     // offset by attachment.local_xform (see Puppet::Attachment). Empty

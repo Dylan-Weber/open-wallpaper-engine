@@ -173,4 +173,30 @@ struct PathDeformReveal {
 };
 auto PathDeformRevealFor(const PathDeformSettings&, float strip_length) -> PathDeformReveal;
 
+// ---------------------------------------------------------------------------------------------------------------
+// Layers whose origin follows a path (PATHS_2_9.md section 5.1): "pathfollow" with a "pathsource" object and a
+// "pathprogress" along it, and "pathalign" to turn with it.
+// ---------------------------------------------------------------------------------------------------------------
+
+struct PathFollowSettings {
+    bool  enabled { false };
+    int   source { 0 }; // the path object's id
+    float progress { 0.0f };
+    bool  align { false };
+
+    static auto FromJson(const owe::Json& object) -> PathFollowSettings;
+};
+
+// Where a follower is, in the space the path object sits in: its place, and (when aligned) the turn about z
+// that points it along the path.
+struct PathFollowPose {
+    Eigen::Vector3f position { Eigen::Vector3f::Zero() };
+    float           angle {};
+};
+
+// The pose at the settings' progress of `curve` moved by `placement` (the path object's transform); a closed
+// path wraps, an open one holds its ends. None for a path without length.
+auto EvaluatePathFollow(const PathCurve&, const Eigen::Matrix4f& placement, const PathFollowSettings&)
+    -> Option<PathFollowPose>;
+
 } // namespace owe::path

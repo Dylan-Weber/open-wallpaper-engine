@@ -234,6 +234,10 @@ const std::set<std::string>& kParsedObjectKeys() {
         "pathdeformwidth",
         "pathdeformlength",
         "pathdeformfeather",
+        "pathfollow",
+        "pathsource",
+        "pathprogress",
+        "pathalign",
         "depthtest",
         "backgroundcolor",
         "backgroundbrightness",
@@ -502,6 +506,9 @@ bool IsKnownRareKey(std::string_view full_path) {
     if (starts("general.fog") || full_path == "general.norecompile") return true;
     // Wallpaper Engine 2.9's layers deformed along a path
     if (starts("objects[].pathdeform")) return true;
+    // Wallpaper Engine 2.9's layers that follow a path
+    for (std::string_view k : { "pathfollow", "pathsource", "pathprogress", "pathalign" })
+        if (full_path == std::string("objects[].") + std::string(k)) return true;
     if (full_path == "objects[].controlpoint" || full_path == "objects[].nointerpolation" ||
         full_path == "objects[].skin")
         return true;
