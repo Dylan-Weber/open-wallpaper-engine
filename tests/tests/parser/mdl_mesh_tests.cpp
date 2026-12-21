@@ -1197,6 +1197,48 @@ TEST(MdlPuppet, Mdlv23ReadsMultiCurveMorphEvents) {
     EXPECT_EQ(sheet.morph_shapes[usize(2)].alpha.len(), usize(179));
 }
 
+
+// Wallpaper Engine's December 2026 editor saves models as MDLV0026: after the meshes come eight
+// bytes (zero in every model seen) before the skeleton (MDLS) or the end, and the animations are
+// MDLA0007. Ocarina of Time's characters were saved again so.
+TEST(MdlPuppet, Mdlv26ReadsTheSkeletonAndAnimations) {
+    const std::filesystem::path pkg_path =
+        std::filesystem::path(WAYWALLEN_WORKSHOP_DIR) / "3737268876" / "scene.pkg";
+    if (! std::filesystem::exists(pkg_path)) {
+        GTEST_SKIP() << "workshop 3737268876 is not available";
+    }
+
+    owe::fs::VFS vfs;
+    auto         assets_fs = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    if (assets_fs.is_ok()) {
+        ASSERT_TRUE(vfs.mount("/assets"_str, std::move(assets_fs).unwrap_unchecked()).is_ok());
+    }
+    auto pkg_fs =
+        owe::fs::WPPkgFs::open(owe::fs::Path(rstd::cppstd::as_str(pkg_path.string()).unwrap()));
+    ASSERT_TRUE(pkg_fs.is_ok());
+    ASSERT_TRUE(vfs.mount("/assets"_str, pkg_fs->mount_handle()).is_ok());
+
+    owe::Mdl mdl;
+    ASSERT_TRUE(owe::MdlParser::Parse("models/link_child/link_child.mdl"_str, vfs, mdl));
+    if (mdl.header.mdlv != 26) GTEST_SKIP() << "workshop 3737268876 has mdlv " << mdl.header.mdlv;
+    EXPECT_EQ(mdl.header.mesh_count, 13u);
+    ASSERT_EQ(mdl.meshes.len(), usize(13));
+    EXPECT_EQ(mdl.mdls, 4);
+    ASSERT_TRUE(mdl.puppet.is_some());
+    EXPECT_EQ((*mdl.puppet)->bones.len(), usize(31));
+    // MDLA0007: each animation's scalar curves flag (as MDLA0006), and twelve more bytes before
+    // the block's final padding
+    EXPECT_EQ(mdl.mdla, 7);
+    const auto& anims = (*mdl.puppet)->anims;
+    ASSERT_EQ(anims.len(), usize(5));
+    EXPECT_EQ(anims.first().unwrap()->name.as_str(), "Link Child_arm|glance_bone"_str);
+    EXPECT_EQ(anims[usize(3)].name.as_str(), "Link Child_arm|surprise_bone"_str);
+    // a clip made in the editor from another one, with two events
+    EXPECT_EQ(anims.last().unwrap()->name.as_str(), "Glance"_str);
+    EXPECT_EQ(anims.last().unwrap()->events.len(), usize(2));
+    for (const auto& anim : anims) EXPECT_EQ(anim.bone_tracks.len(), usize(31));
+}
 TEST(MdlMesh, BlockVersionsUseBoundedDecimalPrefixes) {
     struct Case {
         ref<str>    text;
