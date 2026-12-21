@@ -569,20 +569,22 @@ void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& mo
     }
 
     if (mesh->Submeshes().is_empty()) {
+        // Drawn as nothing, but still a layer: the scene has registered it, scripts get it and
+        // its children hang from it.
         rstd_error("model '{}' has no renderable mesh", model_obj.model);
-        return;
+    } else {
+        // Blended model surfaces must follow opaque depth-writing geometry.
+        sort_by_key(
+            mesh->Submeshes().as_mut_slice().as_mut_ref(), [&](const SceneMesh::Submesh& submesh) {
+                const auto blend =
+                    mesh->MaterialSlots()[rstd::as_cast<usize>(submesh.material_slot)]
+                        ->Pipeline()
+                        .blend_mode;
+                return u8(blend == BlendMode::Translucent || blend == BlendMode::Additive);
+            });
+        node->AddMesh(mesh.clone());
+        SetUniformConfig(context, node, rstd::move(svData));
     }
-
-    // Blended model surfaces must follow opaque depth-writing geometry.
-    sort_by_key(
-        mesh->Submeshes().as_mut_slice().as_mut_ref(), [&](const SceneMesh::Submesh& submesh) {
-            const auto blend = mesh->MaterialSlots()[rstd::as_cast<usize>(submesh.material_slot)]
-                                   ->Pipeline()
-                                   .blend_mode;
-            return u8(blend == BlendMode::Translucent || blend == BlendMode::Additive);
-        });
-    node->AddMesh(mesh.clone());
-    SetUniformConfig(context, node, rstd::move(svData));
     AssignNodeFieldAnimations(context, *node.as_ptr(), model_obj.field_bindings);
     WireFieldScripts(context, node, model_obj.field_bindings);
     if (model_puppet_layer.is_some())
