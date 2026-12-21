@@ -1,5 +1,6 @@
 module;
 
+#include <cmath>
 #include <rstd/macro.hpp>
 
 module wescene.pkg.puppet;
@@ -341,7 +342,15 @@ slice<Eigen::Affine3f> PuppetLayer::genFrame(double time) noexcept {
             if (blend <= 0.0) continue;
 
             if (! additive_uses_first_frame && ! layer.IsAdditiveTransform()) {
-                const Vector3f position      = frame_a.position * one_t + frame_b.position * t;
+                Vector3f position = frame_a.position * one_t + frame_b.position * t;
+                // root motion belongs to the model, not the pose: the root bone keeps the flagged
+                // axes of its first frame
+                if ((layer.anim->flags & kRootMotionMask) != 0 && layer.anim->IsRootMotionBone(i)) {
+                    const auto& first = track.frames.first().unwrap().get().position;
+                    if ((layer.anim->flags & kRootMotionTranslateX) != 0) position.x() = first.x();
+                    if ((layer.anim->flags & kRootMotionTranslateY) != 0) position.y() = first.y();
+                    if ((layer.anim->flags & kRootMotionTranslateZ) != 0) position.z() = first.z();
+                }
                 const Vector3f sampled_scale = frame_a.scale * one_t + frame_b.scale * t;
                 trans                        = trans * (1.0 - blend) + position * blend;
                 scale                        = scale * (1.0 - blend) + sampled_scale * blend;
@@ -389,6 +398,12 @@ slice<Eigen::Affine3f> PuppetLayer::genFrame(double time) noexcept {
         if (bone.simulation.is_some()) {
             affine =
                 m_physics.Apply(i, *bone.simulation, parent, affine, physics_dt, m_object_scale);
+        }
+        if (bone.noAnimParent() && (! m_root_offset.isZero() || m_root_yaw != 0.0f)) {
+            Affine3f moved = Affine3f::Identity();
+            moved.pretranslate(m_root_offset);
+            moved.rotate(AngleAxisf(m_root_yaw, Vector3f::UnitY()));
+            affine = moved * affine;
         }
         affine = parent * affine;
     }
@@ -537,6 +552,91 @@ Puppet::Animation::getInterpolationInfoAs(PlayMode mode, double* cur_time) const
     }
 
     return _info;
+}
+
+auto Puppet::Animation::RootMotionBone() const -> Option<usize> {
+    if ((flags & kRootMotionMask) == 0 || source_clip.is_none() || source_clip->motion_root_bone < 0)
+        return None();
+    const auto bone = usize(static_cast<size_t>(source_clip->motion_root_bone));
+    if (bone >= bone_tracks.len() || ! bone_tracks[bone].HasTransformSamples()) return None();
+    return Some(usize(bone));
+}
+
+namespace
+{
+
+constexpr double kPi = 3.14159265358979323846;
+
+// where the root bone is and which way it faces (about the vertical axis) at `time`
+struct RootPose {
+    Vector3f position { Vector3f::Zero() };
+    double   heading { 0.0 };
+};
+
+RootPose SampleRoot(const Puppet::Animation& anim, usize bone, double time) {
+    double at   = time;
+    auto   info = anim.getInterpolationInfoAs(Puppet::PlayMode::Single, &at);
+    const auto& track = anim.bone_tracks[bone];
+    RootPose    pose;
+    if (info.frame_a >= track.frames.len() || info.frame_b >= track.frames.len()) return pose;
+    const auto& a = track.frames[info.frame_a];
+    const auto& b = track.frames[info.frame_b];
+    pose.position = a.position * static_cast<float>(1.0 - info.t) + b.position * static_cast<float>(info.t);
+    const Quaterniond turn    = NlerpShortest(a.quaternion, b.quaternion, info.t);
+    const Vector3d    forward = turn * Vector3d::UnitZ();
+    pose.heading              = std::atan2(forward.x(), forward.z());
+    return pose;
+}
+
+} // namespace
+
+auto Puppet::Animation::RootMotionBetween(double from, double to) const -> RootMotionStep {
+    RootMotionStep step;
+    auto           bone = RootMotionBone();
+    if (bone.is_none()) return step;
+    const RootPose a = SampleRoot(*this, *bone, from);
+    const RootPose b = SampleRoot(*this, *bone, to);
+    const Vector3f d = b.position - a.position;
+    step.translation = Vector3f((flags & kRootMotionTranslateX) != 0 ? d.x() : 0.0f,
+                                (flags & kRootMotionTranslateY) != 0 ? d.y() : 0.0f,
+                                (flags & kRootMotionTranslateZ) != 0 ? d.z() : 0.0f);
+    if ((flags & kRootMotionYaw) != 0) {
+        double turn = b.heading - a.heading;
+        while (turn > kPi) turn -= 2.0 * kPi;
+        while (turn < -kPi) turn += 2.0 * kPi;
+        step.yaw_degrees = static_cast<float>(turn * 180.0 / kPi);
+    }
+    return step;
+}
+
+auto Puppet::Animation::RootMotionOver(double from, double to) const -> RootMotionStep {
+    RootMotionStep step;
+    if (RootMotionBone().is_none() || max_time <= 0.0 || from == to) return step;
+    auto add = [&](const RootMotionStep& part, double scale) {
+        step.translation += part.translation * static_cast<float>(scale);
+        step.yaw_degrees += part.yaw_degrees * static_cast<float>(scale);
+    };
+    if (mode != PlayMode::Loop) {
+        const double a = rstd::cmp::min(max_time, rstd::cmp::max(0.0, from));
+        const double b = rstd::cmp::min(max_time, rstd::cmp::max(0.0, to));
+        add(RootMotionBetween(a, b), 1.0);
+        return step;
+    }
+    // a loop, played forward (its position wraps, or keeps growing): the rest of the cycle it
+    // leaves, whole cycles, then the part of the one it ends in
+    const double first = std::floor(from / max_time);
+    double       loops = std::floor(to / max_time) - first;
+    const double a     = from - first * max_time;
+    const double b     = to - std::floor(to / max_time) * max_time;
+    if (loops <= 0.0 && b < a) loops = 1.0;
+    if (loops <= 0.0) {
+        add(RootMotionBetween(a, b), 1.0);
+        return step;
+    }
+    add(RootMotionBetween(a, max_time), 1.0);
+    add(RootMotionBetween(0.0, max_time), loops - 1.0);
+    add(RootMotionBetween(0.0, b), 1.0);
+    return step;
 }
 
 auto PuppetLayer::AnimationLayer::Clone() const -> AnimationLayer {
@@ -1021,10 +1121,31 @@ static void AddStateSamples(const Puppet& puppet, const StateNode& node, double 
 }
 
 void PuppetLayer::updateInterpolation(double time) noexcept {
+    if (! m_root_started || time != m_root_time) {
+        m_root_step    = RootMotionStep {};
+        m_root_time    = time;
+        m_root_started = true;
+    }
     for (auto& layer : m_layers) {
         if (layer) {
             double position   = layer.playback.is_some() ? (*layer.playback)->PositionSeconds()
                                                          : layer.anim_layer.cur_time;
+            // root motion: what the root bone did since the last step, scaled by the layer's share
+            if (layer.contributions.is_empty() && layer.machine.is_none() &&
+                layer.anim->RootMotionBone().is_some()) {
+                if (layer.root_position.is_some() && *layer.root_position != position &&
+                    layer.Visible()) {
+                    const auto step = layer.anim->RootMotionOver(*layer.root_position, position);
+                    const float share = static_cast<float>(rstd::cmp::max(layer.Blend(), 0.0));
+                    m_root_step.translation += step.translation * share;
+                    m_root_step.yaw_degrees += step.yaw_degrees * share;
+                    if (m_root_motion) {
+                        m_root_offset += step.translation * share;
+                        m_root_yaw += step.yaw_degrees * share * 0.017453292519943295f;
+                    }
+                }
+                layer.root_position = Some(double(position));
+            }
             layer.interp_info = layer.anim->getInterpolationInfo(&position);
             layer.contributions.clear();
             if (layer.machine.is_some()) {
