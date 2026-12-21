@@ -611,6 +611,27 @@ float sample(float barID) {
     EXPECT_NE(out.find("g_AudioSpectrum64Left[(int)(barID)]"), std::string::npos);
 }
 
+
+// A directive inside a macro's arguments is undefined in the C preprocessor and glslang rejects
+// it; Wallpaper Engine's December 2026 particle shader has an #if inside mix()'s arguments. Such
+// a mix() calls lerp directly, a function, which the directive can sit inside.
+TEST(ShaderParser, PreShaderHeaderCallsLerpForAMixSpanningADirective) {
+    const std::string out = rstd::cppstd::to_string(
+        owe::ShaderParser::PreShaderHeader("void main() {\n"
+                                           "    vec4 a = mix(vec4(0.0), vec4(1.0),\n"
+                                           "#if GS_ENABLED\n"
+                                           "        0.25);\n"
+                                           "#else\n"
+                                           "        0.5);\n"
+                                           "#endif\n"
+                                           "    vec4 b = mix(a, vec4(1.0), 0.5);\n"
+                                           "}\n"_str,
+                                           {},
+                                           owe::ShaderType::FRAGMENT)
+            .as_str());
+    EXPECT_NE(out.find("vec4 a = lerp(vec4(0.0)"), std::string::npos);
+    EXPECT_NE(out.find("vec4 b = mix(a, vec4(1.0), 0.5);"), std::string::npos);
+}
 TEST(ShaderParser, PreShaderHeaderNormalizesFullwidthSemicolon) {
     const std::string out = rstd::cppstd::to_string(
         owe::ShaderParser::PreShaderHeader(

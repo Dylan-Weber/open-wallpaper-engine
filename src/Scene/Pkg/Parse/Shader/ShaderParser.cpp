@@ -794,6 +794,48 @@ inline String NormalizeLeadingIntegerMulLiteral(ref<str> src) {
     return out;
 }
 
+// The prologue's mix is a macro, and a directive inside a macro's arguments is undefined in the
+// C preprocessor (glslang rejects it). Wallpaper Engine's particle shader (December 2026) has an
+// #if inside mix()'s arguments: such a mix calls lerp, a function, directly.
+inline String CallLerpForMixSpanningDirectives(ref<str> src) {
+    shader_lex::Lexer lx(src);
+    auto              out = String::make();
+    usize             copied {};
+    bool              changed { false };
+
+    for (;;) {
+        auto name = lx.Next();
+        if (name.kind == shader_lex::TokenKind::Eof) break;
+        if (name.kind != shader_lex::TokenKind::Ident || name.text != "mix"_str) continue;
+
+        auto save = lx.Save();
+        if (! PunctIs(NextShaderToken(lx), '(')) {
+            lx.Restore(save);
+            continue;
+        }
+        int  depth { 1 };
+        bool directive { false };
+        while (depth > 0) {
+            auto token = lx.Next();
+            if (token.kind == shader_lex::TokenKind::Eof) break;
+            if (token.kind == shader_lex::TokenKind::Hash) directive = true;
+            if (PunctIs(token, '(')) ++depth;
+            if (PunctIs(token, ')')) --depth;
+        }
+        lx.Restore(save);
+        if (! directive) continue;
+
+        out.push_str(*src.get(copied, name.offset));
+        out.push_str("lerp"_str);
+        copied  = name.offset + name.text.size();
+        changed = true;
+    }
+
+    if (! changed) return String::make(src);
+    out.push_str(*src.get(copied, src.size()));
+    return out;
+}
+
 inline bool LineDefinesMacro(ref<str> src, usize line_start, ref<str> macro_name) {
     shader_lex::Cursor c(src);
     c.SeekTo(line_start);
@@ -2872,7 +2914,8 @@ String ShaderParser::PreShaderHeader(ref<str> src, const Combos& combos, ShaderT
     auto undefined        = UndefBeforeConflictingMacroDefines(compatible.as_str());
     auto normalized_audio = NormalizePackedAudioSpectrumAccess(undefined.as_str());
     auto normalized_mul   = NormalizeLeadingIntegerMulLiteral(normalized_audio.as_str());
-    auto shadow_views     = StartCasterViewsAtTheirLight(normalized_mul.as_str());
+    auto lerp_mix         = CallLerpForMixSpanningDirectives(normalized_mul.as_str());
+    auto shadow_views     = StartCasterViewsAtTheirLight(lerp_mix.as_str());
     auto object_batch     = type == ShaderType::VERTEX ? BatchObjectMatrices(shadow_views.as_str())
                                                        : String::make(shadow_views.as_str());
     auto user_src         = object_batch.as_str();
