@@ -55,6 +55,7 @@ public:
     float density { 1.0f };             // PKGV0021+
     float volumetricsexponent { 1.0f }; // PKGV0021+
     float lightsourcesize { 0.0f };     // PKGV0022+
+    float penumbra { 1.0f };            // Wallpaper Engine 2.9
     // A spot light's usecookie projects the cookie texture over its cone.
     bool   usecookie { false };
     String cookie { "cookie/flashlight1"_Str };

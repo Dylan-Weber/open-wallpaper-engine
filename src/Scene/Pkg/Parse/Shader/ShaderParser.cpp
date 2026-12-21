@@ -255,6 +255,11 @@ float4 mod(float4 a, float  b) { return a - b * floor(a / b); }
 // HLSLSamplerStateType in ShaderParser.cpp). uv.xy is the atlas coord,
 // uv.z is the depth to compare against.
 #define texSample2DCompare(t, uv, ref) ((t).SampleCmpLevelZero(t##_ww_sampler, (uv), (ref)))
+// Wallpaper Engine's soft shadows (PCSS) search the shadow atlas' raw depth through a sampler of its
+// own (g_TextureShadowAtlasRaw, bound by its DirectX build). owe fetches the texel of the atlas'
+// one texture instead, nearest as a depth search wants (the shader's source is patched to say so:
+// PatchShadowAtlasRaw).
+#define OweShadowAtlasRawLod(uv, lod) ((SHADOW_ATLAS_SAMPLER).Load(int3(int2((uv) * g_TextureShadowAtlasTexel.zw), 0)))
 #define texture(t, uv)             texSample2D((t), (uv))
 #define textureLod(t, uv, lod)     texSample2DLod((t), (uv), (lod))
 
@@ -277,15 +282,31 @@ uniform mat4 g_OweShadowViewProjections[24];
 uniform vec4 g_OweShadowAtlasTransforms[24];
 uniform float g_OweLightsShadowView[8];
 uniform vec4 g_OweLightsShadowProjection[8];
+// each slot's soft shadow terms (PCSS): a point light's penumbra scale and its faces' x and y
+// scales, a spot light's penumbra scale, a directional light's penumbra scale and each cascade's
+// depth over width
+uniform vec4 g_OweLightsPcss[8];
 
 // Wallpaper Engine's shadow lookups (common_pbr_2.h) since its December 2026 update take its soft
 // shadows' (PCSS) inputs, and the point lookup takes the faces' projection scale; the header
-// defines SHADOW_PCSS_ACTIVE to say so. owe gives no penumbra, which is the hard shadow of the
-// lookups before it.
+// defines SHADOW_PCSS_ACTIVE to say so (1 where the material has SHADOW_PCSS_ENABLED, the
+// "pcss" setting at high and ultra shadows). Without it owe gives no penumbra, which is the hard
+// shadow of the lookups before it; with it the lookups get what Wallpaper Engine's lighting gives
+// them: each light's penumbra, the receiver's screen position (the filter's rotation), and its
+// position's screen derivatives (the receiver's depth gradient).
 #ifdef SHADOW_PCSS_ACTIVE
-float OweShadowLookup(float3 coords, float4 atlasTransform) {
-    return PerformShadowMapping(coords, atlasTransform, float4(0.0, 0.0, 0.0, 0.0), 0.0,
-                                float2(0.0, 0.0), float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0));
+#if SHADOW_PCSS_ACTIVE
+#define OWE_PCSS 1
+#endif
+float OweShadowLookup(float3 coords, float4 atlasTransform, float4 projectionInfo, float penumbra,
+                      float2 noisePosition, float3 coordsDx, float3 coordsDy) {
+    return PerformShadowMapping(coords, atlasTransform, projectionInfo, penumbra, noisePosition,
+                                coordsDx, coordsDy);
+}
+float OweDirectionalShadowLookup(float3 coords, float4 atlasTransform, float4 shadowParams,
+                                 float2 noisePosition, float3 coordsDx, float3 coordsDy) {
+    return PerformDirectionalShadowMapping(coords, atlasTransform, shadowParams, noisePosition,
+                                           coordsDx, coordsDy);
 }
 // a point light's faces are PointShadowFieldOfView wide: 1 / tan of half of it
 #if LIGHTS_SHADOW_MAPPING_QUALITY == 4
@@ -296,20 +317,39 @@ float OweShadowLookup(float3 coords, float4 atlasTransform) {
 #define OWE_POINT_SHADOW_FOCAL 0.932515
 #endif
 float OwePointShadowLookup(float3 worldPos, float3 lightOrigin, float4 projectionInfo,
-                           float4 atlasTransform) {
-    return PerformPointShadowMapping(
-        CalculateProjectedCoordsPoint(worldPos, lightOrigin,
-                                      float2(OWE_POINT_SHADOW_FOCAL, OWE_POINT_SHADOW_FOCAL),
-                                      projectionInfo, atlasTransform),
-        atlasTransform, projectionInfo, 0.0, float2(0.0, 0.0), float3(0.0, 0.0, 0.0),
-        float3(0.0, 0.0, 0.0));
+                           float4 atlasTransform, float4 pcss, float2 noisePosition,
+                           float3 worldPosDx, float3 worldPosDy) {
+#if OWE_PCSS
+    // the faces' scales leave room for the filter (g_OweLightsPcss.yz)
+    const float2 scale = pcss.yz;
+#else
+    const float2 scale = float2(OWE_POINT_SHADOW_FOCAL, OWE_POINT_SHADOW_FOCAL);
+#endif
+    float4 coords = CalculateProjectedCoordsPoint(worldPos, lightOrigin, scale, projectionInfo,
+                                                  atlasTransform);
+    float3 coordsDx = float3(0.0, 0.0, 0.0);
+    float3 coordsDy = float3(0.0, 0.0, 0.0);
+#if OWE_PCSS
+    coordsDx = CalculateProjectedCoordsPoint(worldPos + worldPosDx, lightOrigin, scale,
+                                             projectionInfo, atlasTransform).xyz - coords.xyz;
+    coordsDy = CalculateProjectedCoordsPoint(worldPos + worldPosDy, lightOrigin, scale,
+                                             projectionInfo, atlasTransform).xyz - coords.xyz;
+#endif
+    return PerformPointShadowMapping(coords, atlasTransform, projectionInfo, pcss.x,
+                                     noisePosition, coordsDx, coordsDy);
 }
 #else
-float OweShadowLookup(float3 coords, float4 atlasTransform) {
+float OweShadowLookup(float3 coords, float4 atlasTransform, float4 projectionInfo, float penumbra,
+                      float2 noisePosition, float3 coordsDx, float3 coordsDy) {
+    return PerformShadowMapping(coords, atlasTransform);
+}
+float OweDirectionalShadowLookup(float3 coords, float4 atlasTransform, float4 shadowParams,
+                                 float2 noisePosition, float3 coordsDx, float3 coordsDy) {
     return PerformShadowMapping(coords, atlasTransform);
 }
 float OwePointShadowLookup(float3 worldPos, float3 lightOrigin, float4 projectionInfo,
-                           float4 atlasTransform) {
+                           float4 atlasTransform, float4 pcss, float2 noisePosition,
+                           float3 worldPosDx, float3 worldPosDy) {
     return PerformPointShadowMapping(
         CalculateProjectedCoordsPoint(worldPos, lightOrigin, projectionInfo, atlasTransform));
 }
@@ -328,7 +368,8 @@ float4 OweReceiverProjection(float3 worldPos, float4x4 viewProjection) {
 float4 OweReceiverCoordsCascades(float3 worldPos, float4x4 viewProjection) {
     float4 proj = OweReceiverProjection(worldPos, viewProjection);
     proj.xyz /= proj.w;
-#if REVERSEDEPTH
+// (the stock header's REVERSEDEPTH is for its soft shadow filter; these keep owe's own test)
+#if OWE_CASCADE_REVERSED
     proj.w = step(1.0, dot(float3(1.0, 1.0, 1.0), float3(step(0.99, abs(proj.xy)), step(proj.z, 0.01))));
 #else
     proj.w = step(1.0, dot(float3(1.0, 1.0, 1.0), step(0.99, abs(proj.xyz))));
@@ -348,6 +389,16 @@ float3 OweReceiverCoords(float3 worldPos, float4x4 viewProjection) {
 float3 PerformLighting_V1(float3 worldPos, float3 albedo, float3 normal, float3 viewVector,
                           float3 specularTint, float3 f0, float roughness, float metallic) {
     float3 light = float3(0.0, 0.0, 0.0);
+    // the soft shadows' receiver: its position's screen derivatives (taken before the lights'
+    // branches, as Wallpaper Engine takes them) and its screen position
+    float3 worldPosDx = float3(0.0, 0.0, 0.0);
+    float3 worldPosDy = float3(0.0, 0.0, 0.0);
+    float2 noisePosition = float2(0.0, 0.0);
+#if LIGHTS_SHADOW_MAPPING && OWE_PCSS
+    worldPosDx = ddx(worldPos);
+    worldPosDy = ddy(worldPos);
+    noisePosition = gl_FragCoord.xy;
+#endif
     for (int i = 0; i < 8; ++i) {
         float type = g_OweLightsDirectionType[i].w;
         float3 color = g_OweLightsColorRadius[i].rgb;
@@ -380,7 +431,24 @@ float3 PerformLighting_V1(float3 worldPos, float3 albedo, float3 normal, float3 
                 float3 coords = lerp(c1.xyz, c2.xyz, c1.w);
                 coords = lerp(coords, c3.xyz, c2.w);
                 uvTransforms = lerp(uvTransforms, g_OweShadowAtlasTransforms[shadowView + 2], c2.w);
-                shadowFactor = max(c3.w, OweShadowLookup(coords, uvTransforms));
+                float3 coordsDx = float3(0.0, 0.0, 0.0);
+                float3 coordsDy = float3(0.0, 0.0, 0.0);
+                float4 shadowParams = float4(0.0, 0.0, 0.0, 0.0);
+#if OWE_PCSS
+                // the cascade the lookup reads (the third where outside the second, else the
+                // second where outside the first): its projection's derivatives of the position,
+                // and its penumbra and depth over width
+                int cascade = c2.w >= 0.5 ? 2 : (c1.w >= 0.5 ? 1 : 0);
+                coordsDx = CalculateDirectionalShadowProjectedDelta(
+                    worldPosDx, g_OweShadowViewProjections[shadowView + cascade]);
+                coordsDy = CalculateDirectionalShadowProjectedDelta(
+                    worldPosDy, g_OweShadowViewProjections[shadowView + cascade]);
+                shadowParams = float4(g_OweLightsPcss[i].x, g_OweLightsPcss[i][1 + cascade],
+                                      0.0, 0.0);
+#endif
+                shadowFactor = max(c3.w, OweDirectionalShadowLookup(coords, uvTransforms,
+                                                                    shadowParams, noisePosition,
+                                                                    coordsDx, coordsDy));
             }
 #endif
             light += ComputePBRLightShadowInfinite(
@@ -394,7 +462,9 @@ float3 PerformLighting_V1(float3 worldPos, float3 albedo, float3 normal, float3 
         if (type < 0.5 && g_OweLightsShadowView[i] > -0.5) {
             shadowFactor = OwePointShadowLookup(worldPos, g_OweLightsPosition[i],
                                                 g_OweLightsShadowProjection[i],
-                                                g_OweShadowAtlasTransforms[shadowView]);
+                                                g_OweShadowAtlasTransforms[shadowView],
+                                                g_OweLightsPcss[i], noisePosition,
+                                                worldPosDx, worldPosDy);
         }
 #endif
         if (type > 2.5) {
@@ -430,9 +500,18 @@ float3 PerformLighting_V1(float3 worldPos, float3 albedo, float3 normal, float3 
             color *= cone;
 #if LIGHTS_SHADOW_MAPPING
             if (g_OweLightsShadowView[i] > -0.5) {
-                shadowFactor = OweShadowLookup(
-                    OweReceiverCoords(worldPos, g_OweShadowViewProjections[shadowView]),
-                    g_OweShadowAtlasTransforms[shadowView]);
+                float3 coords = OweReceiverCoords(worldPos, g_OweShadowViewProjections[shadowView]);
+                float3 coordsDx = float3(0.0, 0.0, 0.0);
+                float3 coordsDy = float3(0.0, 0.0, 0.0);
+#if OWE_PCSS
+                coordsDx = OweReceiverCoords(worldPos + worldPosDx,
+                                             g_OweShadowViewProjections[shadowView]) - coords;
+                coordsDy = OweReceiverCoords(worldPos + worldPosDy,
+                                             g_OweShadowViewProjections[shadowView]) - coords;
+#endif
+                shadowFactor = OweShadowLookup(coords, g_OweShadowAtlasTransforms[shadowView],
+                                               g_OweLightsShadowProjection[i], g_OweLightsPcss[i].x,
+                                               noisePosition, coordsDx, coordsDy);
             }
 #endif
         }
@@ -1023,9 +1102,23 @@ inline String BalanceConditionals(String src) {
     return out;
 }
 
+// The stock soft shadow lookups (common_pbr_2.h) read the atlas' raw depth through a sampler of
+// their own, `g_TextureShadowAtlasRaw`, which Wallpaper Engine's DirectX build binds to the atlas.
+// owe binds the atlas once (as the comparison sampler of its material's texture slot), so the
+// raw reads become fetches from that texture (OweShadowAtlasRawLod) and the declaration goes.
+inline String PatchShadowAtlasRaw(String source) {
+    constexpr ref<str> kUse         = "texSample2DLod(g_TextureShadowAtlasRaw, "_str;
+    constexpr ref<str> kDeclaration = "uniform sampler2D g_TextureShadowAtlasRaw;"_str;
+    if (! source.as_str().contains(kDeclaration) && ! source.as_str().contains(kUse))
+        return source;
+    auto without = ReplaceAll(source.as_str(), kDeclaration, ""_str);
+    return ReplaceAll(without.as_str(), kUse, "OweShadowAtlasRawLod("_str);
+}
+
 inline String Preprocessor(ref<str> in_src, ShaderType type, const ShaderInfo& info,
                            PreprocessorInfo& process_info) {
-    String with_prologue = owe::ShaderParser::PreShaderHeader(in_src, info.combos, type);
+    String with_prologue = PatchShadowAtlasRaw(
+        owe::ShaderParser::PreShaderHeader(in_src, info.combos, type));
     process_info.a2c_discard = info.combos.get("OWE_A2C_DISCARD"_str).is_some();
 
     // `#require` is a WE-specific marker, not a real preprocessor directive.

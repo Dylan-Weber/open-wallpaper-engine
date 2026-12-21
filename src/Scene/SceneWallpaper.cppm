@@ -89,6 +89,8 @@ struct SceneWallpaperConfig {
     PathBuf camera_eye_log;
     // Wallpaper Engine's "shadows" setting (low, medium, high, ultra)
     ShadowQuality shadow_quality { ShadowQuality::Medium };
+    // Wallpaper Engine 2.9's "pcss" setting: soft shadows (they need high or ultra shadows)
+    bool pcss { false };
     // the moment (milliseconds since 1970) the scripts' Date reads when the scene starts; None: the
     // system clock
     Option<double> script_clock;

@@ -1583,9 +1583,41 @@ auto PointDepths(const SceneLight& light) -> array<double, 2> {
     return { nearz, farz };
 }
 
+// Wallpaper Engine scales every light's penumbra by 0.7, and a point light's by half of that more
+// (a cube's faces see the same penumbra at half the angle).
+constexpr double kPcssPenumbraScale      = 0.7;
+constexpr double kPcssPointPenumbraScale = 0.35;
+
+// The farthest a soft shadow's filter reaches, in texels of the atlas, at high shadows and at ultra.
+constexpr double PcssMaxRadius(ShadowQuality quality) {
+    return quality == ShadowQuality::Ultra ? 24.0 : 12.0;
+}
+
+// How much of its face's width and height a point light's view fills: its focal compensation, or
+// less where a soft shadow's filter, up to penumbra * 0.35 * the largest radius texels from each
+// edge, needs the room (Wallpaper Engine shrinks the views' x and y scales to
+// 1 - (2 * radius + 2) / size, the radius no more than a quarter of the face less two texels).
+auto PointFaceScale(const SceneLight& light, ShadowQuality quality, double focal)
+    -> array<double, 2> {
+    const double tile   = static_cast<double>(ShadowTileSize(quality));
+    const double radius = static_cast<double>(light.desc().penumbra) * kPcssPointPenumbraScale *
+                          PcssMaxRadius(quality);
+    if (! (radius > 0.0)) return { focal, focal };
+    // a face is the tile's half wide and (whole texels of) its third high
+    const double size[2] { std::floor(tile / 2.0), std::floor(tile / 3.0) };
+    array<double, 2> scale { focal, focal };
+    for (usize axis {}; axis < usize(2); ++axis) {
+        const double reach = std::min(radius, (size[axis.to_primitive()] - 2.0) * 0.25);
+        scale[axis] = std::min(focal, 1.0 - (2.0 * reach + 2.0) / size[axis.to_primitive()]);
+    }
+    return scale;
+}
+
 // A point light's six views, +x -x, +y -y, +z -z, turned as the stock point lookup
-// (CalculateProjectedCoordsPoint) reads them, `fov` degrees wide (see PointShadowFieldOfView).
-auto PointMatrices(const SceneLight& light, double fov) -> Option<array<float, 96>> {
+// (CalculateProjectedCoordsPoint) reads them, `fov` degrees wide (see PointShadowFieldOfView),
+// filling `scale` of each face.
+auto PointMatrices(const SceneLight& light, double fov, array<double, 2> scale)
+    -> Option<array<float, 96>> {
     auto* node = light.node();
     if (node == nullptr) return None();
     node->UpdateTrans();
@@ -1598,7 +1630,9 @@ auto PointMatrices(const SceneLight& light, double fov) -> Option<array<float, 9
     };
     const auto     depths     = PointDepths(light);
     const double   degree     = 3.14159265358979323846 / 180.0;
-    const Matrix4d projection = ShadowPerspective(fov * degree, depths[usize()], depths[usize(1)]);
+    Matrix4d projection = ShadowPerspective(fov * degree, depths[usize()], depths[usize(1)]);
+    projection(0, 0)    = scale[usize()];
+    projection(1, 1)    = scale[usize(1)];
     array<float, 96> values {};
     for (int face = 0; face < 6; ++face) {
         Matrix4d view = Matrix4d::Identity();
@@ -1653,6 +1687,8 @@ auto ShadowUniformSource::Evaluate(ref<dyn<UniformUpdateContext>>,
     array<float, 12>                                  cascade_atlas {};
     array<float, kLightingV1Slots.to_primitive()>     slots {};
     array<float, kLightingV1Slots.to_primitive() * 4> point_projections {};
+    array<float, kLightingV1Slots.to_primitive() * 4> pcss_params {};
+    const bool                                        soft = PcssActive(m_quality, m_pcss);
     for (usize slot {}; slot < kLightingV1Slots; ++slot) slots[slot] = -1.0f;
     for (usize value {};
          value < rstd::cmp::min(kShadowViewCount * usize(4), m_atlas_transforms.len());
@@ -1675,8 +1711,19 @@ auto ShadowUniformSource::Evaluate(ref<dyn<UniformUpdateContext>>,
         const auto view = usize(rstd::as_cast<rstd::size_t>(first.to_primitive()));
         if (light.type() == SceneLightType::Point) {
             if (view + usize(6) > kShadowViewCount) continue;
-            auto matrices = PointMatrices(light, PointShadowFieldOfView(m_quality));
+            const double fov = PointShadowFieldOfView(m_quality);
+            const double focal =
+                1.0 / std::tan(fov * 0.5 * 3.14159265358979323846 / 180.0);
+            const auto scale = soft ? PointFaceScale(light, m_quality, focal)
+                                    : array<double, 2> { focal, focal };
+            auto matrices = PointMatrices(light, fov, scale);
             if (matrices.is_none()) continue;
+            if (soft) {
+                pcss_params[slot * usize(4)] =
+                    light.desc().penumbra * static_cast<float>(kPcssPointPenumbraScale);
+                pcss_params[slot * usize(4) + usize(1)] = static_cast<float>(scale[usize()]);
+                pcss_params[slot * usize(4) + usize(2)] = static_cast<float>(scale[usize(1)]);
+            }
             for (usize value {}; value < usize(96); ++value)
                 views[view * usize(16) + value] = (*matrices)[value];
             // the lookup's projection: depth = (z * x + y) / (z * z' + w), nearer deeper
@@ -1696,6 +1743,21 @@ auto ShadowUniformSource::Evaluate(ref<dyn<UniformUpdateContext>>,
             if (matrix.is_none()) continue;
             for (usize value {}; value < usize(16); ++value)
                 views[view * usize(16) + value] = (*matrix)[value];
+            // the depth terms of its view, as a point light's
+            const double spot_far = std::max(static_cast<double>(light.radius()), kShadowNear + 0.01);
+            point_projections[slot * usize(4)] =
+                static_cast<float>(kShadowNear / (spot_far - kShadowNear));
+            point_projections[slot * usize(4) + usize(1)] =
+                static_cast<float>(kShadowNear * spot_far / (spot_far - kShadowNear));
+            point_projections[slot * usize(4) + usize(2)] = -1.0f;
+            if (soft) {
+                // the cone's tangent against tan(60 degrees), as the penumbra reaches the cone's edge
+                const double cone = std::acos(
+                    std::clamp(static_cast<double>(light.desc().outer_cone_cos), -1.0, 1.0));
+                const double reach = std::clamp(std::tan(cone) / std::sqrt(3.0), 0.0, 1.0);
+                pcss_params[slot * usize(4)] = static_cast<float>(
+                    reach * static_cast<double>(light.desc().penumbra) * kPcssPenumbraScale);
+            }
             slots[slot] = static_cast<float>(first.to_primitive());
             continue;
         }
@@ -1707,6 +1769,25 @@ auto ShadowUniformSource::Evaluate(ref<dyn<UniformUpdateContext>>,
         for (usize value {}; value < usize(48); ++value)
             views[view * usize(16) + value] = (*matrices)[value];
         slots[slot] = static_cast<float>(first.to_primitive());
+        if (soft) {
+            // each cascade's depth over its width: its filter is as wide as the depth between the
+            // blocker and the receiver says, of the width of the square it fills
+            constexpr double defaults[3] { 3.0, 10.0, 100.0 };
+            double           widths[3] {};
+            for (int cascade = 0; cascade < 3; ++cascade) {
+                const float authored = light.desc().cascade_distances[cascade];
+                widths[cascade]      = authored > 0.0f ? static_cast<double>(authored)
+                                                       : defaults[cascade];
+            }
+            const double depths[3] { widths[1] * 4.0,
+                                     widths[1] * 4.0,
+                                     std::max(widths[2] * 1.5, widths[1] * 4.0) };
+            pcss_params[slot * usize(4)] = static_cast<float>(
+                static_cast<double>(light.desc().penumbra) * kPcssPenumbraScale);
+            for (int cascade = 0; cascade < 3; ++cascade)
+                pcss_params[slot * usize(4) + usize(1 + cascade)] =
+                    static_cast<float>(depths[cascade] / widths[cascade]);
+        }
         if (! have_cascades) {
             for (usize value {}; value < usize(48); ++value) cascades[value] = (*matrices)[value];
             for (usize value {}; value < usize(12); ++value)
@@ -1726,6 +1807,7 @@ auto ShadowUniformSource::Evaluate(ref<dyn<UniformUpdateContext>>,
     writer.Write(Output::ViewAtlasTransforms, atlas);
     writer.Write(Output::LightViews, slots);
     writer.Write(Output::PointProjections, point_projections);
+    writer.Write(Output::PcssParams, pcss_params);
     return writer.Finish();
 }
 

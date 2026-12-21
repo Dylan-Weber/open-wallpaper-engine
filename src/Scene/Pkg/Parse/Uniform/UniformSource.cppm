@@ -98,6 +98,10 @@ enum class ShadowUniformOutput : rstd::uint32_t
     LightViews,
     // each Lighting V1 slot's point light depth terms for the stock point lookup
     PointProjections,
+    // each Lighting V1 slot's soft shadow terms (PCSS), zero where soft shadows are off: a point
+    // light's penumbra scale and the x and y scales its faces project with, a spot light's penumbra
+    // scale, a directional light's penumbra scale and each cascade's depth over its width
+    PcssParams,
 };
 
 inline constexpr usize kShadowViewCount { 24 };
@@ -122,6 +126,13 @@ constexpr int ShadowTileSize(ShadowQuality quality) {
 // lookup's compensation (0.47 at low and medium, 0.48 at high, 0.49 at ultra) undoes.
 constexpr double PointShadowFieldOfView(ShadowQuality quality) {
     return quality == ShadowQuality::Ultra ? 91.2 : quality == ShadowQuality::High ? 92.0 : 94.0;
+}
+
+// Wallpaper Engine's soft shadows (the "pcss" setting) work only at high and ultra shadows: its
+// shadow-mapped lit shaders get SHADOW_PCSS_ENABLED where the setting is on and the quality is
+// above medium (low and medium keep the fixed filter).
+constexpr bool PcssActive(ShadowQuality quality, bool pcss) {
+    return pcss && static_cast<int>(quality) > static_cast<int>(ShadowQuality::Medium);
 }
 
 enum class ColorUniformOutput : rstd::uint32_t
@@ -513,12 +524,13 @@ public:
     // height, in its texture coordinates).
     ShadowUniformSource(Arc<SceneCamera> camera, ref<Scene> scene, Vec<float> atlas_transforms,
                         ShadowQuality           quality = ShadowQuality::Medium,
-                        Option<LightKindLimits> limits  = None())
+                        Option<LightKindLimits> limits  = None(), bool pcss = false)
         : m_camera(rstd::move(camera)),
           m_scene(scene),
           m_atlas_transforms(rstd::move(atlas_transforms)),
           m_quality(quality),
-          m_limits(rstd::move(limits)) {}
+          m_limits(rstd::move(limits)),
+          m_pcss(pcss) {}
 
     auto Describe(mut_ref<dyn<UniformBindingSink>>) const -> Result<empty, UniformError>;
     auto Version(ref<dyn<UniformUpdateContext>>) const -> u64;
@@ -532,6 +544,7 @@ private:
     Vec<float>              m_atlas_transforms;
     ShadowQuality           m_quality;
     Option<LightKindLimits> m_limits;
+    bool                    m_pcss { false };
 };
 
 class TextureUniformSource {

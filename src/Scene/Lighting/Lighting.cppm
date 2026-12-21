@@ -38,6 +38,8 @@ public:
         float inner_cone_cos { 1.0f };
         float outer_cone_cos { 1.0f };
         float light_source_size { 0.0f };
+        // Wallpaper Engine's "penumbra" (1 unless authored): how soft its soft shadows (PCSS) get.
+        float penumbra { 1.0f };
         float cascade_distances[3] { 0.0f, 0.0f, 0.0f };
         bool  cast_shadow { false };
         bool  cast_volumetrics { false };

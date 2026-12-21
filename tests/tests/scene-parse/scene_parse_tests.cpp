@@ -3527,6 +3527,136 @@ TEST(LightParsing, LightsWithoutAnExponentFallOffSquared) {
     EXPECT_FLOAT_EQ(decoded[rstd::usize(1)].as_Light().value.exponent, 3.0f);
 }
 
+// Wallpaper Engine's lights have a penumbra (1 unless authored) that sizes their soft shadows.
+TEST(LightParsing, PenumbraIsOneUnlessAuthored) {
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        R"JSON({
+            "camera": {}, "general": {},
+            "objects": [
+                {"id": 1, "name": "Default", "light": "lpoint", "radius": 30},
+                {"id": 2, "name": "Authored", "light": "lpoint", "radius": 30, "penumbra": 2.5}
+            ]
+        })JSON"_str,
+        owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    owe::fs::VFS vfs;
+    auto         decoded = owe::wpscene::DecodeSceneObjects(
+        rstd::ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+        rstd::mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)));
+    ASSERT_EQ(decoded.len(), rstd::usize(2));
+    ASSERT_TRUE(decoded[rstd::usize(0)].is_Light());
+    ASSERT_TRUE(decoded[rstd::usize(1)].is_Light());
+    EXPECT_FLOAT_EQ(decoded[rstd::usize(0)].as_Light().value.penumbra, 1.0f);
+    EXPECT_FLOAT_EQ(decoded[rstd::usize(1)].as_Light().value.penumbra, 2.5f);
+}
+
+// Wallpaper Engine 2.9's "pcss" setting gives lit materials SHADOW_PCSS_ENABLED, but only where
+// the lights have shadow maps and shadows are high or ultra (its shaders' soft filter needs the
+// larger squares); with the setting off, or at low and medium shadows, they get none.
+TEST(SceneShadowParsing, PcssComboNeedsTheSettingAndHighShadows) {
+    auto root = std::filesystem::temp_directory_path() /
+                ("owe-pcss-combo-" + std::to_string(rstd::process::id().to_primitive()));
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "models");
+    std::filesystem::create_directories(root / "materials");
+    std::ofstream(root / "materials" / "lit.json") << R"({"passes": [{
+        "shader": "generic4", "blending": "normal", "cullmode": "normal",
+        "depthtest": "enabled", "depthwrite": "enabled",
+        "combos": {"LIGHTING": 1, "REFLECTION": 0, "RIMLIGHTING": 0, "SHADINGGRADIENT": 0},
+        "constantshadervalues": {"color": "1 1 1"}, "textures": [null]}]})";
+    {
+        // one triangle (MDLV0017: position, normal, tangent and sign, uv per vertex)
+        std::string mdl("MDLV0017", 9);
+        auto        put = [&](auto value) {
+            mdl.append(reinterpret_cast<const char*>(&value), sizeof value);
+        };
+        put(std::int32_t(15));
+        put(std::int32_t(1));
+        put(std::uint32_t(1));
+        mdl += "materials/lit.json";
+        mdl.push_back('\0');
+        put(std::int32_t(0));
+        for (float bound : { -1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f }) put(bound);
+        put(std::int32_t(15));
+        const float vertices[3][12] = {
+            { -1, -1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0 },
+            { 1, -1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0 },
+            { 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0.5f, 1 },
+        };
+        put(std::uint32_t(sizeof vertices));
+        for (const auto& vertex : vertices)
+            for (float value : vertex) put(value);
+        put(std::uint32_t(6));
+        for (std::uint16_t index : { 0, 1, 2 }) put(index);
+        std::ofstream(root / "models" / "lit.mdl", std::ios::binary) << mdl;
+    }
+
+    struct Case {
+        owe::ShadowQuality quality;
+        bool               pcss;
+        bool               expected;
+    };
+    const Case cases[] { { owe::ShadowQuality::High, true, true },
+                         { owe::ShadowQuality::Ultra, true, true },
+                         { owe::ShadowQuality::Medium, true, false },
+                         { owe::ShadowQuality::Low, true, false },
+                         { owe::ShadowQuality::High, false, false },
+                         { owe::ShadowQuality::Ultra, false, false } };
+    for (const auto& c : cases) {
+        auto document = owe::wpscene::ParseSceneDocumentJson(
+            R"JSON({
+            "camera": {"center": "0 0 0", "eye": "0 0 1", "up": "0 1 0"},
+            "general": {"orthogonalprojection": null, "fov": 50, "nearz": 0.1, "farz": 100,
+                        "lightconfig": {"directional": 1, "directionalshadow": 1}},
+            "objects": [
+                {"id": 1, "name": "Sun", "light": "ldirectional", "castshadow": true,
+                 "origin": "0 0 0", "angles": "0 0 0"},
+                {"id": 2, "name": "Lit", "model": "models/lit.mdl", "castshadow": true,
+                 "origin": "0 0 -3", "visible": true}]
+        })JSON"_str,
+            owe::wpscene::kSceneVersionUnknown);
+        ASSERT_TRUE(document.is_some());
+        auto assets = owe::fs::make_physical_fs(
+            owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+        ASSERT_TRUE(assets.is_ok());
+        auto own =
+            owe::fs::make_physical_fs(owe::fs::Path(rstd::cppstd::as_str(root.string()).unwrap()));
+        ASSERT_TRUE(own.is_ok());
+        owe::fs::VFS vfs;
+        ASSERT_TRUE(vfs.mount("/assets"_str, std::move(assets).unwrap_unchecked()).is_ok());
+        ASSERT_TRUE(vfs.mount("/assets"_str, std::move(own).unwrap_unchecked()).is_ok());
+
+        wavsen::audio::SoundManager sound_manager;
+        owe::SceneParser            parser;
+        auto                        parsed = parser.Parse(
+            "pcss-combo"_str,
+            rstd::ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+            rstd::mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+            rstd::mut_ref<wavsen::audio::SoundManager>::from_raw_parts(
+                rstd::addressof(sound_manager)),
+            owe::SceneParseOptions { .capabilities   = { .directional_shadow = true },
+                                     .shadow_quality = c.quality,
+                                     .pcss           = c.pcss });
+        ASSERT_TRUE(parsed.is_ok());
+        auto  scene = rstd::move(parsed).unwrap();
+        auto* lit   = scene.scene->RootMut()->FindByName("Lit"_str);
+        ASSERT_NE(lit, nullptr);
+        ASSERT_NE(lit->Mesh(), nullptr);
+        ASSERT_NE(lit->Mesh()->Material(), nullptr);
+        const auto& combos =
+            lit->Mesh()->Material()->customShader.variant->Description().input_combos;
+        // the shadow maps themselves are there whatever the setting
+        ASSERT_TRUE(combos.get("LIGHTS_SHADOW_MAPPING"_str).is_some());
+        const auto pcss = combos.get("SHADOW_PCSS_ENABLED"_str);
+        EXPECT_EQ(pcss.is_some(), c.expected)
+            << static_cast<int>(c.quality) << " " << c.pcss;
+        if (pcss.is_some()) EXPECT_EQ(*combos.get("SHADOW_PCSS_ENABLED"_str).unwrap(), "1"_str);
+        // the soft filter's blocker search reads owe's reversed depth (nearer the light is greater)
+        EXPECT_EQ(combos.get("REVERSEDEPTH"_str).is_some(), c.expected);
+    }
+    std::filesystem::remove_all(root);
+}
+
 // A spot light's usecookie projects its cookie over its cone, for as many lights as the light
 // config counts under spotcookie; there is one cookie sampler, so all of them use the last such
 // light's texture (model-light-cookie, model-light-cookies).

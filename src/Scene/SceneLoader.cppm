@@ -20,6 +20,7 @@ struct SceneLoadRequest {
     rstd::json::Map                                 general_settings;
     SceneParseCapabilities                          capabilities;
     ShadowQuality                                   shadow_quality { ShadowQuality::Medium };
+    bool                                            pcss { false };
     SceneLoadBenchRecorderView                      load_bench;
     Option<ImageReadyCallback>                      image_ready;
     Option<SceneSoundUnmountCallback>               sound_unmount;

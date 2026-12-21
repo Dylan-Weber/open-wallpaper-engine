@@ -1110,6 +1110,122 @@ vec4 CalculateProjectedCoordsPoint(vec3 worldPos, vec3 lightOrigin, vec2 project
     ASSERT_TRUE(result.ok) << rstd::cppstd::as_string_view(result.error.as_str());
 }
 
+namespace
+{
+// Lighting V1 against Wallpaper Engine's own common_pbr_2.h (read from the assets), with soft
+// shadows (SHADOW_PCSS_ENABLED) on or off at high shadows.
+auto CompileLightingV1AgainstTheStockHeader(bool pcss) -> owe::CompileSceneShaderVariantResult {
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    owe::fs::VFS vfs;
+    (void)vfs.mount("/assets"_str, rstd::move(assets).unwrap());
+    owe::ShaderCache cache;
+    ShaderInfo       info;
+    // the declarations generic4 makes before including the header
+    auto fragment = owe::ShaderParser::PreShaderSrc(vfs, R"(
+uniform sampler2DComparison g_Texture6; // {"hidden":true,"default":"_rt_shadowAtlas"}
+uniform vec4 g_Texture6Texel;
+#define SHADOW_ATLAS_SAMPLER g_Texture6
+#define SHADOW_ATLAS_TEXEL g_Texture6Texel
+#include "common_pbr_2.h"
+varying vec3 v_WorldPos;
+#require LightingV1
+void main() {
+    vec3 light = PerformLighting_V1(v_WorldPos, vec3(1.0), vec3(0.0, 1.0, 0.0),
+        vec3(0.0, 0.0, 1.0), vec3(1.0), vec3(0.04), 0.5, 0.0);
+    gl_FragColor = vec4(light, 1.0);
+}
+)"_str,
+                                                    &info,
+                                                    {},
+                                                    &cache);
+    owe::SceneShaderVariantDesc desc;
+    desc.scene_id    = "lighting-v1-stock-pcss-test"_Str;
+    desc.shader_name = "lighting-v1-stock-pcss-test"_Str;
+    (void)desc.input_combos.insert("LIGHTING"_Str, "1"_Str);
+    (void)desc.input_combos.insert("LIGHTS_SHADOW_MAPPING"_Str, "1"_Str);
+    (void)desc.input_combos.insert("LIGHTS_SHADOW_MAPPING_QUALITY"_Str, "3"_Str);
+    if (pcss) (void)desc.input_combos.insert("SHADOW_PCSS_ENABLED"_Str, "1"_Str);
+    desc.stages.push(owe::SceneShaderVariantStage {
+        .stage      = owe::ShaderType::VERTEX,
+        .source_key = "/assets/shaders/lighting-v1-stock-pcss-test.vert"_Str,
+        .source     = R"(
+attribute vec3 a_Position;
+varying vec3 v_WorldPos;
+void main() {
+    v_WorldPos = a_Position;
+    gl_Position = vec4(a_Position, 1.0);
+}
+)"_Str,
+    });
+    desc.stages.push(owe::SceneShaderVariantStage {
+        .stage      = owe::ShaderType::FRAGMENT,
+        .source_key = "/assets/shaders/lighting-v1-stock-pcss-test.frag"_Str,
+        .source     = rstd::move(fragment),
+    });
+    return owe::ShaderParser::CompileSceneShaderVariant(desc, vfs);
+}
+} // namespace
+
+// With soft shadows on, Lighting V1 hands the stock lookups (common_pbr_2.h's PCSS ones) each
+// light's penumbra, the receiver's screen position and its position's derivatives, and the raw
+// depth of the atlas is read from the atlas' own texture (no sampler of its own to bind): the
+// shader has the penumbra terms in the lighting block, and only the atlas's one sampler.
+TEST(ShaderParser, LightingV1CompilesWithTheStockPcssLookups) {
+    for (const bool pcss : { false, true }) {
+        const auto result = CompileLightingV1AgainstTheStockHeader(pcss);
+        ASSERT_TRUE(result.ok) << pcss << " "
+                               << rstd::cppstd::as_string_view(result.error.as_str());
+        Vec<owe::vulkan::Uni_ShaderSpv> spvs;
+        owe::vulkan::ShaderReflected    reflected;
+        ASSERT_TRUE(owe::vulkan::GenReflect((*result.shader)->codes.as_slice(), spvs, reflected));
+        const owe::vulkan::ShaderReflected::Block* lighting = nullptr;
+        for (const auto& block : reflected.blocks)
+            if (block.name.as_str() == "ww_LightingUniforms"_str) lighting = &block;
+        ASSERT_NE(lighting, nullptr) << pcss;
+        EXPECT_EQ(lighting->size, owe::kLightingUniformBlockSize.to_primitive());
+        EXPECT_TRUE(lighting->member_map.contains_key("g_OweLightsPcss"_str));
+        EXPECT_TRUE(reflected.binding_map.contains_key("g_Texture6"_str));
+        EXPECT_FALSE(reflected.binding_map.contains_key("g_TextureShadowAtlasRaw"_str)) << pcss;
+    }
+}
+
+// Lighting V1 in the soft-shadow shape of the lookups (SHADOW_PCSS_ACTIVE 1) compiles too: the
+// raw atlas the lookups blocker-search is read with a fetch from the atlas texture itself.
+TEST(ShaderParser, ShadowedLightingV1CompilesWithTheActivePcssShadowLookups) {
+    const auto result = CompileShadowedLightingV1(R"(
+#define SHADOW_PCSS_ACTIVE 1
+uniform sampler2DComparison g_Texture6;
+uniform vec4 g_Texture6Texel;
+uniform sampler2D g_TextureShadowAtlasRaw;
+#define SHADOW_ATLAS_SAMPLER g_Texture6
+#define g_TextureShadowAtlasTexel g_Texture6Texel
+float PerformShadowMapping(vec3 projectedCoords, vec4 atlasTransform, vec4 projectionInfo,
+    float penumbra, vec2 noisePosition, vec3 projectedCoordsDx, vec3 projectedCoordsDy) {
+    return texSample2DLod(g_TextureShadowAtlasRaw, projectedCoords.xy, 0.0).r * penumbra +
+           projectionInfo.x + noisePosition.x + projectedCoordsDx.x + projectedCoordsDy.y;
+}
+float PerformDirectionalShadowMapping(vec3 projectedCoords, vec4 atlasTransform,
+    vec4 shadowParams, vec2 noisePosition, vec3 projectedCoordsDx, vec3 projectedCoordsDy) {
+    return texSample2DLod(g_TextureShadowAtlasRaw, projectedCoords.xy, 0.0).r * shadowParams.x +
+           shadowParams.y + noisePosition.x + projectedCoordsDx.x + projectedCoordsDy.y;
+}
+float PerformPointShadowMapping(vec4 shadowMapCoords, vec4 atlasTransform, vec4 projectionInfo,
+    float penumbra, vec2 noisePosition, vec3 projectedCoordsDx, vec3 projectedCoordsDy) {
+    return texSample2DLod(g_TextureShadowAtlasRaw, shadowMapCoords.xy, 0.0).r * penumbra +
+           projectionInfo.x + noisePosition.x + projectedCoordsDx.x + projectedCoordsDy.y;
+}
+vec4 CalculateProjectedCoordsPoint(vec3 worldPos, vec3 lightOrigin, vec2 projectionScale,
+    vec4 projectionInfo, vec4 atlasTransform) {
+    return vec4(worldPos, 1.0);
+}
+vec3 CalculateDirectionalShadowProjectedDelta(vec3 worldDelta, mat4 shadowViewProjection) {
+    return worldDelta;
+}
+)"_str);
+    ASSERT_TRUE(result.ok) << rstd::cppstd::as_string_view(result.error.as_str());
+}
+
 TEST(ShaderParser, CompileSceneShaderVariantAcceptsPackedAudioSpectrumAccess) {
     owe::SceneShaderVariantDesc desc;
     desc.scene_id    = "packed-audio-spectrum-test"_Str;
@@ -2406,7 +2522,8 @@ TEST(ShaderParser, LightingV1ChoosesCascadesAsWallpaperEngineDoes) {
     const std::string source = rstd::cppstd::to_string(owe::ShaderParser::LightingV1Source());
     EXPECT_NE(source.find("coords = lerp(c1.xyz, c2.xyz, c1.w);"), std::string::npos);
     EXPECT_NE(source.find("coords = lerp(coords, c3.xyz, c2.w);"), std::string::npos);
-    EXPECT_NE(source.find("max(c3.w, PerformShadowMapping(coords, uvTransforms))"),
+    // the directional lookup, taking the soft shadow inputs (none where they are off)
+    EXPECT_NE(source.find("max(c3.w, OweDirectionalShadowLookup(coords, uvTransforms,"),
               std::string::npos);
     // not the first cascade that holds the point
     EXPECT_EQ(source.find("selectedCascade"), std::string::npos);

@@ -381,6 +381,7 @@ void ParseLightObj(SceneParseContext& context, wpscene::LightObject& light_obj) 
     desc.inner_cone_cos       = f32(light_obj.innercone * kDegToRad).cos().to_primitive();
     desc.outer_cone_cos       = f32(light_obj.outercone * kDegToRad).cos().to_primitive();
     desc.light_source_size    = light_obj.lightsourcesize;
+    desc.penumbra             = light_obj.penumbra;
     desc.cascade_distances[0] = light_obj.cascadedistance0;
     desc.cascade_distances[1] = light_obj.cascadedistance1;
     desc.cascade_distances[2] = light_obj.cascadedistance2;
