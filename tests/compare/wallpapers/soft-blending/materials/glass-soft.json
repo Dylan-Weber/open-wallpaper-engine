@@ -1,0 +1,26 @@
+{
+  "passes": [
+    {
+      "shader": "generic4",
+      "blending": "translucent",
+      "cullmode": "normal",
+      "depthtest": "enabled",
+      "depthwrite": "disabled",
+      "combos": {
+        "LIGHTING": 0,
+        "REFLECTION": 0,
+        "RIMLIGHTING": 0,
+        "SHADINGGRADIENT": 0,
+        "SOFTBLENDING": 1
+      },
+      "constantshadervalues": {
+        "color": "1 0.6 0.2",
+        "alpha": 0.9,
+        "ui_editor_properties_soft_blend_distance": 1.5
+      },
+      "textures": [
+        null
+      ]
+    }
+  ]
+}

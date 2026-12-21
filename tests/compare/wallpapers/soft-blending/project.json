@@ -1,0 +1,9 @@
+{
+  "title": "wpe-test soft blended particles and models meeting a wall, left soft, right hard",
+  "type": "scene",
+  "file": "scene.json",
+  "version": 1,
+  "general": {
+    "properties": {}
+  }
+}

@@ -16,6 +16,7 @@ export namespace owe
 inline constexpr ref<str> WE_SPEC_PREFIX                  = "_rt_"_str;
 inline constexpr ref<str> WE_IMAGE_LAYER_COMPOSITE_PREFIX = "_rt_imageLayerComposite_"_str;
 inline constexpr ref<str> WE_MIP_MAPPED_FRAME_BUFFER      = "_rt_MipMappedFrameBuffer"_str;
+inline constexpr ref<str> WE_FULL_DEPTH_BUFFER           = "_rt_FullDepthBuffer"_str;
 inline constexpr ref<str> WE_REFLECTION_PREFIX            = "_rt_Reflection"_str;
 inline constexpr ref<str> SpecTex_Default                 = "_rt_default"_str;
 inline constexpr ref<str> SpecTex_Link                    = "_rt_link_"_str;

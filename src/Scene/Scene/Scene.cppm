@@ -380,6 +380,9 @@ struct SceneRenderTarget {
     bool preserve_on_write { false };
     // Blended draws may preserve backdrop alpha; replacement draws still initialize RGBA.
     Option<bool> blend_alpha_write;
+    // The scene depth is copied into `_rt_FullDepthBuffer` (soft blending): the default target's depth is
+    // a copy source, the depth-sampled target its destination.
+    bool copy_depth { false };
 
     vrento::resource::TextureResourceRef resource, msaa_resource, depth_resource;
     auto request(ref<str>                             name,
@@ -403,6 +406,12 @@ struct SceneRenderTarget {
         if (kind == SceneRenderTargetKind::DepthSampled &&
             type == vrento::resource::TextureRequestKind::RenderTarget)
             definition.usage = definition.usage | vrento::resource::TextureUsage::Sampled;
+        if (copy_depth && type == vrento::resource::TextureRequestKind::DepthAttachment)
+            definition.usage = definition.usage | vrento::resource::TextureUsage::TransferSource;
+        if (copy_depth && kind == SceneRenderTargetKind::DepthSampled &&
+            type == vrento::resource::TextureRequestKind::RenderTarget)
+            definition.usage =
+                definition.usage | vrento::resource::TextureUsage::TransferDestination;
         auto content =
             vrento::resource::TextureContentFlag(vrento::resource::TextureContent::SourceDefined);
         if (initialize_transparent && type == vrento::resource::TextureRequestKind::RenderTarget)
@@ -436,6 +445,7 @@ struct SceneRenderTarget {
                  .initialize_transparent = initialize_transparent,
                  .preserve_on_write      = preserve_on_write,
                  .blend_alpha_write      = blend_alpha_write,
+                 .copy_depth             = copy_depth,
                  .resource               = resource.clone(),
                  .msaa_resource          = msaa_resource.clone(),
                  .depth_resource         = depth_resource.clone() };
@@ -3312,6 +3322,8 @@ public:
     SceneMaterial*              ImageEffectMaterial(const SceneImageEffectRef& ref, usize index);
     bool SetImageEffectRuntimeVisible(const SceneImageEffectRef& ref, bool visible);
     void EnablePlanarReflection();
+    // Registers `_rt_FullDepthBuffer`, the copy of the scene depth that soft-blended materials sample.
+    void EnableDepthResolve();
     bool PlanarReflectionEnabled() const { return m_planar_reflection_enabled; }
     // The texture the cookie spot lights project (`_alias_lightCookie`): one for all of them.
     auto LightCookieTexture() const -> Option<ref<str>> {

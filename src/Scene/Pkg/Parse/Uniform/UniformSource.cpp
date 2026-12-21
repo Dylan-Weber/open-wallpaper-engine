@@ -521,7 +521,7 @@ auto TransformUniformSource::Describe(mut_ref<dyn<UniformBindingSink>> sink) con
     auto model   = Bind(sink, Output::Model, G_M, UniformValueShape::Matrix(u32(4), u32(4)));
     if (model.is_err()) return model;
 
-    const array<BindingEntry<Output>, 19> entries {
+    const array<BindingEntry<Output>, 21> entries {
         BindingEntry<Output> {
             Output::ModelInverse, G_MI, UniformValueShape::Matrix(u32(4), u32(4)) },
         BindingEntry<Output> {
@@ -561,6 +561,11 @@ auto TransformUniformSource::Describe(mut_ref<dyn<UniformBindingSink>> sink) con
             Output::OrientationUp, G_ORIENTATIONUP, UniformValueShape::Float(u32(3)) },
         BindingEntry<Output> {
             Output::OrientationForward, G_ORIENTATIONFORWARD, UniformValueShape::Float(u32(3)) },
+        BindingEntry<Output> {
+            Output::DepthLinearizeParams, G_DEPTHLINEARIZEPARAMS, UniformValueShape::Float(u32(4)) },
+        BindingEntry<Output> { Output::DepthLinearizeParamsPerspective,
+                               G_DEPTHLINEARIZEPARAMSPERSPECTIVE,
+                               UniformValueShape::Float(u32(4)) },
     };
     return BindEntries(sink, entries);
 }
@@ -804,6 +809,28 @@ auto TransformUniformSource::Evaluate(ref<dyn<UniformUpdateContext>> context,
         if (! scene_camera.IsPerspective()) position.z() += 2000.0f;
         writer.Write(Output::EyePosition,
                      array<float, 3> { position.x(), position.y(), position.z() });
+    }
+
+    if (writer.Wants(Output::DepthLinearizeParams) ||
+        writer.Wants(Output::DepthLinearizeParamsPerspective)) {
+        // common_depth.h turns a depth d into a view distance with (d*z + w) / (d*x + y). With the
+        // projection's depth row (a, b) and w row (c, e) as d = (a*dist + b) / (c*dist + e) that is
+        // x = c, y = -a, z = -e, w = b; owe's depth grows with the distance, so the sign is kept
+        // that way. Wallpaper Engine gives the perspective copy the scene's perspective camera;
+        // this is the camera of the node's pass
+        const Matrix4d projection = camera.CameraSnapshot(render_view).projection;
+        array<float, 4> params {
+            float(projection(3, 2)), float(-projection(2, 2)), float(-projection(3, 3)), float(projection(2, 3))
+        };
+        auto linear = [&](double d) {
+            return (d * params[usize(2)] + params[usize(3)]) / (d * params[usize()] + params[usize(1)]);
+        };
+        if (linear(0.25) > linear(0.75)) {
+            params[usize(2)] = -params[usize(2)];
+            params[usize(3)] = -params[usize(3)];
+        }
+        writer.Write(Output::DepthLinearizeParams, params);
+        writer.Write(Output::DepthLinearizeParamsPerspective, params);
     }
 
     if (req_m || req_normal_model || req_am || req_mvp || req_mi || req_mvpi || req_effect_model ||

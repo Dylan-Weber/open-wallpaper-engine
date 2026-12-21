@@ -3449,6 +3449,35 @@ void Scene::EnablePlanarReflection() {
                          });
 }
 
+void Scene::EnableDepthResolve() {
+    const auto key = WE_FULL_DEPTH_BUFFER;
+    if (RenderTarget(key).is_some()) return;
+    if (auto screen = RenderTargetMut(SpecTex_Default); screen.is_some()) (**screen).copy_depth = true;
+
+    i32  width   = m_ortho[usize()];
+    i32  height  = m_ortho[usize(1)];
+    auto primary = RenderTarget(SpecTex_Default);
+    if (primary.is_some()) {
+        width  = (**primary).width;
+        height = (**primary).height;
+    }
+    RegisterRenderTarget(rstd::into(key),
+                         SceneRenderTarget {
+                             .width  = width,
+                             .height = height,
+                             .kind   = SceneRenderTargetKind::DepthSampled,
+                             .sample =
+                                 TextureSample {
+                                     .wrapS     = TextureWrap::CLAMP_TO_EDGE,
+                                     .wrapT     = TextureWrap::CLAMP_TO_EDGE,
+                                     .magFilter = TextureFilter::NEAREST,
+                                     .minFilter = TextureFilter::NEAREST,
+                                 },
+                             .bind = { .enable = true, .screen = true },
+                             .copy_depth = true,
+                         });
+}
+
 String Scene::EnsureLinkRenderTarget(WallpaperLayerId source_layer, const SceneNode& source_node) {
     auto link_key = GenLinkTex(rstd::as_cast<isize>(source_layer.value));
     if (RenderTarget(link_key.as_str()).is_none()) {
