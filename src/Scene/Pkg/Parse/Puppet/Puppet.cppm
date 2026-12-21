@@ -381,6 +381,8 @@ public:
     auto AnimationPlayback(i32 layer_id) const -> Option<Arc<SceneAnimationPlayback>>;
     auto AnimationPlaybackAt(usize index) const -> Option<Arc<SceneAnimationPlayback>>;
     void SetRuntimeAnimationLayer(usize index, Arc<SceneAnimationLayer> state);
+    // The layer a script's animation layer handle (the runtime state set above) stands for.
+    auto IndexOfRuntimeLayer(const SceneAnimationLayer& state) const -> Option<usize>;
     void SetAnimationVisible(i32 layer_id, bool visible);
     // applyBonePhysicsImpulse and resetBonePhysicsSimulation; `bone` as
     // boneIndex numbers it, None for every bone with physics

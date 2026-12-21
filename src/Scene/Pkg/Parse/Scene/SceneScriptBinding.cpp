@@ -295,6 +295,7 @@ script::ScriptScene& EnsureScriptScene(SceneLayerBuildContext& context) {
                         if (request.rate > 0.0) state->SetRate(static_cast<float>(request.rate));
                         state->SetVisible(request.visible);
                         (*layer)->SetRuntimeAnimationLayer(*index, state.clone());
+                        (void)layers->by_state.insert(state.as_ptr().as_raw_ptr(), (*layer).clone());
                         node->RegisterAnimationLayer(state.clone());
                         return Some(rstd::move(state));
                     }),
@@ -305,6 +306,68 @@ script::ScriptScene& EnsureScriptScene(SceneLayerBuildContext& context) {
                             (void)(*layer)->RemoveAnimationLayer(**playback);
                         return node->UnregisterAnimationLayer(state);
                     }));
+        (*context.script_scene)
+            ->runtime()
+            .SetAnimationGraphHandler(script::JsRuntime::AnimationGraphHandler::make(
+                [layers = layers.clone()](const SceneAnimationLayer&             state,
+                                          script::JsRuntime::AnimationGraphCall call)
+                    -> script::JsRuntime::AnimationGraphReply {
+                    script::JsRuntime::AnimationGraphReply reply;
+                    auto owner = layers->by_state.get(rstd::addressof(state));
+                    if (owner.is_none()) return reply;
+                    auto&       puppet = **owner;
+                    const auto  index  = puppet->IndexOfRuntimeLayer(state);
+                    if (index.is_none()) return reply;
+                    using Kind = script::JsRuntime::AnimationGraphCall::Kind;
+                    switch (call.kind) {
+                    case Kind::RequestTarget:
+                        reply.ok = puppet->RequestTarget(
+                            *index,
+                            call.name.as_str(),
+                            call.force ? RequestPolicy::Force : RequestPolicy::Queue,
+                            call.number);
+                        break;
+                    case Kind::GetTarget: reply.text = puppet->GetTarget(*index); break;
+                    case Kind::GetState: reply.text = puppet->GetState(*index); break;
+                    case Kind::AvailableTargets:
+                        reply.list = puppet->AvailableTargetRequests(
+                            *index, call.has_name ? Some(call.name.as_str()) : None());
+                        break;
+                    case Kind::SetParameter:
+                        reply.ok = puppet->SetBlendParameter(*index, call.name.as_str(), call.number);
+                        break;
+                    case Kind::GetParameter:
+                        if (auto value = puppet->GetBlendParameter(*index, call.name.as_str());
+                            value.is_some()) {
+                            reply.ok     = true;
+                            reply.number = *value;
+                        }
+                        break;
+                    case Kind::ResetParameter:
+                        reply.ok = puppet->ResetBlendParameter(*index, call.name.as_str());
+                        break;
+                    case Kind::ResetParameters: reply.ok = puppet->ResetBlendParameters(*index); break;
+                    }
+                    return reply;
+                }));
+        (*context.script_scene)
+            ->runtime()
+            .SetRootMotionHandler(script::JsRuntime::RootMotionHandler::make(
+                [layers = layers.clone()](SceneNode*                           node,
+                                          script::JsRuntime::RootMotionCall call)
+                    -> script::JsRuntime::RootMotionReply {
+                    script::JsRuntime::RootMotionReply reply;
+                    auto                               puppet = LookupPuppetLayer(layers, node);
+                    if (puppet.is_none()) return reply;
+                    if (call.kind == script::JsRuntime::RootMotionCall::Kind::Set)
+                        (*puppet)->SetRootMotion(call.enabled);
+                    const auto delta  = (*puppet)->RootMotionDelta();
+                    reply.enabled     = (*puppet)->RootMotionEnabled();
+                    reply.translation = { delta.translation.x(), delta.translation.y(),
+                                          delta.translation.z() };
+                    reply.yaw_degrees = delta.yaw_degrees;
+                    return reply;
+                }));
         (*context.script_scene)
             ->runtime()
             .SetBoneResolvers(
@@ -565,6 +628,8 @@ void WirePuppetAnimationScripts(SceneLayerBuildContext& context, SceneNode* node
         if (layer.playback.rate > 0.0) state->SetRate(static_cast<float>(layer.playback.rate));
         state->SetVisible(layer.playback.visible);
         puppet->SetRuntimeAnimationLayer(index, state.clone());
+        (void)context.layer_resources->puppet_layers->by_state.insert(state.as_ptr().as_raw_ptr(),
+                                                                 puppet.clone());
         auto bindings = BuildAnimationBindingScope(layer.field_bindings);
         for (const auto& binding : layer.field_bindings.Entries()) {
             if (binding.animation.is_none()) continue;

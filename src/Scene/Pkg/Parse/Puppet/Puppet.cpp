@@ -933,6 +933,15 @@ void PuppetLayer::SetRuntimeAnimationLayer(usize index, Arc<SceneAnimationLayer>
     if (index < m_layers.len()) m_layers[index].state = Some(rstd::move(state));
 }
 
+auto PuppetLayer::IndexOfRuntimeLayer(const SceneAnimationLayer& state) const -> Option<usize> {
+    for (usize i {}; i < m_layers.len(); ++i) {
+        if (m_layers[i].state.is_some() &&
+            (*m_layers[i].state).as_ptr().as_raw_ptr() == rstd::addressof(state))
+            return Some(usize(i));
+    }
+    return None();
+}
+
 // Whether `bone` (as boneIndex numbers it; None for every bone) is bone `i`.
 static bool NamesBone(Option<uint32_t> bone, usize i) {
     return bone.is_none() || (*bone != 0 && usize(*bone - 1) == i);

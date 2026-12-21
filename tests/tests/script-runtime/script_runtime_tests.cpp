@@ -1,4 +1,7 @@
 #include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
 #include <rstd/test/gtest.hpp>
 
 import rstd.cppstd;
@@ -5902,6 +5905,164 @@ TEST(ScriptAnimationLayer, CreateDestroyAndPlaySingle) {
     rt.TickAll();
     EXPECT_EQ(LastScalar(fs), 101.0);
     EXPECT_EQ(destroyed, usize(3));
+}
+
+// IAnimationLayer.requestTarget and the blend parameter calls reach the host with what the script
+// gave; the host's answers come back as the script's values.
+TEST(ScriptAnimationLayer, StateMachineAndBlendParameterCalls) {
+    auto Std = [](const String& text) {
+        return std::string(reinterpret_cast<const char*>(text.as_str().as_bytes().as_raw_ptr()),
+                           static_cast<std::size_t>(text.len().to_primitive()));
+    };
+    auto Number = [](float number) {
+        char digits[32];
+        std::snprintf(digits, sizeof digits, "%g", number);
+        return std::string(digits);
+    };
+    owe::SceneNode                    node;
+    std::vector<std::string>          calls;
+    auto                              layer = Arc<owe::SceneAnimationLayer>::make(String::make("loco"_str));
+    node.RegisterAnimationLayer(layer.clone());
+    JsRuntime rt;
+    rt.SetFrameInputs(MakeFi());
+    rt.SetAnimationGraphHandler(JsRuntime::AnimationGraphHandler::make(
+        [&](const owe::SceneAnimationLayer& called, JsRuntime::AnimationGraphCall call)
+            -> JsRuntime::AnimationGraphReply {
+            JsRuntime::AnimationGraphReply reply;
+            using Kind = JsRuntime::AnimationGraphCall::Kind;
+            EXPECT_EQ(rstd::addressof(called), layer.as_ptr().as_raw_ptr());
+            switch (call.kind) {
+            case Kind::RequestTarget:
+                calls.push_back("request " + Std(call.name) + (call.force ? " force " : " queue ") + Number(call.number));
+                reply.ok = call.name == "Walk"_str;
+                break;
+            case Kind::GetTarget: reply.text = String::make("Walk"_str); break;
+            case Kind::GetState: reply.text = String::make("walk"_str); break;
+            case Kind::AvailableTargets:
+                calls.push_back(std::string("available ") + (call.has_name ? "true " : "false ") + Std(call.name));
+                reply.list.push(String::make("Idle"_str));
+                reply.list.push(String::make("Run"_str));
+                break;
+            case Kind::SetParameter:
+                calls.push_back("set " + Std(call.name) + " " + Number(call.number));
+                reply.ok = call.name == "Speed"_str;
+                break;
+            case Kind::GetParameter:
+                reply.ok     = call.name == "Speed"_str;
+                reply.number = 0.75f;
+                break;
+            case Kind::ResetParameter: reply.ok = call.name == "Speed"_str; break;
+            case Kind::ResetParameters: reply.ok = true; break;
+            }
+            return reply;
+        }));
+    auto* fs = rt.MakeFieldScript(
+        R"JS(
+            export function update() {
+                const l = thisLayer.getAnimationLayer('loco');
+                const read = [];
+                read.push(IAnimationLayer.REQUEST_POLICY_QUEUE, IAnimationLayer.REQUEST_POLICY_FORCE);
+                read.push(l.requestTarget('Walk'));
+                read.push(l.requestTarget('Walk', { policy: IAnimationLayer.REQUEST_POLICY_FORCE, blend: 0.5 }));
+                read.push(l.requestTarget('Run'));
+                // invalid options: false, and the host isn't asked
+                read.push(l.requestTarget('Walk', { policy: 'later' }));
+                read.push(l.requestTarget('Walk', { blend: -1 }));
+                read.push(l.requestTarget('Walk', { blend: 'slow' }));
+                read.push(l.getTarget(), l.getState());
+                read.push(l.getAvailableTargetRequests().join(','));
+                read.push(l.getAvailableTargetRequests('Run').join(','));
+                read.push(l.setBlendParameter('Speed', 0.5), l.setBlendParameter('Nope', 1));
+                read.push(l.getBlendParameter('Speed'));
+                let threw = false;
+                try { l.getBlendParameter('Nope'); } catch (e) { threw = true; }
+                read.push(threw);
+                read.push(l.resetBlendParameter('Speed'), l.resetBlendParameter('Nope'), l.resetBlendParameters());
+                return read.join(' ') ===
+                    'queue force true true false false false false Walk walk Idle,Run Idle,Run true false 0.75 true true false true'
+                    ? 1 : 0;
+            }
+        )JS"_str,
+        "test/animation_graph_calls"_str,
+        FieldKind::Scalar,
+        owe::MakeObject(),
+        owe::IntoJson(0),
+        &node);
+    ASSERT_NE(fs, nullptr);
+    rt.TickAll();
+    EXPECT_EQ(LastScalar(fs), 1.0);
+    ASSERT_GE(calls.size(), std::size_t(6));
+    EXPECT_EQ(calls[0], "request Walk queue -1");
+    EXPECT_EQ(calls[1], "request Walk force 0.5");
+    EXPECT_EQ(calls[2], "request Run queue -1");
+    EXPECT_EQ(calls[3], "available false ");
+    EXPECT_EQ(calls[4], "available true Run");
+    EXPECT_EQ(calls[5], "set Speed 0.5");
+}
+
+// Without a handler (a layer with no state machine) the calls answer false, empty and throw.
+TEST(ScriptAnimationLayer, StateMachineCallsWithoutAHostAnswerNothing) {
+    owe::SceneNode node;
+    auto           layer = Arc<owe::SceneAnimationLayer>::make(String::make("plain"_str));
+    node.RegisterAnimationLayer(layer.clone());
+    JsRuntime rt;
+    rt.SetFrameInputs(MakeFi());
+    auto* fs = rt.MakeFieldScript(
+        R"JS(
+            export function update() {
+                const l = thisLayer.getAnimationLayer('plain');
+                let threw = false;
+                try { l.getBlendParameter('Speed'); } catch (e) { threw = true; }
+                return [l.requestTarget('Walk'), l.getTarget() === '', l.getState() === '',
+                        l.getAvailableTargetRequests().length, l.setBlendParameter('Speed', 1), threw,
+                        l.resetBlendParameters()].join(' ') === 'false true true 0 false true false' ? 1 : 0;
+            }
+        )JS"_str,
+        "test/animation_graph_none"_str,
+        FieldKind::Scalar,
+        owe::MakeObject(),
+        owe::IntoJson(0),
+        &node);
+    ASSERT_NE(fs, nullptr);
+    rt.TickAll();
+    EXPECT_EQ(LastScalar(fs), 1.0);
+}
+
+// The model layer's rootmotion switch and the root motion delta of the last frame.
+TEST(ScriptAnimationLayer, ModelRootMotion) {
+    owe::SceneNode node;
+    bool           enabled = true;
+    JsRuntime      rt;
+    rt.SetFrameInputs(MakeFi());
+    rt.SetRootMotionHandler(JsRuntime::RootMotionHandler::make(
+        [&](owe::SceneNode*, JsRuntime::RootMotionCall call) -> JsRuntime::RootMotionReply {
+            using Kind = JsRuntime::RootMotionCall::Kind;
+            JsRuntime::RootMotionReply reply;
+            if (call.kind == Kind::Set) enabled = call.enabled;
+            reply.enabled     = enabled;
+            reply.translation = { 1.0f, 2.0f, 3.0f };
+            reply.yaw_degrees = 45.0f;
+            return reply;
+        }));
+    auto* fs = rt.MakeFieldScript(
+        R"JS(
+            export function update() {
+                const before = thisLayer.rootmotion;
+                thisLayer.rootmotion = false;
+                const t = thisLayer.rootMotionDeltaTranslation;
+                return [before, thisLayer.rootmotion, t.x, t.y, t.z, thisLayer.rootMotionDeltaYaw].join(' ')
+                    === 'true false 1 2 3 45' ? 1 : 0;
+            }
+        )JS"_str,
+        "test/model_root_motion"_str,
+        FieldKind::Scalar,
+        owe::MakeObject(),
+        owe::IntoJson(0),
+        &node);
+    ASSERT_NE(fs, nullptr);
+    rt.TickAll();
+    EXPECT_EQ(LastScalar(fs), 1.0);
+    EXPECT_FALSE(enabled);
 }
 
 // --- engine behaviour that must not depend on which JavaScript engine runs the scripts (QuickJS or SpiderMonkey) ----
