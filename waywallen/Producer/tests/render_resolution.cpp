@@ -69,4 +69,36 @@ int main() {
     }
     rstd_assert((ww_wescene::RenderExtent { 0, 644 }).normalizePointer(0, 0).is_none());
     rstd_assert((ww_wescene::RenderExtent { 2048, 0 }).normalizePointer(0, 0).is_none());
+
+    {
+        // A drag that leaves one edge and re-enters on the other keeps going the way it left.
+        ww_wescene::PointerUnwrap unwrap;
+        auto at = [&](double x, double y, bool held) {
+            const auto v = unwrap.apply(x, y, held);
+            return rstd::array<double, 2> { v[rstd::usize()], v[rstd::usize(1)] };
+        };
+        auto near = [](double a, double b) { return a - b < 1e-9 && b - a < 1e-9; };
+        rstd_assert(near(at(0.5, 0.5, false)[rstd::usize()], 0.5));
+        rstd_assert(near(at(0.95, 0.5, true)[rstd::usize()], 0.95));
+        rstd_assert(near(at(0.99, 0.5, true)[rstd::usize()], 0.99));
+        // right edge -> left edge: 0.99 jumps to 0.01, which is 1.01 continuing right
+        rstd_assert(near(at(0.01, 0.5, true)[rstd::usize()], 1.01));
+        rstd_assert(near(at(0.2, 0.5, true)[rstd::usize()], 1.2));
+        // and a second lap
+        rstd_assert(near(at(0.6, 0.5, true)[rstd::usize()], 1.6));
+        rstd_assert(near(at(0.99, 0.5, true)[rstd::usize()], 1.99));
+        rstd_assert(near(at(0.02, 0.5, true)[rstd::usize()], 2.02));
+        // back the other way
+        rstd_assert(near(at(0.98, 0.5, true)[rstd::usize()], 1.98));
+        // a small ordinary step is not a wrap
+        rstd_assert(near(at(0.9, 0.5, true)[rstd::usize()], 1.9));
+        // vertical works the same way
+        rstd_assert(near(at(0.9, 0.99, true)[rstd::usize(1)], 0.99));
+        rstd_assert(near(at(0.9, 0.01, true)[rstd::usize(1)], 1.01));
+        // releasing ends the drag: the real position again, and no memory of the laps
+        rstd_assert(near(at(0.4, 0.3, false)[rstd::usize()], 0.4));
+        rstd_assert(near(at(0.41, 0.3, true)[rstd::usize()], 0.41));
+        // a new drag does not unwrap against a position from before it started
+        rstd_assert(near(at(0.95, 0.3, true)[rstd::usize()], 0.95));
+    }
 }

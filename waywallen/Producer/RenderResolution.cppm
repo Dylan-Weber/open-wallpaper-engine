@@ -17,6 +17,36 @@ struct RenderExtent {
     }
 };
 
+// A drag that runs off one edge of the display re-enters on the other (the compositor warps the pointer
+// there, for an endless drag). That jump is not motion: the position keeps going the way it left, so a
+// script that measures a drag from where it started sees it go on without end. A step of more than
+// three quarters of the extent in one sample counts as such a wrap. Only while a button is held.
+struct PointerUnwrap {
+    rstd::array<double, 2> offset { 0.0, 0.0 };
+    rstd::array<double, 2> last { 0.0, 0.0 };
+    bool                   tracking { false };
+
+    // `x`, `y`: the normalized pointer position. Returns it with the wraps added back.
+    auto apply(double x, double y, bool held) -> rstd::array<double, 2> {
+        if (! held) {
+            offset   = { 0.0, 0.0 };
+            tracking = false;
+            return { x, y };
+        }
+        if (tracking) {
+            const rstd::array<double, 2> position { x, y };
+            for (rstd::usize axis {}; axis < rstd::usize(2); axis = axis + rstd::usize(1)) {
+                const double step = position[axis] - last[axis];
+                if (step < -0.75) offset[axis] += 1.0;
+                else if (step > 0.75) offset[axis] -= 1.0;
+            }
+        }
+        last     = { x, y };
+        tracking = true;
+        return { x + offset[rstd::usize()], y + offset[rstd::usize(1)] };
+    }
+};
+
 struct RenderResolution {
     waywallen_render_target_capabilities_t capabilities;
     bool                                   has_origin;

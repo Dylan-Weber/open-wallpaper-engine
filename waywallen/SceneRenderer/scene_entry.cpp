@@ -499,6 +499,10 @@ struct HostState {
 
     Mutex<BridgeSubscriptions> subscriptions { BridgeSubscriptions {} };
 
+    // Pointer events arrive on one thread: the buttons held, and the drag's laps around the display.
+    u32                         buttons_held {};
+    ww_wescene::PointerUnwrap   pointer_unwrap;
+
     // Daemon enforces "Ready before any ReportState" during the spawn
     // handshake; the scene-load path can fire `setOnClearColor` (and
     // thus a ReportState send) earlier than `ww_bridge_pool_advertise_caps`
@@ -700,7 +704,11 @@ void apply_control(HostState& s, ww_bridge_control_t& msg) {
         auto position = session && session->getExtent(extent.width, extent.height) == 0
                             ? extent.normalizePointer(pm.x, pm.y)
                             : None<array<double, 2>>();
-        if (position) s.wp->mouseInput((*position)[usize()], (*position)[usize(1)]);
+        if (position) {
+            const auto unwrapped = s.pointer_unwrap.apply(
+                (*position)[usize()], (*position)[usize(1)], s.buttons_held != u32());
+            s.wp->mouseInput(unwrapped[usize()], unwrapped[usize(1)]);
+        }
         s.wp->mouseEnter(position.is_some());
         break;
     }
@@ -716,7 +724,11 @@ void apply_control(HostState& s, ww_bridge_control_t& msg) {
             case 0x112: idx = 2; break; // BTN_MIDDLE
             default: break;
             }
-            if (idx >= 0) s.wp->mouseButton(idx, pb.state != 0);
+            if (idx >= 0) {
+                const u32 bit(u32(1) << u32(idx));
+                s.buttons_held = pb.state != 0 ? (s.buttons_held | bit) : (s.buttons_held & ~bit);
+                s.wp->mouseButton(idx, pb.state != 0);
+            }
         }
         break;
     }
