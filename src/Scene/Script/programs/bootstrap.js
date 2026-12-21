@@ -1510,6 +1510,7 @@ class IModelData {
 	static UV = 'uv';
 	static TANGENT_SIGNED = 'tangentSigned';
 	static COLOR = 'color';
+	static UV_VEC4 = 'uvVec4';
 	toConfigString() { return this.__modelDataToken; }
 }
 IModelData.POSITION = 'position';
@@ -1517,6 +1518,7 @@ IModelData.NORMAL = 'normal';
 IModelData.UV = 'uv';
 IModelData.TANGENT_SIGNED = 'tangentSigned';
 IModelData.COLOR = 'color';
+IModelData.UV_VEC4 = 'uvVec4';
 
 const _Internal = {
 	updateScriptProperties(script, vars) {
