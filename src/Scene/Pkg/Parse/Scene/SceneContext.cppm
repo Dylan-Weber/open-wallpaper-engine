@@ -150,6 +150,13 @@ struct SceneLayerBuildResult {
     Vec<ParticleTrailUniformConfigDraft> particle_trail_uniform_configs;
 };
 
+// A path object as the layers and particle systems that use it find it: the one curve they all share (an animated
+// path changes it in place, see PathCurve::Rebuild), and where the path object sits.
+struct SharedPath {
+    Arc<path::PathCurve> curve;
+    Eigen::Matrix4d      placement;
+};
+
 struct SceneLayerResources {
     explicit SceneLayerResources(Arc<AudioResponseDemand> demand)
         : audio_response_demand(rstd::move(demand)),
@@ -173,6 +180,8 @@ struct SceneLayerResources {
     HashMap<i32, u32>                 object_parent_ids;
     // the authored scene objects that are paths (a "path" key), by object id
     HashMap<i32, Json>                path_object_configs;
+    // the path objects that something uses, by object id (ResolveSharedPath)
+    HashMap<i32, SharedPath>          shared_paths;
     HashSet<i32>                      solid_layer_ids;
     HashMap<i32, String>              system_media_image_fallbacks;
     HashSet<i32>                      linked_source_ids;
@@ -386,6 +395,9 @@ void AssignCameraFieldAnimations(SceneLayerBuildContext&, SceneNode&, SceneCamer
 void LoadCameraObjectPath(SceneLayerBuildContext&, const wpscene::CameraObject&, SceneCameraPath&);
 auto ToSceneAnimationCurve(const wpscene::AnimCurve&) -> SceneAnimationCurve;
 auto ToSceneAnimationTrack(const wpscene::AnimCurve&) -> SceneAnimationTrack;
+// The path object `id` (None when it is not a path): the same curve for every caller. When its points are animated
+// ("position", "incoming" or "outgoing" with an "animation") a transform updater keeps the curve at their shape.
+auto ResolveSharedPath(SceneLayerBuildContext&, i32 id) -> Option<SharedPath>;
 void LoadRootCameraPaths(SceneLayerBuildContext&, const wpscene::SceneMetadata&);
 
 struct ProcessOpts {

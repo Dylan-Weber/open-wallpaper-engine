@@ -34,33 +34,6 @@ struct ImageParseGeometry {
     Option<ref<SceneMesh>> final_mesh { None() };
 };
 
-// A path object as a layer finds it: its curve, and where the path object sits. [I] only the path
-// object's own transform is used (its parents are not followed).
-struct LayerPath {
-    Arc<path::PathCurve> curve;
-    Matrix4d             placement;
-};
-
-auto ResolveLayerPath(const SceneLayerBuildContext& context, i32 id) -> Option<LayerPath> {
-    auto config = context.layer_resources->path_object_configs.get(id);
-    if (config.is_none()) return None();
-    const Json&     json = **config;
-    array<float, 3> origin { 0.0f, 0.0f, 0.0f };
-    array<float, 3> scale { 1.0f, 1.0f, 1.0f };
-    array<float, 3> angles { 0.0f, 0.0f, 0.0f };
-    owe::GetJsonValue(json, "origin"_str, origin, false);
-    owe::GetJsonValue(json, "angles"_str, angles, false);
-    wpscene::ReadLayerScale(json, scale, false);
-    const auto node = Arc<SceneNode>::make(Vector3f(origin.data()),
-                                           Vector3f(scale.data()),
-                                           Vector3f(angles.data()),
-                                           "path"_str);
-    return Some(LayerPath {
-        .curve = Arc<path::PathCurve>::make(
-            path::PathCurve::Build(path::PathDefinition::FromJson(json))),
-        .placement = node->GetLocalTrans() });
-}
-
 // A strip that shows nothing (a deformed layer whose strip is empty at its progress): a degenerate quad
 auto EmptyPathDeformStrip() -> path::PathDeformStrip {
     path::PathDeformStrip strip;
@@ -97,10 +70,10 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
     // progress, and after that every frame at the node's progress (an animation or a script's; the path runtime
     // below); a layer with a parent follows in its parent's space.
     const float follow_base_angle = wpimgobj.angles[usize(2)];
-    Option<LayerPath> follow_path;
+    Option<SharedPath> follow_path;
     // (a layer that is not following yet but has a path may be made to follow by a script)
     if (wpimgobj.path_follow.enabled || wpimgobj.path_follow.source != 0) {
-        auto layer_path = ResolveLayerPath(context, i32(wpimgobj.path_follow.source));
+        auto layer_path = ResolveSharedPath(context, i32(wpimgobj.path_follow.source));
         if (layer_path.is_none()) {
             if (wpimgobj.path_follow.enabled)
                 rstd_warn("image '{}': follow path object {} is not a path",
@@ -257,12 +230,12 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
     Option<path::PathDeformStrip> deform_strip;
     path::PathDeformReveal        deform_reveal;
     Matrix4f                      deform_to_layer = Matrix4f::Identity();
-    Option<LayerPath>             deform_path;
+    Option<SharedPath>             deform_path;
     float                         deform_width {};
     float                         deform_length {};
     if (wpimgobj.path_deform.enabled) {
         const auto& deform = wpimgobj.path_deform;
-        auto        layer_path = ResolveLayerPath(context, i32(deform.source));
+        auto        layer_path = ResolveSharedPath(context, i32(deform.source));
         if (hasEffect || puppet.is_some()) {
             rstd_warn("image '{}': deforming along a path is not supported with effects or a puppet",
                       wpimgobj.name);
@@ -822,17 +795,18 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
     }
     spImgNode->AddMesh(spMesh.clone());
     if (deform_path.is_some()) {
-        // The strip follows the node's pathdeformprogress (a timeline animation's) and the path's shape: it is built
-        // again when either changed. The reveal of mode 2 is a uniform.
+        // The strip follows the node's pathdeformprogress (a timeline animation's) and the path's shape (an animated
+        // path's curve counts revisions): it is built again when either changed. The reveal of mode 2 is a uniform.
         context.scene->RegisterTransformUpdater(
             Box<dyn<FnMut<void(f64)>>>::make(
-                [node = spImgNode.clone(), mesh = spMesh.clone(), path = rstd::move(*deform_path),
+                [node = spImgNode.clone(), mesh = spMesh.clone(), revision = deform_path->curve->Revision(),
+                 path = rstd::move(*deform_path),
                  settings = wpimgobj.path_deform, deform_width, deform_length, deform_to_layer,
-                 uv_scale = array<float, 2> { mapRate[usize(0)], mapRate[usize(1)] },
                  shown    = wpimgobj.path_deform.progress](f64) mutable {
                     const float progress = node->PathDeformProgress();
-                    if (progress == shown) return;
+                    if (progress == shown && path.curve->Revision() == revision) return;
                     shown             = progress;
+                    revision          = path.curve->Revision();
                     settings.progress = progress;
                     auto strip = path::BuildPathDeformStrip(
                         *path.curve, settings, deform_width, deform_length);

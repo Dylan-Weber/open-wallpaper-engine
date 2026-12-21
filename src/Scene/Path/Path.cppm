@@ -74,6 +74,14 @@ public:
     // Resolves the handles (Auto, Mirror, Corner) and flattens the curve.
     static auto Build(const PathDefinition&) -> PathCurve;
 
+    // The curve is shared by what follows it (the layers, the particle emitter and operators of one path object),
+    // and a path whose points are animated changes its shape while they hold it: Rebuild flattens the
+    // definition again into this very curve and counts a new Revision(). Consumers read the curve afresh each
+    // frame and rebuild what they derived from it (a deformed layer's strip) when the revision moved. Not
+    // thread safe: the scene's frame updates it before it draws.
+    void Rebuild(const PathDefinition&) const;
+    auto Revision() const noexcept -> rstd::uint64_t { return m_revision; }
+
     auto Closed() const noexcept -> bool { return m_closed; }
     // The curve's length in its own units; a progress is a fraction of it.
     auto Length() const noexcept -> float { return m_length; }
@@ -95,10 +103,12 @@ public:
                  float high) const -> Option<PathNearest>;
 
 private:
-    bool             m_closed { false };
-    float            m_length {};
-    Vec<PathPoint>   m_points;
-    Vec<PathSample>  m_samples;
+    // mutable: Rebuild changes a curve that is shared as a constant
+    mutable bool             m_closed { false };
+    mutable float            m_length {};
+    mutable Vec<PathPoint>   m_points;
+    mutable Vec<PathSample>  m_samples;
+    mutable rstd::uint64_t   m_revision {};
 };
 
 // ---------------------------------------------------------------------------------------------------------------
