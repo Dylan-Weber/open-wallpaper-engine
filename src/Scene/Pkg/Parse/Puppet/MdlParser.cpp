@@ -58,6 +58,9 @@ constexpr uint32_t MDL_FLAG_UV      = 0x00000008;
 constexpr uint32_t MDL_FLAG_UV2     = 0x00000020;
 // The position has a fourth float, the vertex's blend shape index (wallpaper64.exe: 16 bytes).
 constexpr uint32_t MDL_FLAG_POSITION4   = 0x00010000;
+// a_Color4u: four bytes (r, g, b, a, over 255), after the texture coordinates; wallpaper64.exe's
+// attribute table has it at flag 0x8000000, size 4, and the shaders read it as a float4.
+constexpr uint32_t MDL_FLAG_COLOR4U     = 0x08000000;
 constexpr uint32_t MDL_FLAG_SKIN_BLEND  = 0x00800000;
 constexpr uint32_t MDL_FLAG_SKIN_WEIGHT = 0x01000000;
 
@@ -79,6 +82,7 @@ uint32_t compute_vertex_stride(uint32_t flag) {
     if (flag & MDL_FLAG_SKIN_WEIGHT) s += 16;
     if (flag & (MDL_FLAG_UV | MDL_FLAG_UV2)) s += 8;
     if (flag & MDL_FLAG_UV2) s += 8;
+    if (flag & MDL_FLAG_COLOR4U) s += 4;
     return s;
 }
 
@@ -321,6 +325,7 @@ bool ParseMesh(fs::BinaryReader& f, const MdlHeader& header, Mdl::Mesh& mesh, re
         ResetDefault(mesh.texcoords, usize(vertex_num));
     }
     if (mesh_flag & MDL_FLAG_UV2) ResetDefault(mesh.texcoord2, usize(vertex_num));
+    if (mesh_flag & MDL_FLAG_COLOR4U) ResetDefault(mesh.colors, usize(vertex_num));
 
     for (uint32_t i = 0; i < vertex_num; ++i) {
         const usize index(i);
@@ -343,6 +348,9 @@ bool ParseMesh(fs::BinaryReader& f, const MdlHeader& header, Mdl::Mesh& mesh, re
         }
         if (mesh_flag & MDL_FLAG_UV2) {
             for (auto& v : mesh.texcoord2[index]) v = f.ReadFloat();
+        }
+        if (mesh_flag & MDL_FLAG_COLOR4U) {
+            for (auto& v : mesh.colors[index]) v = static_cast<float>(f.ReadUint8()) / 255.0f;
         }
     }
 
@@ -1328,6 +1336,14 @@ void MdlParser::GenMeshFromMdl(SceneMesh::Submesh& submesh, const Mdl::Mesh& src
             dst[1] = src.texcoords[usize(i)][usize(1)] * texcoord_scale[usize(1)];
             dst[2] = (*uv2)[usize(i)][usize(0)];
             dst[3] = (*uv2)[usize(i)][usize(1)];
+        }));
+    }
+
+    if (src.colors.len() == usize(vert_num)) {
+        specs.push(VertexAttrSpec(VAttr::Color4u));
+        packers.push(VertexPacker::make([&src](size_t i, float* dst) {
+            for (usize component {}; component < usize(4); ++component)
+                dst[component.to_primitive()] = src.colors[usize(i)][component];
         }));
     }
 

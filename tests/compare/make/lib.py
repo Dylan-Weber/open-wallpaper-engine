@@ -450,15 +450,16 @@ def tex_file(w, name, width, height, pixels, format=binary.RGBA8888):
     return name
 
 
-def textured_material(w, name, textures, combos=None, constants=None):
-    """A generic4 material with `textures` (names, or None for the default) and a cube model wearing it."""
+def textured_material(w, name, textures, combos=None, constants=None, colors=None, blending="normal"):
+    """A generic4 material with `textures` (names, or None for the default) and a cube model wearing it (with vertex
+    colours, if `colors` is given: see cube_mdl)."""
     path = 'materials/%s.json' % name
     w.files[path] = {"passes": [{
-        "shader": "generic4", "blending": "normal", "cullmode": "normal", "depthtest": "enabled",
+        "shader": "generic4", "blending": blending, "cullmode": "normal", "depthtest": "enabled",
         "depthwrite": "enabled", "combos": combos if combos is not None else {"LIGHTING": 1},
         "constantshadervalues": constants or {}, "textures": textures}]}
     model = 'models/%s.mdl' % name
-    write_binary(os.path.join(w.name, model), cube_mdl(path))
+    write_binary(os.path.join(w.name, model), cube_mdl(path, colors=colors))
     return model
 
 
