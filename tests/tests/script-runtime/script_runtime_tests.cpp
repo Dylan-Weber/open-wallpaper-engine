@@ -3011,6 +3011,67 @@ TEST(ScriptLayerLookup, EffectIndexAndMaterialWritesUseSceneMaterialOwner) {
     EXPECT_FLOAT_EQ((**channel_mask)[usize(3)], 0.75f);
 }
 
+// effect.setMaterialProperty(name, value) (the 2.9 reactive fog sets cursorinfluence and the point0..3 corners with
+// it): every material of the effect that has the property takes the value, the others are left as they are.
+TEST(ScriptLayerLookup, EffectSetMaterialPropertyReachesEveryMaterialThatHasIt) {
+    owe::Scene scene;
+    auto       layer = Arc<owe::SceneNode>::make(
+        Eigen::Vector3f::Zero(), Eigen::Vector3f::Ones(), Eigen::Vector3f::Zero(), "target"_str);
+    scene.RootMut()->AppendChild(layer.clone());
+    auto layer_effect =
+        Arc<owe::SceneNodeLayer>::make(layer.as_ptr(), 64.0f, 64.0f, "_rt_test"_str);
+    auto effect  = Arc<owe::SceneImageEffect>::make();
+    effect->name = "fluid"_Str;
+    owe::SceneMaterial* materials[3] {};
+    for (int i = 0; i < 3; ++i) {
+        auto                        node = Arc<owe::SceneNode>::make();
+        auto                        mesh = Arc<owe::SceneMesh>::make();
+        owe::SceneMaterial          material;
+        owe::SceneShaderVariantDesc variant;
+        // passes 0 and 2 have the cursor influence (as g_CursorInfluence, by its material key); pass 1 does not
+        if (i != 1) {
+            (void)variant.uniform_aliases.insert("cursorinfluence"_Str, "g_CursorInfluence"_Str);
+            (void)material.customShader.constValues.insert(
+                "g_CursorInfluence"_Str, owe::ShaderValue(0.4f));
+        }
+        (void)variant.uniform_aliases.insert("other"_Str, "g_Other"_Str);
+        (void)material.customShader.constValues.insert("g_Other"_Str, owe::ShaderValue(7.0f));
+        material.customShader.variant = Some(owe::SceneShaderVariant::from(rstd::move(variant)));
+        mesh->AddMaterial(rstd::move(material));
+        materials[i] = mesh->Material();
+        node->AddMesh(rstd::move(mesh));
+        effect->AddNode(owe::SceneImageEffectNode { .output    = owe::SceneEffectTarget::LayerNext(),
+                                                    .sceneNode = node.clone() });
+    }
+    layer_effect->AddEffect(effect);
+    layer->AttachLayer(layer_effect.clone());
+
+    JsRuntime rt;
+    rt.SetScene(&scene);
+    rt.SetSceneRoot(scene.RootMut().as_raw_ptr());
+    auto* probe = MakeProbe(rt, "test/effect_set_material_property", R"JS(
+        export function update() {
+            const effect = thisScene.getLayer('target').getEffect(0);
+            effect.setMaterialProperty('cursorinfluence', 0.25);
+            return effect.getMaterialCount();
+        }
+    )JS");
+    ASSERT_NE(probe, nullptr);
+    rt.TickAll();
+    EXPECT_DOUBLE_EQ(LastScalar(probe), 3.0);
+    for (int i : { 0, 2 }) {
+        auto value = materials[i]->customShader.constValues.get("g_CursorInfluence"_str);
+        ASSERT_TRUE(value.is_some());
+        EXPECT_FLOAT_EQ((**value)[usize()], 0.25f);
+    }
+    EXPECT_TRUE(materials[1]->customShader.constValues.get("g_CursorInfluence"_str).is_none());
+    for (int i = 0; i < 3; ++i) {
+        auto other = materials[i]->customShader.constValues.get("g_Other"_str);
+        ASSERT_TRUE(other.is_some());
+        EXPECT_FLOAT_EQ((**other)[usize()], 7.0f);
+    }
+}
+
 TEST(ScriptLayerLookup, InvalidatedEffectAndMaterialsDoNotModifyTheirLayer) {
     owe::Scene scene;
     auto       layer = Arc<owe::SceneNode>::make(

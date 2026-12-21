@@ -3310,6 +3310,12 @@ public:
     String                      ImageEffectName(const SceneImageEffectRef& ref) const;
     bool                        ImageEffectRuntimeVisible(const SceneImageEffectRef& ref) const;
     SceneMaterial*              ImageEffectMaterial(const SceneImageEffectRef& ref, usize index);
+    // the effect's passes (its materials, by index)
+    usize ImageEffectMaterialCount(const SceneImageEffectRef& effect);
+    // Sets the shader value `material_key` (a material key such as "cursorinfluence", or a uniform) on every material of the
+    // effect that has it, and returns how many did.
+    usize SetImageEffectMaterialValue(const SceneImageEffectRef& effect, ref<str> material_key,
+                                      const ShaderValue& value);
     bool SetImageEffectRuntimeVisible(const SceneImageEffectRef& ref, bool visible);
     void EnablePlanarReflection();
     bool PlanarReflectionEnabled() const { return m_planar_reflection_enabled; }
