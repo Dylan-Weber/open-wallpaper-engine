@@ -11,6 +11,8 @@ module;
 #include "include/cef_load_handler.h"
 #include "include/cef_render_handler.h"
 #include "include/cef_render_process_handler.h"
+#include "include/cef_request.h"
+#include "include/cef_request_handler.h"
 #include "include/cef_v8.h"
 #if __is_target_os(macos)
 #    include "include/wrapper/cef_library_loader.h"
@@ -63,6 +65,8 @@ export using ::CefMouseEvent;
 export using ::CefProcessMessage;
 export using ::CefPopupFeatures;
 export using ::CefRect;
+export using ::CefRequest;
+export using ::CefRequestHandler;
 export using ::CefRefCount;
 export using ::CefRefPtr;
 export using ::CefRenderHandler;
