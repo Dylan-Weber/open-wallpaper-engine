@@ -197,6 +197,7 @@ enum class SceneObjectKind
     Light,
     Text,
     Model,
+    Sprite,
     Camera,
 };
 

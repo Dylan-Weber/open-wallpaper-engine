@@ -194,6 +194,8 @@ SceneObjectKind object_kind(const owe::Json& obj) {
         return SceneObjectKind::Text;
     if (auto value = obj.get("model"_str); value.is_some() && ! (*value)->is_null())
         return SceneObjectKind::Model;
+    if (auto value = obj.get("sprite"_str); value.is_some() && (*value)->is_string())
+        return SceneObjectKind::Sprite;
     if (auto value = obj.get("camera"_str); value.is_some() && ! (*value)->is_null())
         return SceneObjectKind::Camera;
     return SceneObjectKind::Container;

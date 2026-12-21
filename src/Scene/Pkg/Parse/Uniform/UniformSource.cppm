@@ -213,6 +213,36 @@ struct UniformCameraShake {
     auto Sample(float runtime, bool orthographic, float height) const -> Eigen::Vector3d;
 };
 
+// Wallpaper Engine 2.9's sprite layer (a billboard in a 3D scene, drawn by billboard4 with SPRITE): the
+// properties of the layer that decide the world frame its quad is drawn in (g_AltModelMatrix).
+struct SpriteLayerParams {
+    float                size { 1.0f };      // the width, in the layer's world units
+    i32                  orientation { 0 };  // 0 screen aligned, 1 cylindrical, 2 fixed
+    array<float, 3>      axis { 0.0f, 1.0f, 0.0f }; // cylindrical: the turning axis; fixed: the facing
+    bool                 world_space { true };      // the axis is a world direction, else the layer's
+    float                rotation { 0.0f };         // degrees, about the facing (not cylindrical)
+    bool                 camera_relative { false }; // moves with the camera
+    bool                 orient_to_center { false };// screen aligned: the top points at the screen's centre
+    array<float, 2>      pivot { 0.5f, 0.5f };      // the point of the image at the layer's origin
+    float                aspect { 1.0f };           // the image's height over its width
+};
+
+// The camera: its axes in the world (view-space rows of the view matrix), eye, view matrix, and whether it is
+// orthographic (it then has no eye to face).
+struct SpriteLayerView {
+    Eigen::Vector3d right { 1.0, 0.0, 0.0 };
+    Eigen::Vector3d up { 0.0, 1.0, 0.0 };
+    Eigen::Vector3d forward { 0.0, 0.0, -1.0 };
+    Eigen::Vector3d eye { 0.0, 0.0, 0.0 };
+    Eigen::Matrix4d view { Eigen::Matrix4d::Identity() };
+    bool            orthographic { false };
+};
+
+// A sprite's world frame (wallpaper64.exe FUN_140284720 and the draw FUN_140285860): the quad's x axis is the
+// sprite's right times its width, y its up times its height, z the direction it faces, the translation the
+// layer's origin with the pivot's offset. `layer` is the layer's world matrix (axes in the columns).
+auto SpriteLayerFrame(const SpriteLayerParams&, const Eigen::Matrix4d& layer, const SpriteLayerView&) -> Eigen::Matrix4d;
+
 struct UniformNodeConfigDraft {
     bool                          configured { false };
     i32                           object_id { 0 };
@@ -224,6 +254,7 @@ struct UniformNodeConfigDraft {
     bool                          vertices_in_world_space { false };
     Option<Arc<SceneNode>>        effect_projection_node;
     array<float, 2>               effect_projection_size { 0.0f, 0.0f };
+    Option<SpriteLayerParams>          sprite; // a sprite layer: g_AltModelMatrix is its world frame
 
     void SetParallaxContract(wpscene::ParallaxDepthBinding binding, i32 owner = i32(),
                              bool propagate_to_children = true);
@@ -259,6 +290,7 @@ struct UniformNodeState {
     bool                          vertices_in_world_space { false };
     Option<Arc<SceneNode>>        effect_projection_node;
     array<float, 2>               effect_projection_size { 0.0f, 0.0f };
+    Option<SpriteLayerParams>          sprite;
 
     UniformNodeState(Arc<SceneNode> value, Arc<UniformCameraResolver> resolver)
         : node(rstd::move(value)), camera_resolver(rstd::move(resolver)) {}

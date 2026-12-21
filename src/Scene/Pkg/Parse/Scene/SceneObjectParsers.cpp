@@ -404,12 +404,35 @@ void ParseLightObj(SceneParseContext& context, wpscene::LightObject& light_obj) 
         context, light_obj.id, SceneLayerNodeDraft { light_obj.parent, Some(node.clone()) });
 }
 
-void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& model_obj) {
+// A sprite layer's mesh: one quad, billboard4.vert (SPRITE) places the corner (u - 0.5, 0.5 - v) in the world
+// frame the layer's transform uniform gives, so the positions only have to exist (a unit quad, so the quad
+// is bounded like the layer).
+Mdl MakeSpriteMdl(ref<str> material) {
+    Mdl         mdl;
+    Mdl::Mesh   mesh;
+    mesh.mat_json_files.push(String::make(material));
+    for (const auto& corner : { array<float, 2> { 0.0f, 0.0f },
+                                array<float, 2> { 1.0f, 0.0f },
+                                array<float, 2> { 1.0f, 1.0f },
+                                array<float, 2> { 0.0f, 1.0f } }) {
+        mesh.positions.push(array<float, 3> { corner[usize(0)] - 0.5f, 0.5f - corner[usize(1)], 0.0f });
+        mesh.texcoords.push(array<float, 2> { corner[usize(0)], corner[usize(1)] });
+    }
+    mesh.indices.push(array<rstd::uint32_t, 3> { 0u, 1u, 2u });
+    mesh.indices.push(array<rstd::uint32_t, 3> { 0u, 2u, 3u });
+    mdl.meshes.push(rstd::move(mesh));
+    return mdl;
+}
+
+void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& model_obj,
+                       const wpscene::SpriteObject* sprite = nullptr) {
     auto& vfs = *context.vfs;
 
     Mdl  mdl;
     auto read_span = SceneLoadSpan(context.load_bench, &SceneLoadProbeIds::model_read);
-    if (! MdlParser::Parse(model_obj.model.as_str(), vfs, mdl)) {
+    if (sprite != nullptr) {
+        mdl = MakeSpriteMdl(model_obj.model.as_str());
+    } else if (! MdlParser::Parse(model_obj.model.as_str(), vfs, mdl)) {
         rstd_error("parse model failed: {}", model_obj.model);
         return;
     }
@@ -427,6 +450,8 @@ void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& mo
     node->SetReflected(model_obj.reflected);
     node->shadow.cast =
         context.layer_resources->shader_environment.shadow_mapping && model_obj.castshadow;
+    if (sprite != nullptr)
+        node->SetBaseColor(Vector3f(sprite->color.data()), sprite->alpha);
     if (! model_obj.visible) {
         node->SetVisible(false);
         if (model_obj.id >= i32())
@@ -441,6 +466,19 @@ void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& mo
     UniformNodeConfigDraft svData;
     svData.SetParallaxContract(model_obj.parallax, model_obj.id);
     svData.use_camera_eye_position = true;
+    if (sprite != nullptr) {
+        // g_AltModelMatrix is the sprite's world frame (see SpriteLayerFrame)
+        SpriteLayerParams params;
+        params.size            = sprite->size;
+        params.orientation     = sprite->orientation;
+        params.axis            = sprite->axis;
+        params.world_space     = sprite->worldspace;
+        params.rotation        = sprite->rotation;
+        params.camera_relative = sprite->camerarelative;
+        params.orient_to_center = sprite->orienttowardsscreencenter;
+        params.pivot           = sprite->pivot;
+        svData.sprite          = Some(params);
+    }
     if (context.layer_resources->orthographic_scene) {
         svData.eye_position_override = Some(array<float, 3> {
             static_cast<float>(context.layer_resources->ortho_w.to_primitive()) * 0.5f,
@@ -471,6 +509,9 @@ void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& mo
 
         auto wpmat = MdlParser::ParseMaterial(material_ref, vfs);
         if (! wpmat) continue;
+        if (sprite != nullptr && wpmat->shader == "billboard4"_str &&
+            wpmat->combos.get("SPRITE"_str).is_none())
+            (void)wpmat->combos.insert("SPRITE"_Str, i32(1));
         if (mdl.puppet.is_some() && ! (*mdl.puppet)->bones.is_empty()) {
             MdlParser::AddPuppetMatInfo(*wpmat, mdl);
         }
@@ -478,6 +519,15 @@ void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& mo
         SceneMaterial scene_mat;
         ShaderInfo    shader_info;
         shader_info.baseConstSvs = context.layer_resources->global_base_uniforms.clone();
+        if (sprite != nullptr) {
+            // the layer's colour and alpha tint the quad (billboard4.frag SPRITE: albedo *= g_Color4)
+            (void)shader_info.baseConstSvs.insert(
+                rstd::into(G_COLOR4),
+                ShaderValue(array<float, 4> { sprite->color[usize(0)],
+                                              sprite->color[usize(1)],
+                                              sprite->color[usize(2)],
+                                              sprite->alpha }));
+        }
         if (mdl.puppet.is_some() && ! (*mdl.puppet)->bones.is_empty()) {
             MdlParser::AddPuppetShaderInfo(shader_info, mdl);
         }
@@ -511,7 +561,8 @@ void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& mo
             const char* value = getenv("OWE_SCENE_BATCH");
             return value == nullptr || value[0] != '0';
         }();
-        if (batch_objects && ! model_puppet_layer.is_some() && scene_mat.customShader.shader.is_some() &&
+        if (batch_objects && sprite == nullptr && ! model_puppet_layer.is_some() &&
+            scene_mat.customShader.shader.is_some() &&
             ObjectBatchable(**scene_mat.customShader.shader)) {
             auto batch = wpmat->clone();
             (void)batch.combos.insert("OWE_SCENE_BATCH"_Str,
@@ -713,6 +764,33 @@ bool ParseSoundObj(SceneLayerBuildContext& context, wpscene::SoundObject& sound)
 void ParseModelObj(SceneParseContext& context, wpscene::ModelObject& model) {
     PrepareAnimationBindings(context, model);
     ParseModelObjImpl(context, model);
+}
+
+// A sprite layer is drawn as a one-quad model of its material (the layer's own fields stand in for the model
+// object's).
+void ParseSpriteObj(SceneParseContext& context, wpscene::SpriteObject& sprite) {
+    PrepareAnimationBindings(context, sprite.field_bindings);
+    wpscene::ModelObject model;
+    model.id                = sprite.id;
+    model.name              = sprite.name.clone();
+    model.origin            = sprite.origin;
+    model.scale             = sprite.scale;
+    model.angles            = sprite.angles;
+    model.parallax          = sprite.parallax;
+    model.visible           = sprite.visible;
+    model.locktransforms    = sprite.locktransforms;
+    model.muteineditor      = sprite.muteineditor;
+    model.nointerpolation   = sprite.nointerpolation;
+    model.parent            = sprite.parent;
+    model.dependencies      = sprite.dependencies.clone();
+    model.instance          = sprite.instance.clone();
+    model.field_bindings    = sprite.field_bindings.clone();
+    model.model             = sprite.sprite.clone();
+    model.attachment        = sprite.attachment.clone();
+    model.castshadow        = false;
+    model.visible_user      = sprite.visible_user.clone();
+    model.visible_user_key  = sprite.visible_user_key.clone();
+    ParseModelObjImpl(context, model, &sprite);
 }
 
 void ParseModelObj(SceneLayerBuildContext& context, wpscene::ModelObject& model) {
@@ -1085,6 +1163,11 @@ void ProcessObjects(SceneParseContext& context, mut_ref<SceneObjectVar[]> scene_
                 if (! (opts.kinds & ProcessOpts::Model)) continue;
                 auto span = SceneLoadSpan(load_bench, &SceneLoadProbeIds::parse_object_model);
                 ParseModelObj(context, value);
+            }
+            RSTD_CASE(Sprite, value) {
+                if (! (opts.kinds & ProcessOpts::Model)) continue;
+                auto span = SceneLoadSpan(load_bench, &SceneLoadProbeIds::parse_object_model);
+                ParseSpriteObj(context, value);
             }
             RSTD_CASE(Camera, value) {
                 auto span = SceneLoadSpan(load_bench, &SceneLoadProbeIds::parse_object_camera);

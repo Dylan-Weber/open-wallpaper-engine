@@ -1,0 +1,19 @@
+{
+  "passes": [
+    {
+      "shader": "billboard4",
+      "blending": "translucent",
+      "cullmode": "nocull",
+      "depthtest": "enabled",
+      "depthwrite": "disabled",
+      "combos": {
+        "SPRITE": 1,
+        "LIGHTING": 0,
+        "FOG": 0
+      },
+      "textures": [
+        "quarters"
+      ]
+    }
+  ]
+}
