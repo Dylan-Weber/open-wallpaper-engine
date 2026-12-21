@@ -788,7 +788,7 @@ bool ParseAnimation(fs::BinaryReader& f, Puppet::Animation& anim, int mdla_ver,
         anim.has_aabb = true;
     }
 
-    if (mdla_ver == 6) {
+    if (mdla_ver >= 6) {
         if (next_is_anim_bone_curves(f)) {
             if (! ParseAnimBoneCurves(f, anim.scalar_curves, b_num)) return false;
         }
@@ -842,6 +842,10 @@ bool ParseMDLA(fs::BinaryReader& f, Mdl& mdl, int version, ref<str> path) {
     if (mdl.mdla == 0) return true;
 
     uint32_t end_offset = f.ReadUint32();
+    // MDLA0007 (Wallpaper Engine's December 2026 editor) ends with twelve more bytes, zero in
+    // every model seen, after the last animation's final padding.
+    const uint32_t trailer_size = mdl.mdla >= 7 && end_offset >= 12 ? 12 : 0;
+    const uint32_t anims_end    = end_offset - trailer_size;
 
     uint32_t anim_num = f.ReadUint32();
     auto&    anims    = (*mdl.puppet)->anims;
@@ -850,17 +854,28 @@ bool ParseMDLA(fs::BinaryReader& f, Mdl& mdl, int version, ref<str> path) {
     usize animation_index {};
     for (auto& anim : anims) {
         auto has_next_animation = animation_index + usize(1) < anims.len();
-        if (! ParseAnimation(f, anim, mdl.mdla, end_offset, has_next_animation, path)) {
+        if (! ParseAnimation(f, anim, mdl.mdla, anims_end, has_next_animation, path)) {
             ok = false;
             break;
         }
         ++animation_index;
     }
 
-    if (end_offset > 0 && static_cast<uint32_t>(f.Tell()) + 4 == end_offset) {
+    if (anims_end > 0 && static_cast<uint32_t>(f.Tell()) + 4 == anims_end) {
         uint32_t final_padding_zero = f.ReadUint32();
         if (final_padding_zero != 0) {
             rstd_info("MDLA final_padding_zero expected 0, got {} ({})", final_padding_zero, path);
+        }
+    }
+    if (trailer_size > 0 && static_cast<uint32_t>(f.Tell()) == anims_end) {
+        for (int word = 0; word < 3; ++word) {
+            uint32_t trailer_zero = f.ReadUint32();
+            if (trailer_zero != 0)
+                rstd_info("MDLA{} trailer word {} expected 0, got {} ({})",
+                          mdl.mdla,
+                          word,
+                          trailer_zero,
+                          path);
         }
     }
     if (end_offset > 0 && static_cast<uint32_t>(f.Tell()) != end_offset) {
@@ -1090,6 +1105,18 @@ bool MdlParser::Parse(ref<str> path, fs::VFS& vfs, Mdl& mdl) {
     ResetDefault(mdl.meshes, usize(mdl.header.mesh_count));
     for (auto& m : mdl.meshes) {
         if (! ParseMesh(f, mdl.header, m, path)) return false;
+    }
+    // MDLV0026 (Wallpaper Engine's December 2026 editor): eight bytes after the meshes, zero in
+    // every model seen, before the skeleton block or the trailing nul.
+    if (mdl.header.mdlv >= 26) {
+        uint32_t unk_a = f.ReadUint32();
+        uint32_t unk_b = f.ReadUint32();
+        if (unk_a != 0 || unk_b != 0)
+            rstd_info("mdlv{} after-mesh words expected 0, got {} {} ({})",
+                      mdl.header.mdlv,
+                      unk_a,
+                      unk_b,
+                      path);
     }
 
     // Consume the 9-byte VersionTag for blocks whose body parser expects to
