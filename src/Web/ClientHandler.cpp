@@ -1,5 +1,8 @@
 module;
 
+#include <string>
+#include <string_view>
+
 #if defined(__unix__) || defined(__APPLE__)
 #    include <signal.h>
 #endif
@@ -11,6 +14,7 @@ import rstd.cppstd;
 
 import :cef;
 import :cef_internal;
+import :navigation_policy;
 
 using namespace rstd::prelude;
 using rstd::cppstd::as_str;
@@ -101,11 +105,43 @@ void ClientHandler::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     browser->GetHost()->SetAudioMuted(audio_muted_);
 }
 
-bool ClientHandler::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString&,
-                                  const CefString&, cef_window_open_disposition_t, bool,
-                                  const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
-                                  CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) {
+bool ClientHandler::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                   CefRefPtr<CefRequest> request, bool, bool) {
+    if (! frame || ! request) return false;
+    const bool main = frame->IsMain();
+    // the first main frame navigation is the project's own index.html
+    auto kind = ! main ? NavigationKind::SubFrame
+              : ! main_frame_loaded_ ? NavigationKind::InitialLoad
+                                     : NavigationKind::MainFrame;
+    if (main) main_frame_loaded_ = true;
+    const std::string target  = request->GetURL().ToString();
+    const std::string current = browser && browser->GetMainFrame() ? browser->GetMainFrame()->GetURL().ToString()
+                                                                   : std::string();
+    if (IsNavigationAllowed(options_.source, kind, target, current)) return false;
+    eprintln("weweb: blocked {} to {}",
+             as_str(main ? "navigation" : "iframe load").unwrap(),
+             as_str(target).unwrap());
+    return true;
+}
+
+bool ClientHandler::OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                     const CefString& target_url, cef_window_open_disposition_t,
+                                     bool) {
+    return ! IsNavigationAllowed(
+        options_.source, NavigationKind::Popup, target_url.ToString(), std::string_view());
+}
+
+bool ClientHandler::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int,
+                                  const CefString& target_url, const CefString&,
+                                  cef_window_open_disposition_t, bool, const CefPopupFeatures&,
+                                  CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&,
+                                  CefRefPtr<CefDictionaryValue>&, bool*) {
     if (IsClosing()) return true;
+    if (! IsNavigationAllowed(
+            options_.source, NavigationKind::Popup, target_url.ToString(), std::string_view())) {
+        eprintln("weweb: blocked popup to {}", as_str(target_url.ToString()).unwrap());
+        return true;
+    }
     ++pending_popups_;
     return false;
 }

@@ -1,0 +1,12 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>iframe and redirect</title>
+<style>html, body { margin: 0; width: 100%%; height: 100%%; background: #333; overflow: hidden; }
+#bar { position: absolute; left: 0; right: 0; bottom: 0; height: 200px; background: #0c0; }
+iframe { position: absolute; top: 100px; width: 700px; height: 700px; border: 0; background: transparent; }
+#a { left: 100px; } #b { left: 900px; }</style></head>
+<body>
+<iframe id="a" srcdoc="<body style='margin:0;background:#f00'>"></iframe>
+<iframe id="b" src="red.html"></iframe>
+<div id="bar"></div>
+<script>setTimeout(function () { location.href = 'other.html'; }, 1500);</script>
+</body></html>

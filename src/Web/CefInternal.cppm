@@ -6,6 +6,7 @@ import wescene.json;
 
 import :cef;
 import :frame;
+import :navigation_policy;
 
 using namespace rstd::prelude;
 using rstd::collections::HashMap;
@@ -106,6 +107,8 @@ struct ClientOptions {
     bool audio_allowed { true };
     // applyGeneralProperties({fps}) after the page loads; 0 leaves it out
     int general_fps { 0 };
+    // where the page came from: a Workshop page gets no iframes, popups or redirects (Wallpaper Engine 2.9)
+    PageSource source { PageSource::Workshop };
 };
 
 // Wallpaper Engine's own properties of a web wallpaper: its horizontal flip and colour options,
@@ -138,6 +141,7 @@ owe::Json AsPropertyValues(const owe::Json& values);
 class ClientHandler : public CefClient,
                       public CefLifeSpanHandler,
                       public CefLoadHandler,
+                      public CefRequestHandler,
                       public CefDisplayHandler {
 public:
     explicit ClientHandler(owe::Json user_props, CefRefPtr<OsrRenderHandler> render_handler,
@@ -166,6 +170,7 @@ public:
 
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefLoadHandler>     GetLoadHandler() override { return this; }
+    CefRefPtr<CefRequestHandler>  GetRequestHandler() override { return this; }
     CefRefPtr<CefDisplayHandler>  GetDisplayHandler() override { return this; }
     CefRefPtr<CefRenderHandler>   GetRenderHandler() override { return render_handler_; }
 
@@ -178,6 +183,13 @@ public:
                        CefRefPtr<CefDictionaryValue>& extra_info,
                        bool*                          no_javascript_access) override;
     void OnBeforePopupAborted(CefRefPtr<CefBrowser> browser, int popup_id) override;
+    // navigation policy (NavigationPolicy.cppm): cancels what a Workshop page may not load
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request, bool user_gesture,
+                        bool is_redirect) override;
+    bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                          const CefString& target_url, cef_window_open_disposition_t disposition,
+                          bool user_gesture) override;
     bool DoClose(CefRefPtr<CefBrowser> browser) override;
     void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
 
@@ -220,6 +232,7 @@ private:
     Vec<CefRefPtr<CefBrowser>>  pending_close_;
     State                       state_ { State::Creating };
     bool                        creation_pending_ { true };
+    bool                        main_frame_loaded_ { false };
     usize                       pending_popups_ {};
     Option<AudioDemandCallback> audio_demand_cb_;
     int                         audio_context_generation_ { 0 };
