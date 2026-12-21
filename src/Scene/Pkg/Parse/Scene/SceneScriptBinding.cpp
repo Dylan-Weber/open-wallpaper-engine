@@ -11,6 +11,7 @@ import wescene.core;
 import wescene.types;
 import rstd;
 import rstd.log;
+import rstd.cppstd;
 import wescene.utils;
 import wescene.scene;
 import wescene.text;
@@ -262,6 +263,24 @@ script::ScriptScene& EnsureScriptScene(SceneLayerBuildContext& context) {
             (*context.script_scene)
                 ->runtime()
                 .SetAuthoredLayerNames(context.layer_resources->authored_layer_names->clone());
+        // `import … from 'quickeffects'`: the module is the file Wallpaper Engine ships (assets/scripts/jsmodules/NAME.js,
+        // in lower case). The VFS belongs to the scene and outlives its scripts.
+        (*context.script_scene)
+            ->runtime()
+            .SetModuleSource(script::JsRuntime::ModuleSource::make(
+                [vfs = context.vfs](ref<str> name) -> Option<String> {
+                    std::string file = rstd::cppstd::to_string(name);
+                    for (char& c : file) {
+                        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+                        const bool plain = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+                        if (! plain) return None();
+                    }
+                    if (file.empty()) return None();
+                    const std::string path = "/assets/scripts/jsmodules/" + file + ".js";
+                    auto content = owe::fs::ReadFileContent(*vfs, owe::fs::Path(rstd::cppstd::as_str(path).unwrap()));
+                    if (content.is_err()) return None();
+                    return Some(rstd::move(content).unwrap_unchecked());
+                }));
         auto layers = context.layer_resources->puppet_layers.clone();
         (*context.script_scene)
             ->runtime()
