@@ -137,7 +137,10 @@ def puppet_mdl(material, vertices, indices, bones, animations=(), shading=False,
                         track += struct.pack('<%df' % len(values), *values)
                 else:
                     track += struct.pack('<B', 0)
-                track += struct.pack('<6f', 0, 0, 0, 0, 0, 0) + struct.pack('<B', 0)
+                # the animation's bounds (Wallpaper Engine culls a skinned model by them): the mesh's, with some depth
+                low = [min(v[axis] for v in vertices) for axis in range(3)]
+                high = [max(v[axis] for v in vertices) for axis in range(3)]
+                track += struct.pack('<6f', low[0], low[1], low[2] - 1, high[0], high[1], high[2] + 1) + struct.pack('<B', 0)
             track += struct.pack('<I', 0)  # no events
         head = b'MDLA0006\0' if weighted else b'MDLA0001\0'
         data += head + struct.pack('<II', len(data) + len(head) + 8 + len(track), len(animations)) + track
