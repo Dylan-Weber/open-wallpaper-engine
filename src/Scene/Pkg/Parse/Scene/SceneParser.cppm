@@ -53,6 +53,8 @@ struct SceneParseOptions {
     Option<rstd::path::PathBuf>       shader_cache_dir;
     SceneParseCapabilities            capabilities;
     ShadowQuality                     shadow_quality { ShadowQuality::Medium };
+    // Wallpaper Engine 2.9's "volumetrics" setting (0 disabled ... 4 ultra), medium by default as there
+    rstd::uint8_t                     volumetrics { 2 };
     Option<ImageReadyCallback>        image_ready;
     Option<SceneSoundUnmountCallback> sound_unmount;
     Option<SceneSoundMountCallback>   sound_mount;

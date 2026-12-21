@@ -41,6 +41,11 @@ public:
         float cascade_distances[3] { 0.0f, 0.0f, 0.0f };
         bool  cast_shadow { false };
         bool  cast_volumetrics { false };
+        // Wallpaper Engine 2.9's directional light volumetrics: the ray's thickness (density), how
+        // much of the light scatters toward the eye, and how far from the eye the ray is lit
+        float volumetrics_density { 2.0f };
+        float volumetrics_scattering { 0.5f };
+        float volumetrics_distance { 100.0f };
         // A spot light projecting the scene's light cookie over its cone.
         bool cookie { false };
         // The old kind of light ("point"), which the old four-light arrays get; the newer

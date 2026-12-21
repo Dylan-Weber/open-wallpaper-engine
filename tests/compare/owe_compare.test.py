@@ -208,6 +208,13 @@ class Render(unittest.TestCase):
         command = self.command('--capture --capture-frame --shadow-quality', settings)
         self.assertEqual(command[command.index('--shadow-quality') + 1], 'medium')
 
+    def test_gives_the_volumetrics_setting_only_to_a_viewer_that_has_it(self):
+        settings = {'volumetrics': 'high'}
+        self.assertNotIn('--volumetrics', self.command('--capture --capture-frame', settings))
+        command = self.command('--capture --capture-frame --volumetrics', settings)
+        self.assertEqual(command[command.index('--volumetrics') + 1], 'high')
+        self.assertNotIn('--volumetrics', self.command('--capture --capture-frame --volumetrics', {}))
+
 
 class Shots(unittest.TestCase):
     """A wallpaper whose reference is a series of pictures (reference-shot-01.png, ...), taken one after another: each

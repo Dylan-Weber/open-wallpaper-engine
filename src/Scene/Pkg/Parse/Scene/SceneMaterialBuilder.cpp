@@ -116,6 +116,8 @@ void ParseSpecTexName(String& name, const wpscene::Material& wpmat, const Shader
         } else if (text.starts_with(WE_QUARTER_COMPO_BUFFER_PREFIX)) {
         } else if (text.starts_with(WE_FULL_COMPO_BUFFER_PREFIX)) {
         } else if (text.starts_with(WE_EIGHT_COMPO_BUFFER_PREFIX)) {
+        } else if (text.starts_with(WE_VOLUMETRICS_PREFIX) && scene.RenderTarget(name.as_str()).is_some()) {
+            // the directional light volumetrics' own targets (EnableVolumetrics)
         } else if (text.starts_with(WE_VOLUMETRICS_PREFIX) ||
                    text.starts_with(WE_QUARTER_FORCE_RG_PREFIX) ||
                    text.starts_with(WE_BLOOM_PREFIX) ||

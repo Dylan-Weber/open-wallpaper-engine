@@ -219,12 +219,19 @@ static ContentRef AddMipFramebufferHistory(ExtraInfo& extra) {
     return history;
 }
 
+static Option<ContentRef> AddDepthResolveOf(ExtraInfo& extra, ref<str> source_target,
+                                            ref<str> destination);
+static Option<ContentRef> AddDepthResolve(ExtraInfo& extra) {
+    return AddDepthResolveOf(extra, SpecTex_Default, WE_FULL_DEPTH_BUFFER);
+}
+
 // `_rt_FullDepthBuffer` for a draw that samples it (soft blending): a copy of the default target's depth as
 // drawn so far, made when the draw asks, as Wallpaper Engine resolves it lazily before the first draw that
 // reads it. The copy is shared by draws until a draw writes the depth again. None while nothing has written
 // depth yet (the draw then samples nothing).
-static Option<ContentRef> AddDepthResolve(ExtraInfo& extra) {
-    auto depth_key = rstd::format("{}::depth", SpecTex_Default);
+static Option<ContentRef> AddDepthResolveOf(ExtraInfo& extra, ref<str> source_target,
+                                            ref<str> destination) {
+    auto depth_key = rstd::format("{}::depth", source_target);
     auto depth     = extra.selected.get(depth_key.as_str());
     if (! depth) return None();
     const ContentRef current = (**depth).clone();
@@ -232,12 +239,17 @@ static Option<ContentRef> AddDepthResolve(ExtraInfo& extra) {
         return a.output() && b.output() && a.output()->producer.value == b.output()->producer.value &&
                a.output()->index == b.output()->index;
     };
-    if (extra.depth_resolve && extra.depth_resolve_source && same(*extra.depth_resolve_source, current))
+    // only the copy soft blending samples is shared between draws
+    const bool shared = destination == WE_FULL_DEPTH_BUFFER;
+    if (shared && extra.depth_resolve && extra.depth_resolve_source &&
+        same(*extra.depth_resolve_source, current))
         return Some(extra.depth_resolve->clone());
-    auto target = SelectTexture(extra, MakeTextureDesc(extra, WE_FULL_DEPTH_BUFFER));
+    auto target = SelectTexture(extra, MakeTextureDesc(extra, destination));
     auto copy   = AddTextureCopy(extra, current.clone(), target);
-    extra.depth_resolve_source = Some(current.clone());
-    extra.depth_resolve        = Some(copy.clone());
+    if (shared) {
+        extra.depth_resolve_source = Some(current.clone());
+        extra.depth_resolve        = Some(copy.clone());
+    }
     return Some(rstd::move(copy));
 }
 
@@ -1314,6 +1326,21 @@ static void EmitShadowPasses(ExtraInfo& extra) {
     }
 }
 
+// Wallpaper Engine 2.9's directional light volumetrics, after the scene's draws: a copy of the depth
+// drawn so far as `_rt_volumetricsBack`, then the passes (the lights' rays into the light buffer, the
+// blur, the combine over the frame). Nothing is drawn into the default target yet: no passes.
+static void EmitVolumetricsPasses(ExtraInfo& extra) {
+    auto& scene   = *extra.scene;
+    auto  process = scene.VolumetricsProcess();
+    if (process.is_none()) return;
+    if (AddDepthResolveOf(extra, SpecTex_Default, "_rt_volumetricsBack"_str).is_none()) return;
+    for (auto& step : (**process).steps) {
+        if (! step.is_Pass()) continue;
+        auto& pass = step.as_Pass().value;
+        ToGraphPass(pass.node.as_ptr(), pass.output.as_str(), extra);
+    }
+}
+
 } // namespace
 
 auto owe::BuildSceneRenderState(Scene& scene, const RenderSceneSnapshot& render_scene,
@@ -1386,6 +1413,7 @@ auto owe::BuildSceneRenderState(Scene& scene, const RenderSceneSnapshot& render_
     EmitSceneNode(
         scene.RootMut().as_raw_ptr(), SpecTex_Default, {}, extra, emit_skip_subtrees, linked_ids);
     FlushDepthDraws(extra);
+    EmitVolumetricsPasses(extra);
 
     // Emit global post-process draws and copies after the scene traversal.
     auto post_processes = scene.PostProcesses();
@@ -1394,6 +1422,7 @@ auto owe::BuildSceneRenderState(Scene& scene, const RenderSceneSnapshot& render_
     Option<ContentRef> final_frame;
     for (usize index {}; index < post_processes.len(); ++index) {
         const auto& pp = post_processes[index];
+        if (pp->name.as_str() == "__volumetrics"_str) continue;  // drawn right after the scene
         for (usize step_index {}; step_index < pp->steps.len(); ++step_index) {
             auto& step = pp->steps[step_index];
             if (step.is_Pass()) {

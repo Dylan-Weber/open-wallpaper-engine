@@ -874,6 +874,52 @@ inline String UndefBeforeConflictingMacroDefines(ref<str> src) {
     return out;
 }
 
+// Wallpaper Engine's directional light volumetrics shader (volumetricsdirectional.frag) asks for two
+// things the way its DirectX build has them: `g_EffectModelMatrix` is the inverse of the view and
+// projection, and the lit shaders' cascade matrices and atlas squares come as g_LFeature_*. owe has
+// the first as the pass node's inverse model-view-projection (a fullscreen quad with no model
+// matrix), and the second as its shadow views (the light's first, `g_OweVolumetricsShadowView`, and
+// the two after it), where a receiver takes the 0.0005 off the depth itself.
+inline String ApplyVolumetricsShaderPatches(String source) {
+    if (! source.as_str().find("VOLUMETRICS_DIRECTIONAL_EXTINCTION_PER_UNIT"_str).is_some())
+        return source;
+    auto replace = [&](ref<str> from, ref<str> to) {
+        source = ReplaceAll(source.as_str(), from, to);
+    };
+    // the DirectX build's hint to keep the ray march a loop
+    replace("#define VOLUMETRICS_DIRECTIONAL_EXTINCTION_PER_UNIT"_str,
+            "#define HINT_LOOP [loop]\n#define VOLUMETRICS_DIRECTIONAL_EXTINCTION_PER_UNIT"_str);
+    replace("uniform mat4 g_EffectModelMatrix;"_str,
+            "uniform mat4 g_ModelViewProjectionMatrixInverse;\n"
+            "#define g_EffectModelMatrix g_ModelViewProjectionMatrixInverse"_str);
+    replace("uniform mat4 g_LFeature_ShadowProjection[3];"_str,
+            "uniform mat4 g_OweShadowViewProjections[24];\n"
+            "uniform vec4 g_OweShadowAtlasTransforms[24];\n"
+            "uniform float g_OweVolumetricsShadowView;\n"
+            "vec4 OweVolumetricsProjection(vec3 worldPos, int cascade)\n"
+            "{\n"
+            "\tvec4 proj = mul(vec4(worldPos, 1.0), g_OweShadowViewProjections[int(g_OweVolumetricsShadowView + 0.5) + cascade]);\n"
+            "\tproj.z += 0.0005;\n"
+            "\treturn proj;\n"
+            "}\n"
+            "vec4 OweVolumetricsTransform(int cascade)\n"
+            "{\n"
+            "\treturn g_OweShadowAtlasTransforms[int(g_OweVolumetricsShadowView + 0.5) + cascade];\n"
+            "}"_str);
+    replace("uniform vec4 g_LFeature_ShadowProjectionTransform[3];"_str, ""_str);
+    replace("vec4 CalculateDirectionalShadowCoords(vec3 worldPos, mat4 shadowViewProjection)"_str,
+            "vec4 CalculateDirectionalShadowCoords(vec3 worldPos, int cascade)"_str);
+    replace("vec4 proj = mul(vec4(worldPos, 1.0), shadowViewProjection);"_str,
+            "vec4 proj = OweVolumetricsProjection(worldPos, cascade);"_str);
+    for (ref<str> index : rstd::array<ref<str>, 3> { "0"_str, "1"_str, "2"_str }) {
+        replace(rstd::format("g_LFeature_ShadowProjectionTransform[{}]", index).as_str(),
+                rstd::format("OweVolumetricsTransform({})", index).as_str());
+        replace(rstd::format("g_LFeature_ShadowProjection[{}]", index).as_str(),
+                rstd::format("{}", index).as_str());
+    }
+    return source;
+}
+
 inline String LoadGlslInclude(fs::VFS& vfs, ref<str> input) {
     String output;
     output.reserve(input.len());
@@ -2869,6 +2915,7 @@ String ShaderParser::PreShaderSrc(fs::VFS& vfs, ref<str> src, ShaderInfo* pShade
         cursor = w.LineEnd();
     }
     newsrc.push_str(src.get(cursor, src.len()).unwrap());
+    newsrc = ApplyVolumetricsShaderPatches(rstd::move(newsrc));
     (void)includes_span.finish();
     auto annotations_span = SceneLoadSpan(bench, &SceneLoadProbeIds::shader_annotations);
     if (cache == nullptr) {

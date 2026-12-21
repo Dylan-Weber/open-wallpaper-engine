@@ -89,6 +89,8 @@ struct SceneWallpaperConfig {
     PathBuf camera_eye_log;
     // Wallpaper Engine's "shadows" setting (low, medium, high, ultra)
     ShadowQuality shadow_quality { ShadowQuality::Medium };
+    // Wallpaper Engine 2.9's "volumetrics" setting: 0 disabled, 1 low, 2 medium, 3 high, 4 ultra
+    rstd::uint8_t volumetrics { 2 };
     // the moment (milliseconds since 1970) the scripts' Date reads when the scene starts; None: the
     // system clock
     Option<double> script_clock;
