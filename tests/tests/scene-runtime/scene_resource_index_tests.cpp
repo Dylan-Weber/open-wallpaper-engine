@@ -1,4 +1,6 @@
 #include <rstd/test/gtest.hpp>
+#include <cstdlib>
+#include <ctime>
 
 import rstd;
 import rstd.cppstd;
@@ -2331,6 +2333,117 @@ TEST(SceneNodeFieldAnimation, AlphaAnimationTicksThroughScene) {
     scene.Runtime().Advance(rstd::f64(6.8));
     scene.TickNodeFieldAnimations();
     EXPECT_FLOAT_EQ(node->EffectiveAlpha(), 0.0f);
+}
+
+namespace
+{
+// An alpha animation of 24 frames (a "time step" of an hour) in Wallpaper Engine 2.9's "timeofday"
+// mode: the alpha is 0 at midnight, 0.25 at 06:00, 1 at noon and 0.5 at 18:00.
+rstd::sync::Arc<owe::SceneNode> MakeTimeOfDayNode(owe::Scene& scene, bool wraploop,
+                                                  ref<str> mode = "timeofday"_str) {
+    auto node = rstd::sync::Arc<owe::SceneNode>::make();
+    node->SetBaseColor({ 1.0f, 1.0f, 1.0f }, 0.3f);
+    auto curve = Arc<owe::SceneAnimationCurve>::make();
+    curve->c0.push({ .frame = i32(), .value = 0.0f });
+    curve->c0.push({ .frame = i32(6), .value = 0.25f });
+    curve->c0.push({ .frame = i32(12), .value = 1.0f });
+    curve->c0.push({ .frame = i32(18), .value = 0.5f });
+    curve->c0.push({ .frame = i32(24), .value = 0.0f });
+    auto clip     = Arc<owe::SceneAnimationClip>::make(owe::SceneAnimationClipSpec {
+        .mode     = String::make(mode),
+        .fps      = 30.0f,
+        .end      = i32(24),
+        .wraploop = wraploop,
+    });
+    auto playback = Arc<owe::SceneAnimationPlayback>::make(rstd::move(clip));
+    node->SetAlphaAnimation({ .curve = rstd::move(curve), .playback = rstd::move(playback) });
+    scene.RootMut()->AppendChild(node.clone());
+    return node;
+}
+
+// 2026-12-21 00:00:00 UTC, in milliseconds
+constexpr double kMidnightMs = 1797811200000.0;
+} // namespace
+
+TEST(SceneTimeOfDayAnimation, FrameFollowsTheClockOfTheDay) {
+    setenv("TZ", "UTC", 1);
+    tzset();
+    owe::Scene scene;
+    auto       node = MakeTimeOfDayNode(scene, true);
+    // 06:00 on the scripts' clock: frame 6 of 24
+    scene.SetScriptClock(Some(kMidnightMs + 6.0 * 3600.0 * 1000.0));
+    scene.TickNodeFieldAnimations();
+    EXPECT_NEAR(node->EffectiveAlpha(), 0.25f, 1e-4f);
+
+    // the clock runs with the scene: six hours later it is noon, whatever the runtime was
+    scene.Runtime().Advance(rstd::f64(6.0 * 3600.0));
+    scene.TickNodeFieldAnimations();
+    EXPECT_NEAR(node->EffectiveAlpha(), 1.0f, 1e-4f);
+}
+
+TEST(SceneTimeOfDayAnimation, MidnightIsTheFirstKeyAndANewDayStartsAgain) {
+    setenv("TZ", "UTC", 1);
+    tzset();
+    owe::Scene scene;
+    auto       node = MakeTimeOfDayNode(scene, true);
+    scene.SetScriptClock(Some(kMidnightMs + 0.0));
+    scene.TickNodeFieldAnimations();
+    EXPECT_NEAR(node->EffectiveAlpha(), 0.0f, 1e-4f);
+
+    // 18:00 the next day is the same frame as 18:00 today
+    scene.SetScriptClock(Some(kMidnightMs + 86400000.0 + 18.0 * 3600.0 * 1000.0));
+    scene.TickNodeFieldAnimations();
+    EXPECT_NEAR(node->EffectiveAlpha(), 0.5f, 1e-4f);
+}
+
+TEST(SceneTimeOfDayAnimation, InterpolatesBetweenTheKeysOfTheDay) {
+    setenv("TZ", "UTC", 1);
+    tzset();
+    // 23:30 is frame 23.5, between the keys of 18:00 (0.5) and midnight (0)
+    owe::Scene scene;
+    auto       node = MakeTimeOfDayNode(scene, true);
+    scene.SetScriptClock(Some(kMidnightMs + 23.5 * 3600.0 * 1000.0));
+    scene.TickNodeFieldAnimations();
+    const float smooth = node->EffectiveAlpha();
+    EXPECT_GE(smooth, 0.0f);
+    EXPECT_LT(smooth, 0.5f);
+
+    // 12:30 is past the key of noon (1) and on its way to the key of 18:00 (0.5)
+    scene.SetScriptClock(Some(kMidnightMs + 12.0 * 3600.0 * 1000.0));
+    scene.TickNodeFieldAnimations();
+    const float noon = node->EffectiveAlpha();
+    scene.SetScriptClock(Some(kMidnightMs + 12.0 * 3600.0 * 1000.0 + 30.0 * 60.0 * 1000.0));
+    scene.TickNodeFieldAnimations();
+    EXPECT_LT(node->EffectiveAlpha(), noon);
+    EXPECT_GT(node->EffectiveAlpha(), 0.5f);
+}
+
+TEST(SceneTimeOfDayAnimation, FollowsTheLocalTimeZone) {
+    // 06:00 UTC is 11:30 in India (UTC+5:30): frame 11.5
+    setenv("TZ", "IST-5:30", 1);
+    tzset();
+    owe::Scene scene;
+    auto       node = MakeTimeOfDayNode(scene, true);
+    scene.SetScriptClock(Some(kMidnightMs + 6.0 * 3600.0 * 1000.0));
+    scene.TickNodeFieldAnimations();
+    const float local = node->EffectiveAlpha();
+    setenv("TZ", "UTC", 1);
+    tzset();
+    scene.TickNodeFieldAnimations();
+    const float utc = node->EffectiveAlpha();
+    EXPECT_NEAR(utc, 0.25f, 1e-4f);
+    EXPECT_GT(local, 0.8f);
+    EXPECT_LT(local, 1.0f);
+}
+
+TEST(SceneTimeOfDayAnimation, OtherModesIgnoreTheClock) {
+    setenv("TZ", "UTC", 1);
+    tzset();
+    owe::Scene scene;
+    auto       node = MakeTimeOfDayNode(scene, false, "single"_str);
+    scene.SetScriptClock(Some(kMidnightMs + 12.0 * 3600.0 * 1000.0));
+    scene.TickNodeFieldAnimations();
+    EXPECT_NEAR(node->EffectiveAlpha(), 0.0f, 1e-4f);
 }
 
 // Wallpaper Engine starts camera paths later than the scene's clock (38 frames in Arsenal and

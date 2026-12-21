@@ -1445,6 +1445,10 @@ public:
     SceneAnimationPlayback(Arc<SceneAnimationClip> clip, bool start_paused = false);
 
     void Advance(double runtime, Vec<SceneAnimationEvent>& passed);
+    // A clip in "timeofday" mode shows the day: its frame is the fraction of the day (0..1, local
+    // time) of its length. Other clips ignore it.
+    void SetTimeOfDay(float fraction);
+    bool FollowsTimeOfDay() const { return m_time_of_day; }
     void Play();
     void Pause();
     void Stop();
@@ -1471,6 +1475,7 @@ private:
     float                   m_rate { 1.0f };
     bool                    m_loop { false };
     bool                    m_mirror { false };
+    bool                    m_time_of_day { false };
     bool                    m_playing { true };
     bool                    m_start_paused { false };
     Option<double>          m_last_runtime;
@@ -1524,7 +1529,8 @@ public:
     void Register(String property, Arc<SceneAnimationPlayback> playback);
     auto ForProperty(ref<str> property) const -> Option<Arc<SceneAnimationPlayback>>;
     auto Named(ref<str> name) const -> Option<Arc<SceneAnimationPlayback>>;
-    void Advance(SceneNode& owner, double runtime, Vec<SceneAnimationEventDispatch>& events);
+    void Advance(SceneNode& owner, double runtime, float time_of_day,
+                 Vec<SceneAnimationEventDispatch>& events);
 
 private:
     HashMap<String, Arc<SceneAnimationPlayback>> m_properties;
@@ -1865,7 +1871,8 @@ public:
     auto AnimationLayer(usize index) const -> Option<Arc<SceneAnimationLayer>>;
     // how many animation layers the node has (a script's getAnimationLayerCount)
     usize AnimationLayerCount() const { return m_animation_layers.len(); }
-    void  TickFieldAnimations(double runtime, Vec<SceneAnimationEventDispatch>& events);
+    void  TickFieldAnimations(double runtime, float time_of_day,
+                             Vec<SceneAnimationEventDispatch>& events);
     void  SetAlphaSource(SceneNode* node) { m_alpha_source = node; }
 
     ref<str> VisibleUserKey() const { return m_visible_user_binding.key.as_str(); }
@@ -3387,6 +3394,9 @@ public:
     // the moment (milliseconds since 1970) the scripts' Date reads when the scene starts; None: the
     // system clock
     void SetScriptClock(Option<double> epoch_ms) { m_script_clock = epoch_ms; }
+    // The local time of day (0 = midnight, 1 = the next midnight) that timeline animations in
+    // "timeofday" mode show: the script clock (it starts with the scene) or the system clock.
+    float TimeOfDay() const;
     auto ScriptClock() const -> Option<double> { return m_script_clock; }
 
     void SetImageParser(Arc<dyn<IImageParser>> parser) {
