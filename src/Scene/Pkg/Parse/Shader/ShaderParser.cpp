@@ -201,6 +201,7 @@ static constexpr ref<str> pre_shader_code = R"(// auto-generated WE→HLSL prolo
 #define CAST3(x) ((float3)(x))
 #define CAST4(x) ((float4)(x))
 #define CAST3X3(x) ((float3x3)(x))
+#define CASTI(x) ((int)(x))
 
 #define mix(a,b,t) lerp((a),(b),(t))
 #define fract frac
@@ -511,6 +512,7 @@ static constexpr ref<str> pre_shader_code_gs_hlsl = R"(// auto-generated WE→HL
 #define CAST3(x)   ((float3)(x))
 #define CAST4(x)   ((float4)(x))
 #define CAST3X3(x) ((float3x3)(x))
+#define CASTI(x)   ((int)(x))
 #define mix(a,b,t) lerp((a),(b),(t))
 #define fract      frac
 #define dFdx       ddx
