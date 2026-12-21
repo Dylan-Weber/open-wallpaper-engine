@@ -741,7 +741,7 @@ Option<Arc<SceneNode>> InstantiateScriptModel(SceneParseContext& context, SceneN
     }
 
     for (const auto& shape : model.shapes) {
-        // the vertex format lists IModelData attributes: POSITION 0, NORMAL 1, TANGENT 2, UV 3
+        // the vertex format lists IModelData attributes: POSITION 0, NORMAL 1, TANGENT 2, UV 3, UV_VEC4 4, COLOR 5
         // the script's floats are packed tight, so no attribute is padded to four floats
         Vec<VertexAttrSpec> specs;
         for (auto attribute : shape.format) {
@@ -754,6 +754,10 @@ Option<Arc<SceneNode>> InstantiateScriptModel(SceneParseContext& context, SceneN
                 spec = VAttr::Tangent4;
             else if (attribute == i32(3))
                 spec = VAttr::TexCoord;
+            else if (attribute == i32(4))
+                spec = VAttr::TexCoordVec4;
+            else if (attribute == i32(5))
+                spec = VAttr::Color4u;
             else
                 continue;
             spec.padding = false;
