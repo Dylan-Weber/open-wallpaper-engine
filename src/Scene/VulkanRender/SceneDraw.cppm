@@ -142,6 +142,7 @@ private:
     struct MaterialSnapshot {
         Option<Arc<SceneShader>>         shader;
         vrento::MaterialPipelineSnapshot pipeline;
+        bool                             color_write { true };
 
         auto Pipeline() const -> const vrento::MaterialPipelineDesc& { return pipeline.value; }
     };

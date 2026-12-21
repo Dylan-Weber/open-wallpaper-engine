@@ -190,6 +190,64 @@ TEST(MaterialParser, ModelMaterialsIgnoreObsoleteAlphaAndDisableBlendedDepthWrit
     }
 }
 
+// "colorwrite": "disabled" (2.9's quick effects weather depth mesh: a depth-only material that fills the depth buffer the
+// falling particles collide with and must not paint): the material writes no colour.
+TEST(MaterialParser, ColorWriteDisabledKeepsAMaterialFromPainting) {
+    auto temporary = rstd::fs::TempDir::make("owe-material-colorwrite"_str).unwrap();
+    auto root      = rstd::path::PathBuf::from(temporary.path().as_os_str().to_os_string());
+    for (auto name : { "painting"_str, "depthonly"_str }) {
+        auto model = rstd::format(R"({{"material":"{}-material.json","width":64,"height":64}})", name);
+        auto material = rstd::format(R"({{"passes":[{{
+            "shader":"generic3","blending":"normal","depthtest":"enabled","depthwrite":"enabled",{}
+            "combos":{{"LIGHTING":0}}
+        }}]}})",
+                                     name == "depthonly"_str ? "\"colorwrite\":\"disabled\","_str : ""_str);
+        ASSERT_TRUE(rstd::fs::write(root.join(rstd::format("{}.json", name).as_str()).as_path(),
+                                    model->as_bytes())
+                        .is_ok());
+        ASSERT_TRUE(
+            rstd::fs::write(root.join(rstd::format("{}-material.json", name).as_str()).as_path(),
+                            material->as_bytes())
+                .is_ok());
+    }
+    auto document = owe::wpscene::ParseSceneDocumentJson(R"({
+        "camera": {}, "general": {"orthogonalprojection": {"width":128,"height":128}},
+        "objects": [
+            {"id":1,"name":"painting","image":"painting.json"},
+            {"id":2,"name":"depthonly","image":"depthonly.json"}
+        ]
+    })"_str,
+                                                         owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    auto generated = owe::fs::make_physical_fs(temporary.path());
+    ASSERT_TRUE(assets.is_ok());
+    ASSERT_TRUE(generated.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(generated).unwrap()).is_ok());
+    wavsen::audio::SoundManager sound;
+    owe::SceneParser            parser;
+    auto                        parsed =
+        parser.Parse("material-colorwrite"_str,
+                     ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+                     mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+                     mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto scene = rstd::move(parsed).unwrap();
+    auto painting  = scene.scene->RootMut()->FindByName("painting"_str);
+    auto depthonly = scene.scene->RootMut()->FindByName("depthonly"_str);
+    ASSERT_NE(painting, nullptr);
+    ASSERT_NE(depthonly, nullptr);
+    ASSERT_NE(painting->Mesh()->Material(), nullptr);
+    ASSERT_NE(depthonly->Mesh()->Material(), nullptr);
+    EXPECT_TRUE(painting->Mesh()->Material()->color_write);
+    EXPECT_FALSE(depthonly->Mesh()->Material()->color_write);
+    // it still tests and writes depth
+    EXPECT_TRUE(depthonly->Mesh()->Material()->Pipeline().depth_write);
+}
+
 TEST(MaterialParser, PreservesConstantShaderValueScriptBindingsAcrossPassMerge) {
     auto material_json = rstd::json::from_str(R"({
         "passes": [{
