@@ -66,6 +66,7 @@ sources = [
   "src/Scene/Pkg/Parse/Puppet/Puppet.cpp",
   "src/Scene/Pkg/Parse/Puppet/PuppetCompat.cppm",
   "src/Scene/Pkg/Parse/Scene/SceneAnimationBinding.cpp",
+  "src/Scene/Pkg/Parse/Scene/ScenePathObjects.cpp",
   "src/Scene/Pkg/Parse/Scene/SceneContext.cppm",
   "src/Scene/Pkg/Parse/Scene/SceneContext.cpp",
   "src/Scene/Pkg/Parse/Scene/SceneDynamicAsset.cpp",

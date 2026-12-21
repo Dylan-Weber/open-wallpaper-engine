@@ -281,6 +281,15 @@ auto PathCurve::Build(const PathDefinition& definition) -> PathCurve {
     return curve;
 }
 
+void PathCurve::Rebuild(const PathDefinition& definition) const {
+    auto next = Build(definition);
+    m_closed  = next.m_closed;
+    m_length  = next.m_length;
+    m_points  = rstd::move(next.m_points);
+    m_samples = rstd::move(next.m_samples);
+    ++m_revision;
+}
+
 auto PathCurve::Evaluate(float progress, bool wrap) const -> Option<PathEvaluation> {
     if (m_samples.is_empty()) return None();
     if (! std::isfinite(progress)) progress = 0.0f;

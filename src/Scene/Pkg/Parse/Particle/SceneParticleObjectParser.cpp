@@ -489,9 +489,11 @@ Option<Arc<ParticlePathSource>> BuildPathSource(SceneParseContext& context, i32 
     auto node_ref = context.layer_build.node_id_map.get(id);
     auto config   = context.initial_layer_configs.get(id);
     if (node_ref.is_none() || (*node_ref)->node.is_none() || config.is_none()) return None();
-    auto definition = path::PathDefinition::FromJson(**config);
+    // the curve the layers of the path share: an animated path's shape changes under the particles too
+    auto shared = ResolveSharedPath(context, id);
+    if (shared.is_none()) return None();
     return Some(Arc<ParticlePathSource>::make(ParticlePathSource {
-        .curve = Arc<path::PathCurve>::make(path::PathCurve::Build(definition)),
+        .curve = (*shared).curve.clone(),
         .node  = Some((*(*node_ref)->node).clone()),
     }));
 }

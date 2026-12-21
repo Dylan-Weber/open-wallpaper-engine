@@ -379,3 +379,36 @@ TEST(PathDefinition, ReadsTheDefaultsOfAPathWithoutPoints) {
     EXPECT_EQ(odds.points[usize(0)].mode, path::HandleMode::Auto);
     EXPECT_EQ(odds.points[usize(1)].mode, path::HandleMode::Auto);
 }
+
+// A path whose points are animated changes its curve in place: what shares it sees the new length and shape, and
+// the revision says it changed
+TEST(PathCurveRebuild, ReplacesTheShapeOfASharedCurveAndCountsARevision) {
+    auto shared = rstd::sync::Arc<path::PathCurve>::make(Line());
+    auto other  = shared.clone();
+    EXPECT_NEAR(shared->Length(), 100.0f, 1e-3f);
+    const auto before = other->Revision();
+
+    Vec<path::PathPoint> points;
+    points.push(Point(Vec3(0, 0, 0)));
+    points.push(Point(Vec3(300, 400, 0)));
+    shared->Rebuild(Definition(false, 1, rstd::move(points)));
+
+    EXPECT_NEAR(other->Length(), 500.0f, 1e-3f);
+    EXPECT_GT(other->Revision(), before);
+    auto end = other->Evaluate(1.0f, false);
+    ASSERT_TRUE(end.is_some());
+    EXPECT_NEAR((*end).position.x(), 300.0f, 1e-3f);
+    EXPECT_NEAR((*end).position.y(), 400.0f, 1e-3f);
+    // the tangent follows the new direction
+    EXPECT_NEAR((*end).tangent.x(), 0.6f, 1e-4f);
+    EXPECT_NEAR((*end).tangent.y(), 0.8f, 1e-4f);
+    // a closed definition makes it closed, and the handles are resolved again
+    Vec<path::PathPoint> loop;
+    loop.push(Point(Vec3(0, 0, 0)));
+    loop.push(Point(Vec3(100, 0, 0)));
+    loop.push(Point(Vec3(100, 100, 0)));
+    shared->Rebuild(Definition(true, 1, rstd::move(loop)));
+    EXPECT_TRUE(other->Closed());
+    EXPECT_EQ(other->Points().len(), usize(3));
+}
+
