@@ -207,12 +207,14 @@ void FinalizeUniformSources(SceneParseContext& context) {
         .sources  = rstd::move(audio_sources),
     });
 
-    LightKindLimits light_limits {
+    // Wallpaper Engine 2.9 lights every point, spot and tube light through its clustered buffer, whatever
+    // the light config counts; only the directional count limits
+    LightKindLimits light_limits = ClusteredLightLimits(LightKindLimits {
         .point       = context.layer_resources->shader_environment.point_lights,
         .spot        = context.layer_resources->shader_environment.spot_lights,
         .directional = context.layer_resources->shader_environment.directional_lights,
         .tube        = context.layer_resources->shader_environment.tube_lights,
-    };
+    });
 
     const auto light_source     = registrar->Register(Box<dyn<UniformSource>>::make(
         LightUniformSource { ref<Scene>::from_raw_parts(&scene), Some(light_limits) }));

@@ -82,9 +82,9 @@ enum class LightUniformOutput : rstd::uint32_t
     LightingV1CastShadow,
 };
 
-// How many lights Lighting V1 lights: Wallpaper Engine's lights every light its light config
-// counts, not only the first four (the old arrays' four).
-inline constexpr usize kLightingV1Slots { 8 };
+// How many lights Lighting V1 lights: Wallpaper Engine's clustered light buffer holds every light of the
+// scene (32 on its OpenGL path, 256 on DirectX), not the old arrays' four. owe takes the first 32.
+inline constexpr usize kLightingV1Slots { 32 };
 
 enum class ShadowUniformOutput : rstd::uint32_t
 {
@@ -480,6 +480,16 @@ struct LightKindLimits {
     u32 directional {};
     u32 tube {};
 };
+
+// The lights each kind has slots for, from the counts of the scene's light config. Wallpaper Engine 2.9
+// reads only the directional count (at most 15) of the config: every point, spot and tube light of the
+// scene is in its clustered light buffer.
+inline auto ClusteredLightLimits(LightKindLimits config) -> LightKindLimits {
+    return LightKindLimits { .point       = u32(0xffffffffu),
+                             .spot        = u32(0xffffffffu),
+                             .directional = config.directional < u32(15) ? config.directional : u32(15),
+                             .tube        = u32(0xffffffffu) };
+}
 
 class LightUniformSource {
 public:

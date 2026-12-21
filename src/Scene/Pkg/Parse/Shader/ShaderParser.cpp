@@ -264,19 +264,19 @@ __SHADER_PLACEHOLD__
 )"_str;
 
 static constexpr ref<str> lighting_v1_source = R"(
-// owe's own slots: every light the light config counts (Wallpaper Engine lights more than the old
-// arrays' four)
-uniform vec3 g_OweLightsPosition[8];
-uniform vec4 g_OweLightsColorRadius[8];
-uniform vec4 g_OweLightsDirectionType[8];
-uniform vec4 g_OweLightsConeExponent[8];
-uniform float g_OweLightsCastShadow[8];
+// owe's own slots: the scene's first 32 lights (Wallpaper Engine's clustered buffer lights all of them, not
+// the old arrays' four)
+uniform vec3 g_OweLightsPosition[32];
+uniform vec4 g_OweLightsColorRadius[32];
+uniform vec4 g_OweLightsDirectionType[32];
+uniform vec4 g_OweLightsConeExponent[32];
+uniform float g_OweLightsCastShadow[32];
 #if LIGHTS_SHADOW_MAPPING
 // every shadowed light's views and their squares of the atlas; each light slot's first view
 uniform mat4 g_OweShadowViewProjections[24];
 uniform vec4 g_OweShadowAtlasTransforms[24];
-uniform float g_OweLightsShadowView[8];
-uniform vec4 g_OweLightsShadowProjection[8];
+uniform float g_OweLightsShadowView[32];
+uniform vec4 g_OweLightsShadowProjection[32];
 
 // Wallpaper Engine's shadow lookups (common_pbr_2.h) since its December 2026 update take its soft
 // shadows' (PCSS) inputs, and the point lookup takes the faces' projection scale; the header
@@ -348,8 +348,11 @@ float3 OweReceiverCoords(float3 worldPos, float4x4 viewProjection) {
 float3 PerformLighting_V1(float3 worldPos, float3 albedo, float3 normal, float3 viewVector,
                           float3 specularTint, float3 f0, float roughness, float metallic) {
     float3 light = float3(0.0, 0.0, 0.0);
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 32; ++i) {
         float type = g_OweLightsDirectionType[i].w;
+        // the slots fill from the first: the first empty one ends the list
+        if (type < -0.5)
+            break;
         float3 color = g_OweLightsColorRadius[i].rgb;
         float shadowFactor = 1.0;
 #if !LIGHTS_SHADOW_MAPPING && OWE_IMAGE_LAYER && SCENE_ORTHO
