@@ -909,6 +909,16 @@ inline String LoadGlslInclude(fs::VFS& vfs, ref<str> input) {
         output.push_str("\n//-----include "_str);
         output.push_str(include_name);
         output.push_str("\n"_str);
+        // Wallpaper Engine's DirectX build binds the occlusion g_TextureSSAO by name; owe binds a
+        // material's textures by slot, so it is slot 9's, whose default is the occlusion target
+        // (SCENESSAO materials only, see BuildMaterial)
+        if (include_name == "common_scene_ssao.h"_str) {
+            includeSrc = ReplaceAll(
+                includeSrc.as_str(),
+                "uniform sampler2D g_TextureSSAO;"_str,
+                "#define g_TextureSSAO g_Texture9\n#define g_TextureSSAO_ww_sampler g_Texture9_ww_sampler\n"
+                "uniform sampler2D g_Texture9; // {\"hidden\":true,\"default\":\"_rt_SSAO\"}"_str);
+        }
         output.push_str(LoadGlslInclude(vfs, includeSrc.as_str()).as_str());
         // WE shaders routinely pass a vector opacity (opacity * mask) to the
         // scalar ApplyBlending, relying on fxc's implicit vector->scalar

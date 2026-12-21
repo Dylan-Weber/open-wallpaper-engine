@@ -1,6 +1,7 @@
 module;
 
 #include <rstd/macro.hpp>
+#include <algorithm>
 
 module wescene.pkg.parse;
 import :scene_context;
@@ -177,6 +178,95 @@ void BuildBloomPostProcess(SceneParseContext& context, fs::VFS& vfs,
     }));
 
     (void)scene.RegisterPostProcess(rstd::move(pp));
+}
+
+// Wallpaper Engine 2.9's SSAO passes (FUN_140174570): materials/util/ssao.json with SSAOQUALITY
+// (2 medium, 3 high; ultra's level 4 reads a normal buffer owe does not make, so it runs as 3) draws
+// the ambient visibility and the depth it saw into `_rt_SSAORaw` from the copy of the lit models'
+// depth, and the same material with SSAOBLUR filters it into `_rt_SSAO`, which the lit materials
+// sample. They come before the scene's draws (BuildSceneRenderState).
+void BuildSsaoPasses(SceneParseContext& context, fs::VFS& vfs) {
+    auto& scene = *context.scene;
+    if (! scene.SsaoEnabled()) return;
+    auto camera = scene.ActiveCamera();
+    if (camera.is_none()) return;
+    const int quality = std::min<int>(context.layer_resources->shader_environment.ssao, 3);
+    const auto projection = const_cast<SceneCamera&>(**camera).CameraSnapshot().projection;
+    const auto grid       = scene.SsaoGrid();
+
+    EffectRenderTargets render_targets;
+    for (auto name : array<ref<str>, 2> { "_rt_SSAODepth"_str, "_rt_SSAORaw"_str })
+        (void)render_targets.insert(String::make(name), String::make(name));
+
+    auto pp  = Box<ScenePostProcess>::make();
+    pp->name = "__ssao"_Str;
+
+    auto add_pass = [&](ref<str> input, ref<str> output_rt, bool blur) -> bool {
+        auto loaded = ReadJsonFile(vfs, fs::Path("/assets/materials/util/ssao.json"_str));
+        if (loaded.is_err()) {
+            rstd_error("ssao: parse material json failed");
+            return false;
+        }
+        auto              material_json = rstd::move(loaded).unwrap_unchecked();
+        wpscene::Material wpmat;
+        if (! wpmat.FromJson(material_json)) {
+            rstd_error("ssao: Material::FromJson failed");
+            return false;
+        }
+        const array<MaterialPassBindItem, 1> binds { MaterialPassBindItem { String::make(input),
+                                                                            i32() } };
+        ApplyTextureBinds(wpmat, binds.as_slice(), render_targets);
+        (void)wpmat.combos.insert("SSAOQUALITY"_Str, i32(quality));
+        if (blur) (void)wpmat.combos.insert("SSAOBLUR"_Str, i32(1));
+
+        ShaderInfo wpShaderInfo;
+        wpShaderInfo.baseConstSvs = context.layer_resources->global_base_uniforms.clone();
+        auto                   pp_node = Arc<SceneNode>::make();
+        UniformNodeConfigDraft svData;
+        auto                   material_result = BuildMaterial(vfs,
+                                             *context.layer_resources->shader_cache,
+                                             context.layer_resources->shader_environment,
+                                             wpmat,
+                                             scene,
+                                             rstd::move(wpShaderInfo),
+                                             GeometryStageRequirement::None,
+                                             context.load_bench);
+        if (material_result.is_err()) {
+            rstd_error("ssao: BuildMaterial failed");
+            return false;
+        }
+        auto material_build = rstd::move(material_result).unwrap_unchecked();
+        SceneMaterial material = rstd::move(material_build.material);
+        wpShaderInfo           = rstd::move(material_build.shader_info);
+        LoadConstvalue(context, material, wpmat, wpShaderInfo);
+        // the projection's scale and offset, and the occlusion grid
+        (void)material.customShader.constValues.insert(
+            "g_RenderVar0"_Str,
+            ShaderValue(array<float, 4> { static_cast<float>(projection(0, 0)),
+                                          static_cast<float>(projection(1, 1)),
+                                          static_cast<float>(projection(2, 0)),
+                                          static_cast<float>(projection(2, 1)) }));
+        (void)material.customShader.constValues.insert("g_RenderVar1"_Str, ShaderValue(grid));
+
+        auto pp_mesh = Arc<SceneMesh>::make();
+        pp_mesh->ChangeMeshDataFrom(*scene.DefaultEffectMesh());
+        pp_mesh->AddMaterial(rstd::move(material));
+        RegisterMaterialBindings(
+            scene, pp_mesh->MaterialSlots().first_mut().unwrap().get_mut(), wpmat, wpShaderInfo);
+        pp_node->AddMesh(pp_mesh.clone());
+        // the perspective camera's depth terms (g_DepthLinearizeParams) turn the depth into distances;
+        // the fullscreen quad's vertices ignore its matrices
+        pp_node->SetCamera("global_perspective"_str);
+        SetUniformConfig(context, pp_node, rstd::move(svData));
+        pp->steps.push(ScenePostProcessStep::Pass(ScenePostProcessPass {
+            .node   = rstd::move(pp_node),
+            .output = rstd::into(output_rt),
+        }));
+        return true;
+    };
+    if (! add_pass("_rt_SSAODepth"_str, "_rt_SSAORaw"_str, false)) return;
+    if (! add_pass("_rt_SSAORaw"_str, "_rt_SSAO"_str, true)) return;
+    scene.SetSsaoProcess(rstd::move(pp));
 }
 
 } // namespace owe

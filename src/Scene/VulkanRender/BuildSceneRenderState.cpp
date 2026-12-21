@@ -219,12 +219,19 @@ static ContentRef AddMipFramebufferHistory(ExtraInfo& extra) {
     return history;
 }
 
+static Option<ContentRef> AddDepthResolveOf(ExtraInfo& extra, ref<str> source_target,
+                                            ref<str> destination);
+static Option<ContentRef> AddDepthResolve(ExtraInfo& extra) {
+    return AddDepthResolveOf(extra, SpecTex_Default, WE_FULL_DEPTH_BUFFER);
+}
+
 // `_rt_FullDepthBuffer` for a draw that samples it (soft blending): a copy of the default target's depth as
 // drawn so far, made when the draw asks, as Wallpaper Engine resolves it lazily before the first draw that
 // reads it. The copy is shared by draws until a draw writes the depth again. None while nothing has written
 // depth yet (the draw then samples nothing).
-static Option<ContentRef> AddDepthResolve(ExtraInfo& extra) {
-    auto depth_key = rstd::format("{}::depth", SpecTex_Default);
+static Option<ContentRef> AddDepthResolveOf(ExtraInfo& extra, ref<str> source_target,
+                                            ref<str> destination) {
+    auto depth_key = rstd::format("{}::depth", source_target);
     auto depth     = extra.selected.get(depth_key.as_str());
     if (! depth) return None();
     const ContentRef current = (**depth).clone();
@@ -232,12 +239,17 @@ static Option<ContentRef> AddDepthResolve(ExtraInfo& extra) {
         return a.output() && b.output() && a.output()->producer.value == b.output()->producer.value &&
                a.output()->index == b.output()->index;
     };
-    if (extra.depth_resolve && extra.depth_resolve_source && same(*extra.depth_resolve_source, current))
+    // only the copy soft blending samples is shared between draws
+    const bool shared = destination == WE_FULL_DEPTH_BUFFER;
+    if (shared && extra.depth_resolve && extra.depth_resolve_source &&
+        same(*extra.depth_resolve_source, current))
         return Some(extra.depth_resolve->clone());
-    auto target = SelectTexture(extra, MakeTextureDesc(extra, WE_FULL_DEPTH_BUFFER));
+    auto target = SelectTexture(extra, MakeTextureDesc(extra, destination));
     auto copy   = AddTextureCopy(extra, current.clone(), target);
-    extra.depth_resolve_source = Some(current.clone());
-    extra.depth_resolve        = Some(copy.clone());
+    if (shared) {
+        extra.depth_resolve_source = Some(current.clone());
+        extra.depth_resolve        = Some(copy.clone());
+    }
     return Some(rstd::move(copy));
 }
 
@@ -369,7 +381,8 @@ struct SceneBatchRun {
 static SceneNodeLayer* ToGraphPass(SceneNode* node, ref<str> output, ExtraInfo& extra,
                                    bool                defer_effect = false,
                                    SceneRenderViewKind render_view  = SceneRenderViewKind::Primary,
-                                   const SceneBatchRun* batch       = nullptr);
+                                   const SceneBatchRun* batch       = nullptr,
+                                   bool                 ssao_prepass = false);
 
 static void LoadGraphEffects(SceneNodeLayer* effs, ExtraInfo& extra) {
     for (auto* eff : effs->ResolvedEffects()) {
@@ -395,7 +408,7 @@ static void LoadGraphEffects(SceneNodeLayer* effs, ExtraInfo& extra) {
 
 static SceneNodeLayer* ToGraphPass(SceneNode* node, ref<str> output, ExtraInfo& extra,
                                    bool defer_effect, SceneRenderViewKind render_view,
-                                   const SceneBatchRun* batch) {
+                                   const SceneBatchRun* batch, bool ssao_prepass) {
     auto& scene = *extra.scene;
 
     if (node->Mesh() == nullptr) return nullptr;
@@ -438,6 +451,14 @@ static SceneNodeLayer* ToGraphPass(SceneNode* node, ref<str> output, ExtraInfo& 
             }
         }
         if (batch != nullptr) material_override = Some(batch->variant.clone());
+        if (ssao_prepass) {
+            // the models' depth is drawn before the occlusion exists: this draw does not sample it
+            auto clone = Arc<SceneMaterial>::make(*material);
+            for (usize slot {}; slot < clone->textures.len(); ++slot)
+                if (clone->textures[slot].as_str() == "_rt_SSAO"_str) clone->textures[slot] = String();
+            scene.ResolveMaterialTextureSources(*clone);
+            material_override = Some(rstd::move(clone));
+        }
         auto pass_name = material->name.as_str();
         // Per-submesh output override (clipping-mask submeshes write into a
         // shared RT that the main puppet pass samples via g_Texture8).
@@ -455,6 +476,7 @@ static SceneNodeLayer* ToGraphPass(SceneNode* node, ref<str> output, ExtraInfo& 
              preserve_output   = submesh.preserve_output,
              render_view,
              batch,
+             ssao_prepass,
              &scene,
              &extra](fg::PassId pass, vulkan::SceneDraw::Input& input) {
                 auto& pdesc                     = input.description;
@@ -495,7 +517,9 @@ static SceneNodeLayer* ToGraphPass(SceneNode* node, ref<str> output, ExtraInfo& 
 
                 pdesc.output = rstd::into(pass_output_s);
                 AddMaterialTextureReads(
-                    *material, pass_output, extra, pass, pdesc, reuses_previous_output);
+                    ssao_prepass && material_override ? *material_override->as_ptr().as_raw_ptr()
+                                                      : *material,
+                    pass_output, extra, pass, pdesc, reuses_previous_output);
                 // the node computes which part of the screen its snapshot is read at (a particle's footprint)
                 node->SnapshotGates().clear();
                 if (pass_output == SpecTex_Default)
@@ -1314,6 +1338,47 @@ static void EmitShadowPasses(ExtraInfo& extra) {
     }
 }
 
+// The nodes SSAO draws into its depth pre-pass: visible models with a material that receives it and
+// writes depth (`hidden` is a hidden ancestor's).
+static void CollectSsaoNodes(SceneNode* node, Scene& scene,
+                             const HashSet<const SceneNode*>& emit_skip_subtrees,
+                             Vec<SceneNode*>& found, bool hidden = false) {
+    if (node == nullptr || emit_skip_subtrees.contains(node)) return;
+    hidden = hidden || ! node->Visible();
+    if (hidden) return;
+    if (node->DrawsAsModel() && node->Mesh() != nullptr && node->Camera().is_empty()) {
+        bool receives = false;
+        for (const auto& material : node->Mesh()->MaterialSlots()) {
+            if (! material || ! material->Pipeline().depth_write) continue;
+            for (const auto& texture : material->textures)
+                receives = receives || texture.as_str() == "_rt_SSAO"_str;
+        }
+        if (receives) found.push(rstd::move(node));
+    }
+    for (auto* child : DrawOrder(scene, *node))
+        CollectSsaoNodes(child, scene, emit_skip_subtrees, found, hidden);
+}
+
+// Wallpaper Engine's SSAO before the scene's draws: the lit models' depth into `_rt_SSAOPre`, a copy of
+// it as `_rt_SSAODepth`, then the passes that turn it into `_rt_SSAORaw` and the filtered `_rt_SSAO`.
+static void EmitSsaoPasses(ExtraInfo& extra, const HashSet<const SceneNode*>& emit_skip_subtrees) {
+    auto& scene   = *extra.scene;
+    auto  process = scene.SsaoProcess();
+    if (process.is_none()) return;
+    Vec<SceneNode*> models;
+    CollectSsaoNodes(scene.RootMut().as_raw_ptr(), scene, emit_skip_subtrees, models);
+    if (models.is_empty()) return;
+    for (auto* model : models)
+        (void)ToGraphPass(model, "_rt_SSAOPre"_str, extra, false, SceneRenderViewKind::Primary,
+                          nullptr, true);
+    if (AddDepthResolveOf(extra, "_rt_SSAOPre"_str, "_rt_SSAODepth"_str).is_none()) return;
+    for (auto& step : (**process).steps) {
+        if (! step.is_Pass()) continue;
+        auto& pass = step.as_Pass().value;
+        ToGraphPass(pass.node.as_ptr(), pass.output.as_str(), extra);
+    }
+}
+
 } // namespace
 
 auto owe::BuildSceneRenderState(Scene& scene, const RenderSceneSnapshot& render_scene,
@@ -1376,6 +1441,7 @@ auto owe::BuildSceneRenderState(Scene& scene, const RenderSceneSnapshot& render_
     CollectEmitSkipSubtrees(scene.RootMut().as_raw_ptr(), scene, linked_ids, emit_skip_subtrees);
 
     EmitShadowPasses(extra);
+    EmitSsaoPasses(extra, emit_skip_subtrees);
 
     if (scene.PlanarReflectionEnabled()) {
         auto cleared = ClearPlanarReflection(extra, scene);
@@ -1394,6 +1460,7 @@ auto owe::BuildSceneRenderState(Scene& scene, const RenderSceneSnapshot& render_
     Option<ContentRef> final_frame;
     for (usize index {}; index < post_processes.len(); ++index) {
         const auto& pp = post_processes[index];
+        if (pp->name.as_str() == "__ssao"_str) continue;  // drawn before the scene
         for (usize step_index {}; step_index < pp->steps.len(); ++step_index) {
             auto& step = pp->steps[step_index];
             if (step.is_Pass()) {

@@ -53,6 +53,8 @@ struct SceneParseOptions {
     Option<rstd::path::PathBuf>       shader_cache_dir;
     SceneParseCapabilities            capabilities;
     ShadowQuality                     shadow_quality { ShadowQuality::Medium };
+    // Wallpaper Engine 2.9's "ssao" setting (0 disabled ... 4 ultra), off by default as there
+    rstd::uint8_t                     ssao { 0 };
     Option<ImageReadyCallback>        image_ready;
     Option<SceneSoundUnmountCallback> sound_unmount;
     Option<SceneSoundMountCallback>   sound_mount;

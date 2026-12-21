@@ -99,6 +99,7 @@ auto owe::SceneParser::Parse(ref<str> scene_id, ref<wpscene::SceneDocument> docu
                      rstd::move(options.texture_memory),
                      options.capabilities.msaa_samples.to_primitive() <= 1u);
     context.load_bench                     = options.load_bench;
+    context.layer_resources->shader_environment.ssao = options.ssao;
     context.general_settings               = options.general_settings;
     context.layer_resources->sound_unmount = rstd::move(options.sound_unmount);
     context.layer_resources->sound_mount   = rstd::move(options.sound_mount);
@@ -118,6 +119,7 @@ auto owe::SceneParser::Parse(ref<str> scene_id, ref<wpscene::SceneDocument> docu
     {
         auto span = SceneLoadSpan(options.load_bench, &SceneLoadProbeIds::parse_post_process);
         if (metadata.general.bloom) BuildBloomPostProcess(context, vfs_owner, metadata.general);
+        BuildSsaoPasses(context, vfs_owner);
     }
 
     auto finalize_span = SceneLoadSpan(options.load_bench, &SceneLoadProbeIds::parse_finalize);

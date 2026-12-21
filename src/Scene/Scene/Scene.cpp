@@ -1,6 +1,8 @@
 module;
 
 #include <rstd/macro.hpp>
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 module wescene.scene;
@@ -3476,6 +3478,83 @@ void Scene::EnableDepthResolve() {
                              .bind = { .enable = true, .screen = true },
                              .copy_depth = true,
                          });
+}
+
+void Scene::EnableSsao() {
+    if (m_ssao_enabled) return;
+    auto primary = RenderTargetMut(SpecTex_Default);
+    if (primary.is_none()) return;
+    m_ssao_enabled = true;
+    const i32   width  = (**primary).width;
+    const i32   height = (**primary).height;
+    const float w      = static_cast<float>(width.to_primitive());
+    const float h      = static_cast<float>(height.to_primitive());
+    // half the screen (at least 2 pixels); a half larger than 1280x720 (720x1280 upright) shrinks
+    // to fit, keeping the aspect, as Wallpaper Engine's below the highest level
+    float ao_w = std::max(2.0f, std::floor(w / 2.0f));
+    float ao_h = std::max(2.0f, std::floor(h / 2.0f));
+    const float limit_w = w >= h ? 1280.0f : 720.0f;
+    const float limit_h = w >= h ? 720.0f : 1280.0f;
+    if (ao_w > limit_w || ao_h > limit_h) {
+        const float scale = std::min(limit_h / h, limit_w / w);
+        ao_w              = std::max(2.0f, std::floor(scale * w + 0.5f));
+        ao_h              = std::max(2.0f, std::floor(scale * h + 0.5f));
+    }
+    m_ssao_grid = { ao_w, ao_h, std::min(w / ao_w, w - 1.0f), std::min(h / ao_h, h - 1.0f) };
+
+    // the lit models' depth, drawn once for the pass chain (the screen's own target is untouched)
+    RegisterRenderTarget("_rt_SSAOPre"_Str,
+                         SceneRenderTarget {
+                             .width      = width,
+                             .height     = height,
+                             .withDepth  = true,
+                             .bind       = { .enable = true, .screen = true },
+                             .copy_depth = true,
+                         });
+    RegisterRenderTarget("_rt_SSAODepth"_Str,
+                         SceneRenderTarget {
+                             .width  = width,
+                             .height = height,
+                             .kind   = SceneRenderTargetKind::DepthSampled,
+                             .sample =
+                                 TextureSample {
+                                     .wrapS     = TextureWrap::CLAMP_TO_EDGE,
+                                     .wrapT     = TextureWrap::CLAMP_TO_EDGE,
+                                     .magFilter = TextureFilter::NEAREST,
+                                     .minFilter = TextureFilter::NEAREST,
+                                 },
+                             .bind       = { .enable = true, .screen = true },
+                             .copy_depth = true,
+                         });
+    for (auto name : { "_rt_SSAORaw"_str, "_rt_SSAO"_str }) {
+        RegisterRenderTarget(rstd::into(name),
+                             SceneRenderTarget {
+                                 .width  = i32(static_cast<int>(ao_w)),
+                                 .height = i32(static_cast<int>(ao_h)),
+                                 .sample =
+                                     TextureSample {
+                                         .wrapS     = TextureWrap::CLAMP_TO_EDGE,
+                                         .wrapT     = TextureWrap::CLAMP_TO_EDGE,
+                                         .magFilter = TextureFilter::NEAREST,
+                                         .minFilter = TextureFilter::NEAREST,
+                                     },
+                                 .bind         = { .enable = true, .screen = true, .scale = 0.5 },
+                                 .color_format = TextureFormat::RGBA16F,
+                             });
+    }
+}
+
+// the passes are a post-process of the scene (so the resource index has their draws), named
+// "__ssao", which the render graph draws before the scene instead of after it
+void Scene::SetSsaoProcess(Box<ScenePostProcess> process) {
+    (void)RegisterPostProcess(rstd::move(process));
+}
+
+auto Scene::SsaoProcess() const -> Option<ref<ScenePostProcess>> {
+    for (const auto& process : m_post_processes)
+        if (process->name.as_str() == "__ssao"_str)
+            return Some(ref<ScenePostProcess>::from_raw_parts(rstd::addressof(*process)));
+    return None();
 }
 
 String Scene::EnsureLinkRenderTarget(WallpaperLayerId source_layer, const SceneNode& source_node) {

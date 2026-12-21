@@ -360,6 +360,28 @@ auto BuildMaterial(fs::VFS& vfs, ShaderCache& shader_cache,
     }
     ApplySceneFogCombos(environment, shader_info_ref);
     ApplyLegacyAtmosphereLightCombo(wpmat, shader_info_ref);
+    // Wallpaper Engine 2.9's ambient occlusion: a lit material of a perspective scene, with the
+    // "ssao" setting at medium or above (low does nothing, as there), unless it says RECEIVESSAO 0
+    // (a shader whose RECEIVESSAO defaults to 0 receives it only where it is set)
+    const bool receives_ssao = [&] {
+        if (environment.ssao < 2) return false;
+        auto camera = scene.ActiveCamera();
+        if (camera.is_none() || ! (*camera)->IsPerspective()) return false;
+        const auto value = [&](ref<str> name, i32 fallback) {
+            if (auto set = shader_info_ref.combos.get(name); set.is_some()) {
+                auto parsed = rstd::from_str<i32>((**set).as_str());
+                if (parsed.is_ok()) return parsed.unwrap();
+            }
+            for (const auto& combo : shader_info_ref.combo_defs)
+                if (combo.combo.as_str() == name) return combo.default_;
+            return fallback;
+        };
+        return value("LIGHTING"_str, i32()) != i32() && value("RECEIVESSAO"_str, i32(1)) != i32();
+    }();
+    if (receives_ssao) {
+        scene.EnableSsao();
+        (void)shader_info_ref.combos.insert("SCENESSAO"_Str, "1"_Str);
+    }
     (void)combos_span.finish();
 
     texture_span  = SceneLoadSpan(bench, &SceneLoadProbeIds::material_texture_metadata);
@@ -367,6 +389,8 @@ auto BuildMaterial(fs::VFS& vfs, ShaderCache& shader_cache,
     if (! shader_info_ref.defTexs.is_empty()) {
         for (const auto& t : shader_info_ref.defTexs) {
             const auto index = rstd::as_cast<usize>(t.slot);
+            // the occlusion sampler (g_TextureSSAO, as the slot ShaderParser gives it) likewise
+            if (t.texture == "_rt_SSAO"_str && ! receives_ssao) continue;
             // the depth sampler is declared whatever the combo: only soft blending reads it
             if (t.texture == WE_FULL_DEPTH_BUFFER) {
                 auto soft = shader_info_ref.combos.get("SOFTBLENDING"_str);
@@ -488,6 +512,11 @@ auto BuildMaterial(fs::VFS& vfs, ShaderCache& shader_cache,
                     return rstd::as_cast<float>(value);
                 })));
         }
+    }
+    if (receives_ssao) {
+        // the occlusion grid: its size, and how many screen pixels apart its points are
+        (void)materialShader.constValues.insert(rstd::into("g_TextureSSAOTexel"_str),
+                                                ShaderValue(scene.SsaoGrid()));
     }
     if (shader_info_ref.combos.contains_key(WE_CB_LIGHTING)) {
         if (environment.shadow_mapping &&

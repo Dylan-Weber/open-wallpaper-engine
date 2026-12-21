@@ -269,6 +269,17 @@ int main(int argc, char** argv) {
             quality != "ultra"_str)
             eprintln("--shadow-quality: '{}' isn't low, medium, high or ultra; medium", quality);
     }
+    {
+        const auto level = args.ssao.as_str();
+        config.ssao      = level == "low"_str      ? rstd::uint8_t(1)
+                           : level == "medium"_str ? rstd::uint8_t(2)
+                           : level == "high"_str   ? rstd::uint8_t(3)
+                           : level == "ultra"_str  ? rstd::uint8_t(4)
+                                                   : rstd::uint8_t(0);
+        if (level != "disabled"_str && level != "low"_str && level != "medium"_str &&
+            level != "high"_str && level != "ultra"_str)
+            eprintln("--ssao: '{}' isn't disabled, low, medium, high or ultra; disabled", level);
+    }
     if (args.script_start.is_some()) config.script_start = args.script_start->to_primitive();
     if (args.camera_path_delay.is_some())
         config.camera_path_delay = args.camera_path_delay->to_primitive();
