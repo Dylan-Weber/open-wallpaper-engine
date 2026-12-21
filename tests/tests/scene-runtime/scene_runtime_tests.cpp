@@ -3925,6 +3925,69 @@ TEST(SceneParserScript, ScriptBuiltModelBecomesAMeshLayerWhoseVerticesItRewrites
     std::filesystem::remove_all(dir);
 }
 
+// A script's mesh can carry 4-float texture coordinates (IModelData.UV_VEC4, a_TexCoordVec4) and a vertex colour
+// (IModelData.COLOR, a_Color4u) as well as position, normal and signed tangent: the 2.9 reactive fog's volume is
+// 18 floats a vertex. Their vertex format used to drop the last two, reading the buffer with a stride of 10.
+TEST(SceneParserScript, ScriptMeshesTakeUvVec4AndColorAttributes) {
+    const auto dir = std::filesystem::temp_directory_path() / "owe-script-model-attributes";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "materials");
+    std::ofstream(dir / "materials/mesh.json") << R"({"passes": [{"shader": "genericimage2",
+        "blending": "translucent", "textures": ["gradient/gradient_rainbow"]}]})";
+
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        R"JSON({
+            "camera": {},
+            "general": {},
+            "objects": [
+                {
+                    "id": 90,
+                    "name": "Controller",
+                    "visible": {
+                        "value": true,
+                        "script": "const material = engine.registerAsset('materials/mesh.json'); export function init(value) { const v = new Float32Array(18 * 3); for (let i = 0; i < 3; ++i) { v[i * 18] = i; v[i * 18 + 13] = 7 + i; v[i * 18 + 17] = 9; } const data = thisScene.createModelData({boundingBoxMins: new Vec3(-1, -1, -1), boundingBoxMaxs: new Vec3(5, 5, 5), shapes: [{vertexBuffer: v, indexBuffer: new Uint16Array([0, 1, 2]), vertexFormat: [IModelData.POSITION, IModelData.NORMAL, IModelData.TANGENT_SIGNED, IModelData.UV_VEC4, IModelData.COLOR], material: material}]}); thisScene.createLayer({name: 'fog', model: data}); return value; } export function update(value) { return value; }"
+                    }
+                }
+            ]
+        })JSON"_str,
+        owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    auto own =
+        owe::fs::make_physical_fs(owe::fs::Path(rstd::cppstd::as_str(dir.string()).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    ASSERT_TRUE(own.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap_unchecked()).is_ok());
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(own).unwrap_unchecked()).is_ok());
+
+    wavsen::audio::SoundManager sound_manager;
+    owe::SceneParser            parser;
+    auto                        parsed = parser.Parse(
+        "script-model-attributes"_str,
+        ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+        mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+        mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound_manager)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto scene = rstd::move(parsed).unwrap();
+
+    auto fog = scene.scene->RootMut()->FindByName("fog"_str);
+    ASSERT_NE(fog, nullptr);
+    ASSERT_TRUE(fog->Mesh());
+    ASSERT_EQ(fog->Mesh()->Submeshes().len(), usize(1));
+    const auto& array = fog->Mesh()->Submeshes()[usize()].vertex_arrays[usize()];
+    EXPECT_EQ(array.VertexCount(), usize(3));
+    // five attributes, 18 floats a vertex, the vertex's first float where the script put it
+    EXPECT_EQ(array.Data()[18], 1.0f);
+    EXPECT_EQ(array.Data()[36], 2.0f);
+    EXPECT_EQ(array.Data()[18 + 13], 8.0f);
+    EXPECT_EQ(array.Data()[18 + 17], 9.0f);
+
+    std::filesystem::remove_all(dir);
+}
+
 TEST(SceneParserScript, ScriptModelDataIsReplacedAndDestroyedAndLayersAreFoundById) {
     const auto dir = std::filesystem::temp_directory_path() / "owe-script-model-data-replace";
     std::filesystem::remove_all(dir);

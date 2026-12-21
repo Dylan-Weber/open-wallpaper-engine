@@ -245,7 +245,7 @@ enum class FieldScriptInitialization
 
 // A mesh a script builds (thisScene.createModelData): shapes of interleaved vertex floats and
 // indices, each with its material asset. The vertex format lists IModelData attributes (POSITION 0,
-// NORMAL 1, TANGENT 2, UV 3).
+// NORMAL 1, TANGENT 2, UV 3, UV_VEC4 4, COLOR 5).
 struct ModelShapeData {
     Vec<float>    vertices;
     Vec<uint32_t> indices;
