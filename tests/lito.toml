@@ -100,6 +100,10 @@ name = "scene-parse-tests"
 sources = ["tests/main.cpp", "tests/scene-parse/scene_parse_tests.cpp"]
 
 [[test]]
+name = "particle-ambient-tests"
+sources = ["tests/main.cpp", "tests/scene-parse/particle_ambient_tests.cpp"]
+
+[[test]]
 name = "scene-schema-tests"
 sources = ["tests/main.cpp", "tests/scene-schema/scene_schema_tests.cpp"]
 

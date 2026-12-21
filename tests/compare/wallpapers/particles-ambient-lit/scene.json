@@ -1,0 +1,77 @@
+{
+  "camera": {
+    "center": "0 0 0",
+    "eye": "0 0 12",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": null,
+    "fov": 50,
+    "nearz": 0.1,
+    "farz": 100,
+    "clearcolor": "0.3 0.3 0.3",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "bloom": false,
+    "zoom": 1,
+    "ambientcolor": "0.2 0.5 0.9",
+    "skylightcolor": "0.2 0.5 0.9",
+    "lightconfig": {
+      "point": 1,
+      "spot": 0,
+      "tube": 0,
+      "directional": 0
+    }
+  },
+  "objects": [
+    {
+      "name": "unlit",
+      "particle": "particles/lit-0.json",
+      "origin": "-4.5 0 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "visible": true,
+      "id": 1
+    },
+    {
+      "name": "ambient",
+      "particle": "particles/lit-1.json",
+      "origin": "-1.5 0 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "visible": true,
+      "id": 2
+    },
+    {
+      "name": "no ambient",
+      "particle": "particles/lit-2.json",
+      "origin": "1.5 0 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "visible": true,
+      "id": 3
+    },
+    {
+      "name": "ambient and light",
+      "particle": "particles/lit-3.json",
+      "origin": "4.5 0 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "visible": true,
+      "id": 4
+    },
+    {
+      "name": "light",
+      "light": "lpoint",
+      "origin": "4.5 0 3",
+      "color": "1 1 1",
+      "intensity": 2,
+      "radius": 8,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "id": 5,
+      "visible": true
+    }
+  ],
+  "version": 3
+}
