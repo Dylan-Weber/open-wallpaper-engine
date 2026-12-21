@@ -87,6 +87,7 @@ sources = [
   "tests/scene-runtime/scene_runtime_tests.cpp",
   "tests/scene-runtime/scene_user_property_tests.cpp",
   "tests/scene-runtime/text_geometry_tests.cpp",
+  "tests/scene-runtime/particle_movementpath_tests.cpp",
 ]
 
 [[test]]

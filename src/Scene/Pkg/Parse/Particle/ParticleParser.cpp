@@ -2,6 +2,7 @@ module;
 
 #include <rstd/enum.hpp>
 
+#include <cmath>
 #if defined(__SSE__)
 #    include <xmmintrin.h>
 #endif
@@ -14,6 +15,7 @@ import wescene.utils;
 import wescene.scene;
 import wescene.particle;
 import wescene.particle.program;
+import wescene.path;
 
 using namespace rstd::prelude;
 using namespace owe;
@@ -1276,6 +1278,237 @@ struct MovementOperator {
     }
 };
 
+// movementpath, "Move along path" (PATHS_2_9.md section 3): the particle rides the path object, by distance, by
+// progress a second or over its life, and does something at the end of its range. Wallpaper Engine's per-particle
+// state is a progress, a speed, the path position it had last frame, and flags.
+struct MovementPathSettings {
+    Eigen::Vector3d gravity { Eigen::Vector3d::Zero() };
+    rstd::uint32_t  flags {};
+    float           drag {};
+    float           start { 0.0f };
+    float           end { 1.0f };
+    float           speed_min { 100.0f };
+    float           speed_range {};
+    float           laps { 1.0f };
+    // 0 distance speed (path units a second), 1 progress speed (% a second), 2 over the particle's lifetime
+    int travel_mode {};
+    // 0 exact (the particle is the path's), 1 additive (it keeps its other movement)
+    int mode {};
+    // 0 automatic, 1 stop, 2 loop, 3 mirror, 4 die, 5 release
+    int end_behavior {};
+
+    static auto FromJson(const Json& json) -> MovementPathSettings {
+        MovementPathSettings value;
+        array<float, 3>      gravity { 0.0f, 0.0f, 0.0f };
+        owe::GetJsonValue(json, "gravity"_str, gravity, false);
+        value.gravity = Vector3f(gravity.data()).cast<double>();
+        owe::GetJsonValue(json, "flags"_str, value.flags, false);
+        owe::GetJsonValue(json, "drag"_str, value.drag, false);
+        owe::GetJsonValue(json, "start"_str, value.start, false);
+        owe::GetJsonValue(json, "end"_str, value.end, false);
+        value.start = rstd::cmp::min(rstd::cmp::max(value.start, 0.0f), 1.0f);
+        value.end   = rstd::cmp::min(rstd::cmp::max(value.end, 0.0f), 1.0f);
+        float speed_max { 100.0f };
+        owe::GetJsonValue(json, "speedmin"_str, value.speed_min, false);
+        owe::GetJsonValue(json, "speedmax"_str, speed_max, false);
+        value.speed_range = speed_max - value.speed_min;
+        owe::GetJsonValue(json, "laps"_str, value.laps, false);
+        i32 integer {};
+        owe::GetJsonValue(json, "travelmode"_str, integer, false);
+        value.travel_mode = static_cast<int>(rstd::cmp::min(rstd::cmp::max(integer, i32()), i32(2)).to_primitive());
+        integer           = i32();
+        owe::GetJsonValue(json, "mode"_str, integer, false);
+        value.mode = static_cast<int>(rstd::cmp::min(rstd::cmp::max(integer, i32()), i32(1)).to_primitive());
+        integer    = i32();
+        owe::GetJsonValue(json, "endbehavior"_str, integer, false);
+        value.end_behavior =
+            static_cast<int>(rstd::cmp::min(rstd::cmp::max(integer, i32()), i32(5)).to_primitive());
+        return value;
+    }
+};
+
+// the flags of a particle's path state (PathMotionState::flags)
+namespace PathFlag
+{
+constexpr rstd::uint32_t Started  = 0x01; // it has its progress and speed
+constexpr rstd::uint32_t Released = 0x02; // it has left the path and flies on
+constexpr rstd::uint32_t Finished = 0x08; // it holds still on the path
+constexpr rstd::uint32_t Dead     = 0x20; // it has been removed
+} // namespace PathFlag
+
+struct MovementPathOperator {
+    ParticleAttributes                                          attributes;
+    MovementPathSettings                                        config;
+    particle::ParticleAttributeKey<PathMotionAttribute>         state_key;
+    particle::ParticleWriteIndex<particle::VelocityAttribute>   velocity;
+    particle::ParticleWriteIndex<particle::LifetimeAttribute>   lifetime;
+    particle::ParticleWriteIndex<PathMotionAttribute>           state;
+
+    void Compile(particle::ParticleViewCompiler& compiler) {
+        compiler.WriteBase(attributes.position);
+        velocity = compiler.Write(attributes.velocity);
+        lifetime = compiler.Write(attributes.lifetime);
+        state    = compiler.Write(state_key);
+    }
+
+    // what a particle does at the end of its range: Automatic is a loop round a whole closed path and a stop
+    // otherwise
+    auto EndBehavior(const path::PathCurve& curve) const -> int {
+        if (config.end_behavior != 0) return config.end_behavior;
+        return curve.Closed() && config.start == 0.0f && config.end == 1.0f ? 2 : 1;
+    }
+
+    void Update(particle::ParticleUpdateContext& context) {
+        auto particle_frame = ParticleFrameFrom(context.frame);
+        const auto& source_option = particle_frame->subsystem->PathSource();
+        // without a path to follow the operator does nothing
+        if (source_option.is_none()) return;
+        const auto& source = **source_option;
+        const auto& curve  = *source.curve;
+        const double dt    = context.delta.to_primitive();
+        if (! curve.Valid() || dt <= 0.0) return;
+
+        const Eigen::Matrix4f space  = source.SimulationMatrix(*particle_frame);
+        const float           length = curve.Length();
+        const float           low    = rstd::cmp::min(config.start, config.end);
+        const float           high   = rstd::cmp::max(config.start, config.end);
+        const float           range  = high - low;
+        const int             behavior = EndBehavior(curve);
+        const bool            additive = config.mode == 1;
+        const double keep = 1.0 - rstd::cmp::min(double(config.drag) * context.delta2.to_primitive(), 1.0);
+        Eigen::Vector3d gravity = config.gravity;
+        if ((config.flags & 1u) != 0u && ! particle_frame->world_space)
+            gravity = particle_frame->local_from_world_dir * gravity;
+
+        auto positions  = context.view.PositionsMut();
+        auto velocities = context.view.Write(velocity);
+        auto lifetimes  = context.view.Write(lifetime);
+        auto states     = context.view.Write(state);
+        // where the path is at a progress, in the particles' space
+        auto place = [&](float progress) -> Option<path::PathEvaluation> {
+            auto at = curve.Evaluate(progress, false);
+            if (at.is_none()) return None();
+            return path::TransformEvaluation(space, *at);
+        };
+
+        for (auto slot : context.slots) {
+            auto& motion = states[slot.index];
+            if ((motion.flags & PathFlag::Dead) != 0u) continue;
+            Eigen::Vector3d position = positions[slot.index].cast<double>();
+
+            // the first frame: a particle that was not born on the path starts at the nearest point of the range, and
+            // the speed it was given becomes progress a second
+            if ((motion.flags & PathFlag::Started) == 0u) {
+                float progress = motion.progress;
+                if (progress < 0.0f) {
+                    auto nearest = curve.Nearest(space, position.cast<float>(), low, high);
+                    progress     = nearest.is_some() ? (*nearest).progress : low;
+                }
+                progress = rstd::cmp::min(rstd::cmp::max(progress, low), high);
+                if (config.travel_mode == 2) {
+                    // [I] a lap is the range once round (end - start); a path that is not looped goes on to the end
+                    const bool once = ! curve.Closed() && behavior != 2 && behavior != 3;
+                    const float rate = once ? (config.end - progress) : (config.end - config.start) * config.laps;
+                    motion.speed     = rate / rstd::cmp::max(lifetimes[slot.index], 0.001f);
+                } else {
+                    // [I] Wallpaper Engine draws this from a per-system random range; it is taken as 0..1
+                    const float draw = static_cast<float>(Random::get(0.0, 1.0));
+                    motion.speed     = config.speed_min + draw * config.speed_range;
+                    if (config.start > config.end) motion.speed = -motion.speed;
+                }
+                if (auto here = place(progress); here.is_some()) {
+                    motion.previous = (*here).position;
+                    // an exact particle is on the path from the start
+                    if (! additive) position = (*here).position.cast<double>();
+                }
+                motion.progress = progress;
+                motion.flags |= PathFlag::Started;
+            }
+
+            const bool released = (motion.flags & PathFlag::Released) != 0u;
+            // the particle's own movement: its velocity less the path's last frame (a released particle's is all its
+            // own)
+            Eigen::Vector3d free = velocities[slot.index].cast<double>();
+            if (! released) free -= motion.velocity.cast<double>();
+            if (additive || released) {
+                free += gravity * dt;
+                position += free * dt;
+                free *= keep;
+            } else {
+                free = Eigen::Vector3d::Zero();
+            }
+            if (released) {
+                positions[slot.index]  = position.cast<float>();
+                velocities[slot.index] = free.cast<float>();
+                continue;
+            }
+
+            if ((motion.flags & PathFlag::Finished) == 0u) {
+                const float step = config.travel_mode == 0   ? motion.speed / length
+                                   : config.travel_mode == 1 ? motion.speed * 0.01f
+                                                             : motion.speed;
+                const float next = motion.progress + step * static_cast<float>(dt);
+                if (range <= 1e-6f) {
+                    motion.progress = low;
+                    motion.flags |= PathFlag::Finished;
+                } else if ((step > 0.0f && next >= high) || (step < 0.0f && next <= low)) {
+                    switch (behavior) {
+                    case 2: {
+                        float offset = std::fmod(next - low, range);
+                        if (offset < 0.0f) offset += range;
+                        motion.progress = (offset == 0.0f && step < 0.0f) ? high : low + offset;
+                        // [G] Wallpaper Engine resets the particle's trail here, as it has jumped
+                    } break;
+                    case 3: {
+                        float offset = std::fmod(next - low, 2.0f * range);
+                        if (offset < 0.0f) offset += 2.0f * range;
+                        if (offset > range) offset = 2.0f * range - offset;
+                        motion.progress = low + offset;
+                        motion.speed    = -motion.speed;
+                    } break;
+                    case 4:
+                        lifetimes[slot.index] = 0.0f;
+                        motion.flags |= PathFlag::Dead;
+                        motion.progress = rstd::cmp::min(rstd::cmp::max(next, low), high);
+                        break;
+                    case 5:
+                        motion.progress = rstd::cmp::min(rstd::cmp::max(next, low), high);
+                        motion.flags |= PathFlag::Released;
+                        break;
+                    default: // 1: stop
+                        motion.progress = rstd::cmp::min(rstd::cmp::max(next, low), high);
+                        motion.flags |= PathFlag::Finished;
+                        break;
+                    }
+                } else {
+                    motion.progress = next;
+                }
+            }
+
+            auto here = place(motion.progress);
+            if (here.is_none()) {
+                positions[slot.index]  = position.cast<float>();
+                velocities[slot.index] = (free + motion.velocity.cast<double>()).cast<float>();
+                continue;
+            }
+            const Eigen::Vector3f at   = (*here).position;
+            const Eigen::Vector3d path_velocity = ((at - motion.previous) / static_cast<float>(dt)).cast<double>();
+            if (additive) {
+                positions[slot.index]  = (position - motion.previous.cast<double>() + at.cast<double>()).cast<float>();
+                velocities[slot.index] = (free + path_velocity).cast<float>();
+            } else {
+                positions[slot.index]  = at;
+                velocities[slot.index] = path_velocity.cast<float>();
+            }
+            motion.previous = at;
+            motion.velocity = path_velocity.cast<float>();
+            // a particle that just left the path flies on with the speed it had there, so the path's part of it
+            // is its own from now on
+            if ((motion.flags & PathFlag::Released) != 0u) motion.velocity = Eigen::Vector3f::Zero();
+        }
+    }
+};
+
 struct AngularMovementOperator {
     ParticleAttributes                                               attributes;
     float                                                            drag {};
@@ -2426,6 +2659,21 @@ struct NoopUpdateOperator {
     void Update(particle::ParticleUpdateContext&) {}
 };
 
+auto ParticleParser::FirstMovementOnly(slice<Json> operators) -> Vec<usize> {
+    Vec<usize> kept;
+    bool       seen_movement { false };
+    for (usize index {}; index < operators.len(); ++index) {
+        String name;
+        owe::GetJsonValue(operators[index], "name"_str, name, false);
+        if (name == "movement"_str || name == "movementpath"_str) {
+            if (seen_movement) continue;
+            seen_movement = true;
+        }
+        kept.push(usize(index));
+    }
+    return kept;
+}
+
 Box<dyn<particle::ParticleUpdateProgram>>
 ParticleParser::GenOperator(const Json& wpj, ParticleInstanceModifiers modifiers,
                             ParticleSubSystem& subsystem, usize operator_index) {
@@ -2444,6 +2692,14 @@ ParticleParser::GenOperator(const Json& wpj, ParticleInstanceModifiers modifiers
                 .drag       = drag,
                 .gravity    = Vector3f(gravity.data()).cast<double>(),
                 .modifiers  = modifiers.Clone(),
+            });
+        } else if (name == "movementpath"_str) {
+            // without a path to follow the operator does nothing
+            if (subsystem.PathSource().is_none()) break;
+            return Box<dyn<particle::ParticleUpdateProgram>>::make(MovementPathOperator {
+                .attributes = attributes,
+                .config     = MovementPathSettings::FromJson(wpj),
+                .state_key  = subsystem.PathMotionKey(),
             });
         } else if (name == "angularmovement"_str) {
             float           drag { 0.0f };
