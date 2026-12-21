@@ -2181,6 +2181,43 @@ TEST(ParticleSubSystem, CollisionsBounceHalfWithoutABounceFactor) {
 }
 
 // collisionbounds (particles-collisionbounds-rest): the scene's edges, 0..1920 across and 0..1080
+// 2.9's quick-effects snow limits how fast it falls: movement's gravityspeedlimit (gravity may not push a particle past
+// that speed along the gravity) and controlpointattract's maxdownwardspeed (no particle falls faster). Both are read from
+// the particle files; their exact kernels were not taken from the binary: these follow the names and the snow's numbers
+// (gravity -75, limits 30 and 40, spawned at -50 to -90).
+TEST(ParticleSubSystem, GravitySpeedLimitStopsGravityFromAcceleratingPastIt) {
+    const auto far_plane = R"({"name":"collisionplane","distance":-1000000})"_str;
+    const auto rest      = R"({"name":"velocityrandom","min":"0 0 0","max":"0 0 0"})"_str;
+    auto       limited   = CollideWithPlane(far_plane, { 0, 0, 0 }, rest, 120, false,
+                                            R"({"name":"movement","gravity":"0 -75 0","gravityspeedlimit":30})"_str);
+    ASSERT_TRUE(limited.alive);
+    EXPECT_NEAR(limited.velocity.y(), -30.0f, 1e-3f);
+    auto free = CollideWithPlane(far_plane, { 0, 0, 0 }, rest, 120, false,
+                                 R"({"name":"movement","gravity":"0 -75 0"})"_str);
+    EXPECT_NEAR(free.velocity.y(), -150.0f, 1.0f);
+    // a particle already faster than the limit is not slowed by it
+    auto fast = CollideWithPlane(far_plane, { 0, 0, 0 },
+                                 R"({"name":"velocityrandom","min":"0 -90 0","max":"0 -90 0"})"_str, 10, false,
+                                 R"({"name":"movement","gravity":"0 -75 0","gravityspeedlimit":30})"_str);
+    EXPECT_LE(fast.velocity.y(), -90.0f + 1e-3f);
+}
+
+TEST(ParticleSubSystem, ControlPointAttractMaxDownwardSpeedCapsTheFall) {
+    const auto attract =
+        R"({"name":"controlpointattract","controlpoint":0,"scale":0,"threshold":10,"maxdownwardspeed":40})"_str;
+    auto capped = CollideWithPlane(attract, { 0, 0, 0 },
+                                   R"({"name":"velocityrandom","min":"5 -90 0","max":"5 -90 0"})"_str);
+    ASSERT_TRUE(capped.alive);
+    EXPECT_NEAR(capped.velocity.y(), -40.0f, 1e-3f);
+    EXPECT_NEAR(capped.velocity.x(), 5.0f, 1e-3f);
+    auto slow = CollideWithPlane(attract, { 0, 0, 0 },
+                                 R"({"name":"velocityrandom","min":"0 -20 0","max":"0 -20 0"})"_str);
+    EXPECT_NEAR(slow.velocity.y(), -20.0f, 1e-3f);
+    auto up = CollideWithPlane(attract, { 0, 0, 0 },
+                               R"({"name":"velocityrandom","min":"0 90 0","max":"0 90 0"})"_str);
+    EXPECT_NEAR(up.velocity.y(), 90.0f, 1e-3f);
+}
+
 // up
 TEST(ParticleSubSystem, CollisionBoundsKeepParticlesInsideTheScene) {
     const auto bounds   = R"({"name":"collisionbounds","bouncefactor":0.5})"_str;
