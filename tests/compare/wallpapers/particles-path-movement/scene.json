@@ -1,0 +1,280 @@
+{
+  "camera": {
+    "center": "0 0 0",
+    "eye": "0 0 1",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0 0 0",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "camerashake": false,
+    "bloom": false,
+    "hdr": false,
+    "zoom": 1.0,
+    "ambientcolor": "0.3 0.3 0.3",
+    "skylightcolor": "0.3 0.3 0.3"
+  },
+  "objects": [
+    {
+      "name": "S path 0",
+      "origin": "480 540 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-330 -300 0",
+            "mode": 1,
+            "outgoing": "260 0 0"
+          },
+          {
+            "id": 2,
+            "position": "0 0 0",
+            "mode": 0
+          },
+          {
+            "id": 3,
+            "position": "130 200 0",
+            "mode": 2,
+            "incoming": "-120 0 0",
+            "outgoing": "0 160 0"
+          },
+          {
+            "id": 4,
+            "position": "330 300 0",
+            "mode": 3
+          }
+        ]
+      },
+      "id": 1,
+      "visible": true
+    },
+    {
+      "name": "trail 0",
+      "particle": "particles/trail.json",
+      "origin": "480 540 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 1,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 2
+    },
+    {
+      "name": "white",
+      "particle": "particles/white.json",
+      "origin": "480 540 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 1,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 3
+    },
+    {
+      "name": "red",
+      "particle": "particles/red.json",
+      "origin": "480 540 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 1,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 4
+    },
+    {
+      "name": "green",
+      "particle": "particles/green.json",
+      "origin": "480 540 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 1,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 5
+    },
+    {
+      "name": "blue",
+      "particle": "particles/blue.json",
+      "origin": "480 540 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 1,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 6
+    },
+    {
+      "name": "S path 1",
+      "origin": "1250 330 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-330 -300 0",
+            "mode": 1,
+            "outgoing": "260 0 0"
+          },
+          {
+            "id": 2,
+            "position": "0 0 0",
+            "mode": 0
+          },
+          {
+            "id": 3,
+            "position": "130 200 0",
+            "mode": 2,
+            "incoming": "-120 0 0",
+            "outgoing": "0 160 0"
+          },
+          {
+            "id": 4,
+            "position": "330 300 0",
+            "mode": 3
+          }
+        ]
+      },
+      "id": 7,
+      "visible": true
+    },
+    {
+      "name": "trail 1",
+      "particle": "particles/trail.json",
+      "origin": "1250 330 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 7,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 8
+    },
+    {
+      "name": "yellow",
+      "particle": "particles/yellow.json",
+      "origin": "1250 330 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 7,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 9
+    },
+    {
+      "name": "S path 2",
+      "origin": "1250 640 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-330 -300 0",
+            "mode": 1,
+            "outgoing": "260 0 0"
+          },
+          {
+            "id": 2,
+            "position": "0 0 0",
+            "mode": 0
+          },
+          {
+            "id": 3,
+            "position": "130 200 0",
+            "mode": 2,
+            "incoming": "-120 0 0",
+            "outgoing": "0 160 0"
+          },
+          {
+            "id": 4,
+            "position": "330 300 0",
+            "mode": 3
+          }
+        ]
+      },
+      "id": 10,
+      "visible": true
+    },
+    {
+      "name": "trail 2",
+      "particle": "particles/trail.json",
+      "origin": "1250 640 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 10,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 11
+    },
+    {
+      "name": "cyan",
+      "particle": "particles/cyan.json",
+      "origin": "1250 640 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 10,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 12
+    }
+  ],
+  "version": 1
+}

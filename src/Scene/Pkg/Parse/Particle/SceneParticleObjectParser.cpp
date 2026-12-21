@@ -267,10 +267,10 @@ void LoadInitializer(ParticleSubSystem& system, const wpscene::Particle& particl
 }
 void LoadOperator(ParticleSubSystem& system, const wpscene::Particle& particle,
                   ParticleInstanceModifiers modifiers) {
-    usize index {};
-    for (const auto& operation : particle.operators) {
-        system.AddOperator(
-            ParticleParser::GenOperator(operation, modifiers.Clone(), system, index++));
+    // only the first of movement and movementpath is used
+    for (auto index : ParticleParser::FirstMovementOnly(particle.operators.as_slice())) {
+        system.AddOperator(ParticleParser::GenOperator(
+            particle.operators[index], modifiers.Clone(), system, index));
     }
 }
 void LoadEmitter(ParticleSubSystem& system, const wpscene::Particle& particle,

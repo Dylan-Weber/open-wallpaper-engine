@@ -31,6 +31,9 @@ public:
                                     GenEmitter(const wpscene::Emitter&, ParticleSubSystem&, usize,
                                                Option<Arc<LayerImageSource>> layer_image = None());
     static ParticleSpawnInstruction GenOverride(ParticleInstanceModifiers);
+    // Wallpaper Engine keeps only the first of a particle system's movement and movementpath operators:
+    // the indices of the operators to build.
+    static auto FirstMovementOnly(slice<Json> operators) -> Vec<usize>;
 };
 
 // Whether a particle shader is drawn with a geometry stage: only when the device has one and the
