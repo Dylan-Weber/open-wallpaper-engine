@@ -5,6 +5,7 @@ import rstd;
 import wescene.json;
 import wescene.pkg.parse;
 import wescene.scene;
+import wescene.types;
 import wescene.fs;
 import wavsen.audio;
 
@@ -187,6 +188,88 @@ TEST(MaterialParser, ModelMaterialsIgnoreObsoleteAlphaAndDisableBlendedDepthWrit
         ASSERT_TRUE(alpha.is_some());
         ASSERT_EQ((**alpha).size(), usize(1));
         EXPECT_FLOAT_EQ((**alpha).data()[0], 1.0f);
+    }
+}
+
+TEST(MaterialParser, ReadsEveryWallpaperEngine29BlendingName) {
+    struct Named {
+        ref<str>       name;
+        owe::BlendMode mode;
+    };
+    const Named names[] = {
+        { "normal"_str, owe::BlendMode::Normal },
+        { "translucent"_str, owe::BlendMode::Translucent },
+        { "additive"_str, owe::BlendMode::Additive },
+        { "alphatocoverage"_str, owe::BlendMode::AlphaToCoverage },
+        { "screen"_str, owe::BlendMode::Screen },
+        { "multiply"_str, owe::BlendMode::Multiply },
+        { "subtractive"_str, owe::BlendMode::Subtractive },
+        { "exclusion"_str, owe::BlendMode::Exclusion },
+        { "lighten"_str, owe::BlendMode::Lighten },
+        { "darken"_str, owe::BlendMode::Darken },
+        { "modulate2x"_str, owe::BlendMode::Modulate2x },
+        { "negativetint"_str, owe::BlendMode::NegativeTint },
+        { "inversemultiply"_str, owe::BlendMode::InverseMultiply },
+        { "modulatedadditive"_str, owe::BlendMode::ModulatedAdditive },
+    };
+    auto temporary = rstd::fs::TempDir::make("owe-blend-names"_str).unwrap();
+    auto root      = rstd::path::PathBuf::from(temporary.path().as_os_str().to_os_string());
+    auto objects   = rstd::string::String::make();
+    rstd::i32 id   = rstd::i32(1);
+    for (const auto& entry : names) {
+        auto model = rstd::format(
+            R"({{"material":"{}-material.json","width":64,"height":64}})", entry.name);
+        auto material = rstd::format(R"({{"passes":[{{
+            "shader":"generic3","blending":"{}","depthtest":"enabled","depthwrite":"enabled",
+            "combos":{{"LIGHTING":0}},"constantshadervalues":{{"Alpha":0,"color":"0 0 0"}}
+        }}]}})",
+                                     entry.name);
+        ASSERT_TRUE(rstd::fs::write(root.join(rstd::format("{}.json", entry.name).as_str()).as_path(),
+                                    model->as_bytes())
+                        .is_ok());
+        ASSERT_TRUE(rstd::fs::write(
+                        root.join(rstd::format("{}-material.json", entry.name).as_str()).as_path(),
+                        material->as_bytes())
+                        .is_ok());
+        objects.push_str(rstd::format(R"({}{{"id":{},"name":"{}","image":"{}.json"}})",
+                                      id == rstd::i32(1) ? ""_str : ","_str, id, entry.name,
+                                      entry.name)
+                             .as_str());
+        id = id + rstd::i32(1);
+    }
+    auto json = rstd::format(R"({{"camera":{{}},"general":{{"orthogonalprojection":
+        {{"width":128,"height":128}}}},"objects":[{}]}})",
+                             objects);
+    auto document = owe::wpscene::ParseSceneDocumentJson(json.as_str(),
+                                                         owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    auto generated = owe::fs::make_physical_fs(temporary.path());
+    ASSERT_TRUE(assets.is_ok());
+    ASSERT_TRUE(generated.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(generated).unwrap()).is_ok());
+    wavsen::audio::SoundManager sound;
+    owe::SceneParser            parser;
+    auto                        parsed =
+        parser.Parse("blend-names"_str,
+                     ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+                     mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+                     mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto scene = rstd::move(parsed).unwrap();
+    for (const auto& entry : names) {
+        auto* node = scene.scene->RootMut()->FindByName(entry.name);
+        ASSERT_NE(node, nullptr);
+        ASSERT_NE(node->Mesh(), nullptr);
+        auto* material = node->Mesh()->Material();
+        ASSERT_NE(material, nullptr);
+        EXPECT_EQ(material->Pipeline().blend_mode, entry.mode) << static_cast<int>(entry.mode);
+        // WE leaves the depth of every blended material unwritten, not only translucent/additive
+        EXPECT_EQ(material->Pipeline().depth_write, ! owe::IsBlended(entry.mode))
+            << static_cast<int>(entry.mode);
     }
 }
 

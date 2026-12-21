@@ -168,8 +168,8 @@ static ref<str> ResolveEffectTarget(const SceneNodeLayer& layer, const SceneEffe
 }
 
 static bool LoadsPreviousAttachment(BlendMode mode) {
-    return mode == BlendMode::Translucent || mode == BlendMode::Additive ||
-           mode == BlendMode::AlphaToCoverage;
+    // every mode that reads the target, which is all but disabled and normal
+    return mode != BlendMode::Disable && mode != BlendMode::Normal;
 }
 
 static void AddTextureCopy(ExtraInfo& extra, vulkan::SceneRenderTextureSpec in,
@@ -642,7 +642,7 @@ static Option<bool> DepthDrawKind(SceneNode& node, Scene& scene) {
             return None();
         const bool writes = material.Pipeline().depth_write;
         const auto blend  = material.Pipeline().blend_mode;
-        if ((writes && (blend == BlendMode::Translucent || blend == BlendMode::Additive)) ||
+        if ((writes && IsBlended(blend)) ||
             (! writes && ! LoadsPreviousAttachment(blend)))
             return None();
         if (writes_depth.is_some() && *writes_depth != writes) return None();
@@ -653,8 +653,7 @@ static Option<bool> DepthDrawKind(SceneNode& node, Scene& scene) {
         if (layer.PublishesOutput() || ! layer.PrefillNodes().is_empty() ||
             ! layer.FinalCamera().is_empty() || layer.FinalTarget() != SpecTex_Default ||
             ! layer.FinalDepthTest() || layer.FinalDepthWrite() != *writes_depth ||
-            (layer.FinalDepthWrite() && (layer.FinalBlend() == BlendMode::Translucent ||
-                                         layer.FinalBlend() == BlendMode::Additive)) ||
+            (layer.FinalDepthWrite() && IsBlended(layer.FinalBlend())) ||
             (! layer.FinalDepthWrite() && ! LoadsPreviousAttachment(layer.FinalBlend())))
             return None();
         layer.ResolveEffect(*scene.DefaultEffectMesh(), "effect"_str);
@@ -778,8 +777,7 @@ static bool SceneDrawOrderFree(SceneNode& node) {
     const auto& pipeline = mesh->MaterialSlots()[s]->Pipeline();
     const auto  blend    = pipeline.blend_mode;
     return pipeline.depth_test && pipeline.depth_write &&
-           (blend == BlendMode::Disable || blend == BlendMode::Normal ||
-            blend == BlendMode::AlphaToCoverage);
+           ! IsBlended(blend);
 }
 
 static bool SceneHasObjectBatchVariant(SceneNode& node) {
@@ -878,7 +876,7 @@ static bool DrawsBlended(const SceneNode& node) {
     for (const auto& material : mesh->MaterialSlots()) {
         if (! material) continue;
         const auto blend = material->Pipeline().blend_mode;
-        if (blend == BlendMode::Translucent || blend == BlendMode::Additive) return true;
+        if (IsBlended(blend)) return true;
     }
     return false;
 }

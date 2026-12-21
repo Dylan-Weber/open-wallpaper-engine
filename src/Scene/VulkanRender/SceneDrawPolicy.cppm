@@ -11,6 +11,16 @@ using namespace rstd::prelude;
 export namespace owe::vulkan
 {
 
+// The colour half of a blend state; the alpha half stays translucent's (src alpha, inverse src alpha).
+inline void SetColorBlend(VkPipelineColorBlendAttachmentState& state, VkBlendFactor src,
+                          VkBlendFactor dst, VkBlendOp op = VK_BLEND_OP_ADD) {
+    state.srcColorBlendFactor = src;
+    state.dstColorBlendFactor = dst;
+    state.colorBlendOp        = op;
+    state.srcAlphaBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+}
+
 inline void SetBlend(BlendMode bm, VkPipelineColorBlendAttachmentState& state) {
     state.blendEnable  = true;
     state.colorBlendOp = VK_BLEND_OP_ADD;
@@ -30,6 +40,41 @@ inline void SetBlend(BlendMode bm, VkPipelineColorBlendAttachmentState& state) {
         state.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
         state.srcAlphaBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
         state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        break;
+    // Wallpaper Engine 2.9's modes (its D3D11 blend states): their alpha is translucent's, and
+    // the colour blends with the shader's NATIVEBLENDPREP output
+    case BlendMode::Screen:
+        SetColorBlend(state, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR);
+        break;
+    case BlendMode::Multiply:
+        SetColorBlend(state, VK_BLEND_FACTOR_DST_COLOR, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
+        break;
+    case BlendMode::Subtractive:
+        SetColorBlend(state, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE,
+                      VK_BLEND_OP_REVERSE_SUBTRACT);
+        break;
+    case BlendMode::Exclusion:
+        SetColorBlend(state, VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
+                      VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR);
+        break;
+    case BlendMode::Lighten:
+        SetColorBlend(state, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX);
+        break;
+    case BlendMode::Darken:
+        SetColorBlend(state, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN);
+        break;
+    case BlendMode::Modulate2x:
+        SetColorBlend(state, VK_BLEND_FACTOR_DST_COLOR, VK_BLEND_FACTOR_SRC_COLOR);
+        break;
+    case BlendMode::NegativeTint:
+        SetColorBlend(state, VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
+                      VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
+        break;
+    case BlendMode::InverseMultiply:
+        SetColorBlend(state, VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR);
+        break;
+    case BlendMode::ModulatedAdditive:
+        SetColorBlend(state, VK_BLEND_FACTOR_DST_COLOR, VK_BLEND_FACTOR_ONE);
         break;
     }
 }
@@ -51,7 +96,17 @@ inline void SetAttachmentLoadOp(BlendMode bm, VkAttachmentLoadOp& load_op) {
     case BlendMode::Normal: load_op = VK_ATTACHMENT_LOAD_OP_DONT_CARE; break;
     case BlendMode::Additive:
     case BlendMode::AlphaToCoverage:
-    case BlendMode::Translucent: load_op = VK_ATTACHMENT_LOAD_OP_LOAD; break;
+    case BlendMode::Translucent:
+    case BlendMode::Screen:
+    case BlendMode::Multiply:
+    case BlendMode::Subtractive:
+    case BlendMode::Exclusion:
+    case BlendMode::Lighten:
+    case BlendMode::Darken:
+    case BlendMode::Modulate2x:
+    case BlendMode::NegativeTint:
+    case BlendMode::InverseMultiply:
+    case BlendMode::ModulatedAdditive: load_op = VK_ATTACHMENT_LOAD_OP_LOAD; break;
     }
 }
 
