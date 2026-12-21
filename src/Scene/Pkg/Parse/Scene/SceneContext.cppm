@@ -108,6 +108,9 @@ void GenCardMesh(SceneMesh&, array<float, 2>, array<float, 2> = { 1.0f, 1.0f },
 // A ribbon of quads along a path, in the layer's space (`to_layer` takes the strip out of the path's own);
 // its texture coordinates run 0..1, the shader scales them by the texture's (g_PathDeformationUVScale)
 void GenPathDeformMesh(SceneMesh&, const path::PathDeformStrip&, const Eigen::Matrix4f& to_layer);
+// The same in a mesh that already has one (the layer's progress or the path changed): the buffers keep
+// their layout when the strip has as many vertices as before
+void ReplacePathDeformMesh(SceneMesh&, const path::PathDeformStrip&, const Eigen::Matrix4f& to_layer);
 auto ReadDirectDrawQuad(const wpscene::Material&) -> Option<DirectDrawQuad>;
 void GenDirectDrawQuadMesh(SceneMesh&, float, const DirectDrawQuad&);
 void SetParticleMesh(SceneMesh&, u32, bool, bool geometry_shader_supported);

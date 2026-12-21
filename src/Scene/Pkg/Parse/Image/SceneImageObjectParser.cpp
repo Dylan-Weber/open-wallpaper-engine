@@ -37,8 +37,8 @@ struct ImageParseGeometry {
 // A path object as a layer finds it: its curve, and where the path object sits. [I] only the path
 // object's own transform is used (its parents are not followed).
 struct LayerPath {
-    path::PathCurve curve;
-    Matrix4d        placement;
+    Arc<path::PathCurve> curve;
+    Matrix4d             placement;
 };
 
 auto ResolveLayerPath(const SceneLayerBuildContext& context, i32 id) -> Option<LayerPath> {
@@ -55,8 +55,18 @@ auto ResolveLayerPath(const SceneLayerBuildContext& context, i32 id) -> Option<L
                                            Vector3f(scale.data()),
                                            Vector3f(angles.data()),
                                            "path"_str);
-    return Some(LayerPath { .curve     = path::PathCurve::Build(path::PathDefinition::FromJson(json)),
-                            .placement = node->GetLocalTrans() });
+    return Some(LayerPath {
+        .curve = Arc<path::PathCurve>::make(
+            path::PathCurve::Build(path::PathDefinition::FromJson(json))),
+        .placement = node->GetLocalTrans() });
+}
+
+// A strip that shows nothing (a deformed layer whose strip is empty at its progress): a degenerate quad
+auto EmptyPathDeformStrip() -> path::PathDeformStrip {
+    path::PathDeformStrip strip;
+    strip.vertices.resize(usize(4), path::PathDeformVertex {});
+    for (const rstd::uint32_t index : { 0u, 1u, 2u, 1u, 3u, 2u }) strip.indices.push(rstd::uint32_t(index));
+    return strip;
 }
 
 // TODO: Confirm WE's exact semantics for zero-height audio-buffer layers.
@@ -81,6 +91,32 @@ array<float, 2> ImageEffectTargetSize(const SceneLayerBuildContext& context,
 void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& img_obj,
                        ImageParseGeometry parse_geometry = {}) {
     auto& wpimgobj = img_obj;
+    // 2.9's "Follow path": the layer's origin is a place along the path object, and aligned it turns
+    // with the path (PATHS_2_9.md 5.1). [I] the path's place replaces the authored origin, the path's
+    // turn is added to the layer's own angle, and both are the place in the scene at the scene's
+    // progress, and after that every frame at the node's progress (an animation or a script's; the path runtime
+    // below); a layer with a parent follows in its parent's space.
+    const float follow_base_angle = wpimgobj.angles[usize(2)];
+    Option<LayerPath> follow_path;
+    // (a layer that is not following yet but has a path may be made to follow by a script)
+    if (wpimgobj.path_follow.enabled || wpimgobj.path_follow.source != 0) {
+        auto layer_path = ResolveLayerPath(context, i32(wpimgobj.path_follow.source));
+        if (layer_path.is_none()) {
+            if (wpimgobj.path_follow.enabled)
+                rstd_warn("image '{}': follow path object {} is not a path",
+                          wpimgobj.name,
+                          wpimgobj.path_follow.source);
+        } else if (auto pose = wpimgobj.path_follow.enabled
+                                   ? path::EvaluatePathFollow(*layer_path->curve,
+                                                              layer_path->placement.cast<float>(),
+                                                              wpimgobj.path_follow)
+                                   : None<path::PathFollowPose>();
+                   pose.is_some()) {
+            wpimgobj.origin = { pose->position.x(), pose->position.y(), pose->position.z() };
+            wpimgobj.angles[usize(2)] += pose->angle;
+        }
+        if (layer_path.is_some()) follow_path = rstd::move(layer_path);
+    }
     // Invisible image layers are kept in the scene tree because their composite
     // may be sampled by other layers via `_rt_imageLayerComposite_<id>`. The
     // render-graph builder decides whether to actually emit passes for them.
@@ -201,6 +237,10 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
                                           Vector3f(wpimgobj.angles.data()),
                                           wpimgobj.name.as_str());
     context.TrackCreatedNode(spImgNode);
+    spImgNode->SetPathFollow(wpimgobj.path_follow.enabled);
+    spImgNode->SetPathAlign(wpimgobj.path_follow.align);
+    spImgNode->SetPathProgress(wpimgobj.path_follow.progress);
+    spImgNode->SetPathDeformProgress(wpimgobj.path_deform.progress);
     // the scene's first layer of each image asset, whose bindings a layer a script creates from it
     // keeps
     if (! context.runtime_created && wpimgobj.id >= i32() &&
@@ -217,6 +257,9 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
     Option<path::PathDeformStrip> deform_strip;
     path::PathDeformReveal        deform_reveal;
     Matrix4f                      deform_to_layer = Matrix4f::Identity();
+    Option<LayerPath>             deform_path;
+    float                         deform_width {};
+    float                         deform_length {};
     if (wpimgobj.path_deform.enabled) {
         const auto& deform = wpimgobj.path_deform;
         auto        layer_path = ResolveLayerPath(context, i32(deform.source));
@@ -231,16 +274,22 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
             rstd_warn("image '{}': per character or word path deformation is for text",
                       wpimgobj.name);
         } else {
-            auto strip = path::BuildPathDeformStrip(layer_path->curve,
+            auto strip = path::BuildPathDeformStrip(*layer_path->curve,
                                                     deform,
                                                     deform.ResolvedWidth(geometry_size[usize(1)]),
                                                     deform.ResolvedLength(geometry_size[usize(0)]));
+            // a strip empty at the progress it has now (a stretch strip at 0) may be longer later: the layer then
+            // draws nothing instead of its quad
+            if (strip.is_none() && layer_path->curve->Valid()) strip = Some(EmptyPathDeformStrip());
             if (strip.is_some()) {
                 deform_reveal = path::PathDeformRevealFor(deform, strip->length);
                 // path space -> the layer's: the ribbon lies on the path wherever the layer is
                 deform_to_layer = Matrix4d(spImgNode->GetLocalTrans().inverse() * layer_path->placement)
                                       .cast<float>();
-                deform_strip = rstd::move(strip);
+                deform_strip  = rstd::move(strip);
+                deform_width  = deform.ResolvedWidth(geometry_size[usize(1)]);
+                deform_length = deform.ResolvedLength(geometry_size[usize(0)]);
+                deform_path   = rstd::move(layer_path);
                 (void)image_wpmat.combos.insert(rstd::into("PATHDEFORMATION"_str), i32(1));
             }
         }
@@ -254,6 +303,40 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
         *spImgNode,
         wpimgobj.id >= i32() ? Some(WallpaperLayerId { .value = wpimgobj.id })
                              : None<WallpaperLayerId>());
+    if (follow_path.is_some()) {
+        // Every frame, a following layer is at the place along the path its progress (a timeline animation's or a
+        // script's) says, turned with it when aligned. [I] the path's turn replaces the one the layer was last given
+        // by it, on top of its own authored angle.
+        context.scene->RegisterTransformUpdater(
+            Box<dyn<FnMut<void(f64)>>>::make(
+                [node = spImgNode.clone(), path = rstd::move(*follow_path), follow_base_angle,
+                 aligned = wpimgobj.path_follow.align](f64) mutable {
+                    if (! node->PathFollow()) {
+                        if (aligned) {
+                            auto rotation = node->Rotation();
+                            rotation.z()  = follow_base_angle;
+                            node->SetRotation(rotation);
+                            aligned = false;
+                        }
+                        return;
+                    }
+                    path::PathFollowSettings settings;
+                    settings.enabled  = true;
+                    settings.progress = node->PathProgress();
+                    settings.align    = node->PathAlign();
+                    auto pose = path::EvaluatePathFollow(
+                        *path.curve, path.placement.cast<float>(), settings);
+                    if (pose.is_none()) return;
+                    node->SetTranslate(pose->position);
+                    if (settings.align || aligned) {
+                        auto rotation = node->Rotation();
+                        rotation.z()  = follow_base_angle + (settings.align ? pose->angle : 0.0f);
+                        node->SetRotation(rotation);
+                    }
+                    aligned = settings.align;
+                }),
+            image_node_id);
+    }
     if (! wpimgobj.visible_user.empty())
         spImgNode->SetVisibleUserBinding(ToSceneUserVisibilityBinding(wpimgobj.visible_user));
     Vec<Arc<SceneMaterial>> image_property_materials;
@@ -738,6 +821,32 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
             MdlParser::BindDrawOrder(submesh, *primary_puppet_mesh, (*image_puppet_layer).clone());
     }
     spImgNode->AddMesh(spMesh.clone());
+    if (deform_path.is_some()) {
+        // The strip follows the node's pathdeformprogress (a timeline animation's) and the path's shape: it is built
+        // again when either changed. The reveal of mode 2 is a uniform.
+        context.scene->RegisterTransformUpdater(
+            Box<dyn<FnMut<void(f64)>>>::make(
+                [node = spImgNode.clone(), mesh = spMesh.clone(), path = rstd::move(*deform_path),
+                 settings = wpimgobj.path_deform, deform_width, deform_length, deform_to_layer,
+                 uv_scale = array<float, 2> { mapRate[usize(0)], mapRate[usize(1)] },
+                 shown    = wpimgobj.path_deform.progress](f64) mutable {
+                    const float progress = node->PathDeformProgress();
+                    if (progress == shown) return;
+                    shown             = progress;
+                    settings.progress = progress;
+                    auto strip = path::BuildPathDeformStrip(
+                        *path.curve, settings, deform_width, deform_length);
+                    const auto empty = EmptyPathDeformStrip();
+                    const auto reveal =
+                        path::PathDeformRevealFor(settings, strip.is_some() ? strip->length : 0.0f);
+                    ReplacePathDeformMesh(*mesh, strip.is_some() ? *strip : empty, deform_to_layer);
+                    if (! mesh->MaterialSlots().is_empty())
+                        mesh->MaterialSlots()[usize()]->SetShaderValue(
+                            "g_PathDeformationReveal"_str,
+                            ShaderValue(array<float, 2> { reveal.x, reveal.y }));
+                }),
+            image_node_id);
+    }
 
     SetUniformConfig(context, spImgNode, rstd::move(svData));
     (void)geometry_span.finish();

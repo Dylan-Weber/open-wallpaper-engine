@@ -1947,6 +1947,63 @@ TEST(SceneScripts, DateFollowsTheScriptClock) {
     EXPECT_NEAR(clock->Translate().z(), 0.0f, 0.05f);
 }
 
+TEST(SceneScripts, LayersPathPropertiesAreScriptable) {
+    // Wallpaper Engine 2.9's ILayer: pathfollow, pathprogress and pathalign. A script of another layer sets them
+    // through the scene, and a script bound to a layer's own "pathprogress" returns it.
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        R"JSON({
+            "camera": {},
+            "general": {"orthogonalprojection": {"width": 1920, "height": 1080}},
+            "objects": [
+              {"id": 1, "name": "Road", "origin": "100 200 0", "scale": "1 1 1", "angles": "0 0 0",
+               "path": {"closed": false, "points": [
+                 {"id": 1, "position": "0 0 0", "mode": 3}, {"id": 2, "position": "400 0 0", "mode": 3}]}},
+              {"id": 10, "name": "ByScript", "image": "models/util/solidlayer.json", "origin": "7 8 0",
+               "size": "10 10", "scale": "1 1 1", "angles": "0 0 0", "pathsource": 1},
+              {"id": 11, "name": "Bound", "image": "models/util/solidlayer.json", "origin": "7 8 0",
+               "size": "10 10", "scale": "1 1 1", "angles": "0 0 0", "pathfollow": true, "pathsource": 1,
+               "pathprogress": {"value": 0, "script": "export function update(value) { return 0.75; }"}},
+              {"id": 12, "name": "Driver", "origin": {"value": "0 0 0",
+               "script": "export function update(value) { const layer = thisScene.getLayer('ByScript'); layer.pathfollow = true; layer.pathprogress = 0.25; layer.pathalign = false; value.x = layer.pathprogress * 100; return value; }"},
+               "angles": "0 0 0", "scale": "1 1 1"}
+            ]
+        })JSON"_str,
+        owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    wavsen::audio::SoundManager sound_manager;
+    owe::SceneParser            parser;
+    auto                        parsed = parser.Parse(
+        "path-scripts"_str,
+        ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+        mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+        mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound_manager)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto  scene  = rstd::move(parsed).unwrap();
+    auto* script = scene.scene->RootMut()->FindByName("ByScript"_str);
+    auto* bound  = scene.scene->RootMut()->FindByName("Bound"_str);
+    auto* driver = scene.scene->RootMut()->FindByName("Driver"_str);
+    ASSERT_NE(script, nullptr);
+    ASSERT_NE(bound, nullptr);
+    ASSERT_NE(driver, nullptr);
+    EXPECT_FALSE(script->PathFollow());
+
+    owe::script::TickSceneScripts(*scene.scene, owe::script::FrameInputs { .runtime = 0.1f });
+    scene.scene->TickTransformUpdaters();
+    // the script read back what it set
+    EXPECT_NEAR(driver->Translate().x(), 25.0f, 1e-3f);
+    EXPECT_TRUE(script->PathFollow());
+    EXPECT_NEAR(script->PathProgress(), 0.25f, 1e-6f);
+    EXPECT_TRUE(script->Translate().isApprox(Eigen::Vector3f(200, 200, 0), 1e-3f));
+    // a script bound to the property returns its value
+    EXPECT_NEAR(bound->PathProgress(), 0.75f, 1e-6f);
+    EXPECT_TRUE(bound->Translate().isApprox(Eigen::Vector3f(400, 200, 0), 1e-3f));
+}
+
 TEST(SceneParserText, AlignmentDoesNotMoveChildFrames) {
     for (auto blend_mode : { "0"_str, "11"_str }) {
         auto document = owe::wpscene::ParseSceneDocumentJson(

@@ -406,6 +406,7 @@ bool ImageObject::FromJson(const owe::Json& json, fs::VFS& vfs, SceneVersion v) 
     owe::GetJsonValue(json, "backgroundbrightness"_str, backgroundbrightness, false);
     owe::GetJsonValue(json, "dependencies"_str, dependencies, false);
     path_deform = path::PathDeformSettings::FromJson(json);
+    path_follow = path::PathFollowSettings::FromJson(json);
     if (auto instance_json = json.get("instance"_str);
         instance_json.is_some() && (*instance_json)->is_object()) {
         instance.FromJson(**instance_json);

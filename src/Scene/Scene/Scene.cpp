@@ -1344,6 +1344,22 @@ void SceneNode::SetColorAnimation(SceneAnimationTrack track) {
         "color"_Str, SceneNodeAnimationTarget::Color, rstd::move(track), m_base_color, 0.0f);
 }
 
+void SceneNode::SetPathProgressAnimation(SceneAnimationTrack track) {
+    SetFieldAnimation("pathprogress"_Str,
+                      SceneNodeAnimationTarget::PathProgress,
+                      rstd::move(track),
+                      Eigen::Vector3f::Zero(),
+                      m_path_progress);
+}
+
+void SceneNode::SetPathDeformProgressAnimation(SceneAnimationTrack track) {
+    SetFieldAnimation("pathdeformprogress"_Str,
+                      SceneNodeAnimationTarget::PathDeformProgress,
+                      rstd::move(track),
+                      Eigen::Vector3f::Zero(),
+                      m_path_deform_progress);
+}
+
 auto SceneNode::FieldAnimation(ref<str> field) const -> Option<Arc<SceneAnimationPlayback>> {
     return m_animations.ForProperty(field);
 }
@@ -1401,6 +1417,14 @@ void SceneNode::TickFieldAnimations(double runtime, Vec<SceneAnimationEventDispa
                                 : binding.track.EvaluateLayerScalar(binding.scalar_base));
             break;
         case SceneNodeAnimationTarget::Color: SetColor(vector()); break;
+        case SceneNodeAnimationTarget::PathProgress:
+            SetPathProgress(follow ? binding.track.EvaluateScalar(binding.scalar_base)
+                                   : binding.track.EvaluateLayerScalar(binding.scalar_base));
+            break;
+        case SceneNodeAnimationTarget::PathDeformProgress:
+            SetPathDeformProgress(follow ? binding.track.EvaluateScalar(binding.scalar_base)
+                                         : binding.track.EvaluateLayerScalar(binding.scalar_base));
+            break;
         }
     }
 }

@@ -1829,6 +1829,36 @@ JSValue NodeSetAlpha(JSContext* ctx, JSValueConst this_val, JSValueConst val) {
     n->SetUserAlpha(float(a));
     return JS_UNDEFINED;
 }
+// Wallpaper Engine 2.9's path properties of a layer (ILayer: pathfollow, pathprogress, pathalign)
+JSValue NodeGetPathFollow(JSContext* ctx, JSValueConst this_val) {
+    auto* n = GetLayerNode(this_val);
+    return JS_NewBool(ctx, n ? n->PathFollow() : false);
+}
+JSValue NodeSetPathFollow(JSContext* ctx, JSValueConst this_val, JSValueConst val) {
+    auto* n = GetLayerNode(this_val);
+    if (n) n->SetPathFollow(JS_ToBool(ctx, val) > 0);
+    return JS_UNDEFINED;
+}
+JSValue NodeGetPathAlign(JSContext* ctx, JSValueConst this_val) {
+    auto* n = GetLayerNode(this_val);
+    return JS_NewBool(ctx, n ? n->PathAlign() : false);
+}
+JSValue NodeSetPathAlign(JSContext* ctx, JSValueConst this_val, JSValueConst val) {
+    auto* n = GetLayerNode(this_val);
+    if (n) n->SetPathAlign(JS_ToBool(ctx, val) > 0);
+    return JS_UNDEFINED;
+}
+JSValue NodeGetPathProgress(JSContext* ctx, JSValueConst this_val) {
+    auto* n = GetLayerNode(this_val);
+    return JS_NewFloat64(ctx, n ? n->PathProgress() : 0.0);
+}
+JSValue NodeSetPathProgress(JSContext* ctx, JSValueConst this_val, JSValueConst val) {
+    auto* n = GetLayerNode(this_val);
+    if (! n) return JS_UNDEFINED;
+    double p = 0.0;
+    if (JS_ToFloat64(ctx, &p, val) == 0 && std::isfinite(p)) n->SetPathProgress(float(p));
+    return JS_UNDEFINED;
+}
 JSValue NodeGetBrightness(JSContext* ctx, JSValueConst this_val) {
     auto* n = GetLayerNode(this_val);
     return JS_NewFloat64(ctx, n ? n->Brightness() : 1.0);
@@ -4222,6 +4252,9 @@ const JSCFunctionListEntry s_layer_proto_funcs[] = {
     JS_CGETSET_DEF("visible", NodeGetVisible, NodeSetVisible),
     JS_CGETSET_DEF("alpha", NodeGetAlpha, NodeSetAlpha),
     JS_CGETSET_DEF("brightness", NodeGetBrightness, NodeSetBrightness),
+    JS_CGETSET_DEF("pathfollow", NodeGetPathFollow, NodeSetPathFollow),
+    JS_CGETSET_DEF("pathprogress", NodeGetPathProgress, NodeSetPathProgress),
+    JS_CGETSET_DEF("pathalign", NodeGetPathAlign, NodeSetPathAlign),
     JS_CGETSET_DEF("color", NodeGetColor, NodeSetColor),
     JS_CGETSET_DEF("volume", NodeGetVolume, NodeSetVolume),
     JS_CGETSET_DEF("instance", NodeGetParticleInstance, NodeSetIgnore),

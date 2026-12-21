@@ -87,6 +87,35 @@ void GenPathDeformMesh(SceneMesh& mesh, const path::PathDeformStrip& strip,
     mesh.AddIndexArray(SceneIndexArray(strip.indices.as_slice()));
 }
 
+void ReplacePathDeformMesh(SceneMesh& mesh, const path::PathDeformStrip& strip,
+                           const Matrix4f& to_layer) {
+    if (mesh.Submeshes().is_empty()) {
+        GenPathDeformMesh(mesh, strip, to_layer);
+        mesh.SetLayoutDirty();
+        return;
+    }
+    SceneMesh fresh;
+    GenPathDeformMesh(fresh, strip, to_layer);
+    auto& target = mesh.Submeshes()[usize()];
+    auto& source = fresh.Submeshes()[usize()];
+    // the same number of vertices and indices: the buffers keep their layout and take the new data
+    if (target.vertex_arrays.len() == usize(1) && target.index_arrays.len() == usize(1) &&
+        target.vertex_arrays[usize()].VertexCount() == source.vertex_arrays[usize()].VertexCount() &&
+        target.index_arrays[usize()].DataCount() == source.index_arrays[usize()].DataCount()) {
+        auto& vertex = source.vertex_arrays[usize()];
+        auto& index  = source.index_arrays[usize()];
+        target.vertex_arrays[usize()].SetVertexs(
+            usize(), slice<float>::from_raw_parts(vertex.Data(), vertex.DataSize()));
+        target.index_arrays[usize()].Assign(
+            usize(), slice<rstd::uint32_t>::from_raw_parts(index.Data(), index.DataCount()));
+        mesh.SetDirty();
+        return;
+    }
+    target.vertex_arrays = rstd::move(source.vertex_arrays);
+    target.index_arrays  = rstd::move(source.index_arrays);
+    mesh.SetLayoutDirty();
+}
+
 auto ReadDirectDrawQuad(const wpscene::Material& material) -> Option<DirectDrawQuad> {
     constexpr array<ref<str>, 4> names { "point0"_str, "point1"_str, "point2"_str, "point3"_str };
     DirectDrawQuad               points {};

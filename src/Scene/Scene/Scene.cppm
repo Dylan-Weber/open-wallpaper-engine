@@ -1503,6 +1503,8 @@ enum class SceneNodeAnimationTarget
     Rotation,
     Alpha,
     Color,
+    PathProgress,
+    PathDeformProgress,
 };
 
 struct SceneNodeFieldAnimation {
@@ -1850,6 +1852,19 @@ public:
     void SetRotationAnimation(SceneAnimationTrack track);
     void SetAlphaAnimation(SceneAnimationTrack track);
     void SetColorAnimation(SceneAnimationTrack track);
+    // Wallpaper Engine 2.9's path properties of a layer (`pathfollow`, `pathalign`, `pathprogress`,
+    // `pathdeformprogress`): what a scene script or a timeline animation last set. The path
+    // runtime of the layer reads them every frame.
+    bool  PathFollow() const { return m_path_follow; }
+    bool  PathAlign() const { return m_path_align; }
+    float PathProgress() const { return m_path_progress; }
+    float PathDeformProgress() const { return m_path_deform_progress; }
+    void  SetPathFollow(bool value) { m_path_follow = value; }
+    void  SetPathAlign(bool value) { m_path_align = value; }
+    void  SetPathProgress(float value) { m_path_progress = value; }
+    void  SetPathDeformProgress(float value) { m_path_deform_progress = value; }
+    void  SetPathProgressAnimation(SceneAnimationTrack track);
+    void  SetPathDeformProgressAnimation(SceneAnimationTrack track);
     // A light's animations follow their curves' `relative`; a layer's add vectors and replace
     // numbers whatever it says (SceneAnimationTrack::EvaluateLayerVec3).
     void SetAnimationsFollowRelative(bool follow) { m_animations_follow_relative = follow; }
@@ -2061,6 +2076,10 @@ private:
     SceneUserVisibilityBinding             m_visible_user_binding {};
     bool                                   m_visible_overridden { false };
     float                                  m_user_alpha { 1.0f };
+    bool                                   m_path_follow { false };
+    bool                                   m_path_align { false };
+    float                                  m_path_progress { 0.0f };
+    float                                  m_path_deform_progress { 1.0f };
     bool                                   m_alpha_overridden { false };
     SceneNode*                             m_alpha_source { nullptr };
     Vec<SceneNodeFieldAnimation>           m_field_animation_tracks;

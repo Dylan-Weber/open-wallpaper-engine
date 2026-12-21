@@ -537,6 +537,14 @@ void owe::AssignNodeFieldAnimations(SceneLayerBuildContext& context, SceneNode& 
     assign("color"_str, [&](SceneAnimationTrack track) {
         node.SetColorAnimation(rstd::move(track));
     });
+    // 2.9's path layers: the progress along a path (a layer's "pathprogress", a deformed layer's
+    // "pathdeformprogress") is animated like any number
+    assign("pathprogress"_str, [&](SceneAnimationTrack track) {
+        node.SetPathProgressAnimation(rstd::move(track));
+    });
+    assign("pathdeformprogress"_str, [&](SceneAnimationTrack track) {
+        node.SetPathDeformProgressAnimation(rstd::move(track));
+    });
 }
 
 void owe::AssignCameraFieldAnimations(SceneLayerBuildContext& context, SceneNode& node,
