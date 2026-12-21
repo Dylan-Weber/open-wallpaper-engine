@@ -1312,6 +1312,62 @@ TEST(SceneDynamicLayer, CreatesModelAssetsAndConfigurations) {
     EXPECT_FLOAT_EQ(creator->Translate().x(), 37.0f);
 }
 
+// A model none of whose materials build (as Wallpaper Engine's December 2026 update did to every lit
+// model) is drawn as nothing, but stays a layer: scripts that get it keep a live layer, and its
+// children keep it as their parent.
+TEST(SceneModelParsing, AModelWithoutMaterialsKeepsItsChildrenAndTheirScripts) {
+    using namespace rstd::prelude;
+    auto document = owe::wpscene::ParseSceneDocumentJson(R"JSON({
+        "camera": {},
+        "general": {"orthogonalprojection": {"width": 1920, "height": 1080}},
+        "objects": [
+            {"id": 1, "name": "Broken", "model": "models/editor/camera/camera.mdl", "origin": "7 0 0"},
+            {"id": 2, "name": "Child", "parent": 1, "origin": {
+                "value": "0 0 0",
+                "script": "export function update(value) { return new Vec3(thisScene.getLayer('Broken').origin.x + 5, 0, 0); }"
+            }}
+        ]
+    })JSON"_str,
+                                                         owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    auto temporary = rstd::fs::TempDir::make("owe-model-without-materials"_str).unwrap();
+    auto root      = rstd::path::PathBuf::from(temporary.path().as_os_str().to_os_string());
+    ASSERT_TRUE(rstd::fs::create_dir(root.join("materials"_str).as_path()).is_ok());
+    ASSERT_TRUE(rstd::fs::create_dir(root.join("materials/models"_str).as_path()).is_ok());
+    ASSERT_TRUE(
+        rstd::fs::create_dir(root.join("materials/models/editorcamera"_str).as_path()).is_ok());
+    ASSERT_TRUE(rstd::fs::write(
+                    root.join("materials/models/editorcamera/editorcamera.json"_str).as_path(),
+                    R"({"passes":[{"shader":"owe-no-such-shader"}]})"_bytes)
+                    .is_ok());
+    auto local = owe::fs::make_physical_fs(temporary.path());
+    ASSERT_TRUE(local.is_ok());
+    auto vfs = Box<owe::fs::VFS>::make();
+    ASSERT_TRUE(vfs->mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    ASSERT_TRUE(vfs->mount("/assets"_str, rstd::move(local).unwrap()).is_ok());
+    wavsen::audio::SoundManager sound;
+    owe::SceneParser            parser;
+    auto                        parsed =
+        parser.Parse("model-without-materials"_str,
+                     ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+                     mut_ref<owe::fs::VFS>::from_raw_parts(vfs.get()),
+                     mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto scene = rstd::move(parsed).unwrap();
+    scene.scene->InstallExtension(rstd::move(vfs));
+    auto* broken = scene.scene->RootMut()->FindByName("Broken"_str);
+    auto* child  = scene.scene->RootMut()->FindByName("Child"_str);
+    ASSERT_NE(broken, nullptr);
+    ASSERT_NE(child, nullptr);
+    EXPECT_EQ(broken->Mesh(), nullptr);
+    EXPECT_EQ(child->Parent(), broken);
+    owe::script::TickSceneScripts(*scene.scene, owe::script::FrameInputs {});
+    EXPECT_FLOAT_EQ(child->Translate().x(), 12.0f);
+}
+
 TEST(SceneDynamicLayer, CreatesUnregisteredParticleWithoutInitialParticles) {
     using namespace rstd::prelude;
     auto document = owe::wpscene::ParseSceneDocumentJson(R"JSON({
