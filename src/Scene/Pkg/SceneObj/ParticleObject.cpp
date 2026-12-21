@@ -138,6 +138,13 @@ auto Emitter::clone() const -> Emitter {
     out.max_periodic_delay    = max_periodic_delay;
     out.min_periodic_duration = min_periodic_duration;
     out.max_periodic_duration = max_periodic_duration;
+    out.path_start            = path_start;
+    out.path_end              = path_end;
+    out.path_exponent         = path_exponent;
+    out.path_sequence_count   = path_sequence_count;
+    out.path_direction        = path_direction;
+    out.path_sequential       = path_sequential;
+    out.path_mirror           = path_mirror;
     return out;
 }
 
@@ -166,6 +173,34 @@ bool Emitter::FromJson(const owe::Json& json) {
     owe::GetJsonValue(json, "maxperiodicdelay"_str, max_periodic_delay, false);
     owe::GetJsonValue(json, "minperiodicduration"_str, min_periodic_duration, false);
     owe::GetJsonValue(json, "maxperiodicduration"_str, max_periodic_duration, false);
+
+    // layerpath's own settings, as wallpaper64.exe reads them (FUN_1401daaa0 @1401dc003)
+    owe::GetJsonValue(json, "start"_str, path_start, false);
+    owe::GetJsonValue(json, "end"_str, path_end, false);
+    path_start = rstd::cmp::min(rstd::cmp::max(path_start, 0.0f), 1.0f);
+    path_end   = rstd::cmp::min(rstd::cmp::max(path_end, 0.0f), 1.0f);
+    owe::GetJsonValue(json, "exponent"_str, path_exponent, false);
+    path_exponent = rstd::cmp::max(path_exponent, 0.0001f);
+    owe::GetJsonValue(json, "sequencecount"_str, path_sequence_count, false);
+    path_sequence_count = rstd::cmp::max(path_sequence_count, 1.0f);
+    owe::GetJsonValue(json, "direction"_str, path_direction, false);
+    {
+        const double length = static_cast<double>(path_direction[usize()]) * path_direction[usize()] +
+                              static_cast<double>(path_direction[usize(1)]) * path_direction[usize(1)] +
+                              static_cast<double>(path_direction[usize(2)]) * path_direction[usize(2)];
+        if (length > 1.19e-7) {
+            const float scale = static_cast<float>(1.0 / f64(length).sqrt().to_primitive());
+            for (usize axis {}; axis < usize(3); ++axis) path_direction[axis] *= scale;
+        } else {
+            path_direction = { 1.0f, 0.0f, 0.0f };
+        }
+    }
+    owe::GetJsonValue(json, "sequential"_str, path_sequential, false);
+    {
+        String limit;
+        owe::GetJsonValue(json, "limitbehavior"_str, limit, false);
+        path_mirror = limit == "mirror"_str;
+    }
 
     if (controlpoint >= i32(8)) rstd_error("wrong controlpoint {}", controlpoint);
     controlpoint = controlpoint % i32(8); // limited to 0-7
@@ -383,6 +418,7 @@ ParticleObject ParticleObject::Clone() const {
     out.parent           = parent;
     out.attachment       = attachment.clone();
     out.dependencies     = dependencies.clone();
+    out.path_layer       = path_layer;
     out.instance         = instance.clone();
     out.particlesrc      = particlesrc.clone();
     out.controlpoint     = controlpoint;
@@ -423,6 +459,10 @@ bool ParticleObject::FromJson(const owe::Json& json, fs::VFS& vfs, SceneVersion 
                 owe::GetJsonValue(item, "type"_str, kind, false);
                 owe::GetJsonValue(item, "id"_str, id, false);
                 if (kind == "emitterimage"_str) emitterimage_layer = Some(id);
+                // only a path dependency of index 0 is used (FUN_140200e80)
+                i32 index { 0 };
+                owe::GetJsonValue(item, "index"_str, index, false);
+                if (kind == "path"_str && index == i32(0)) path_layer = Some(id);
             }
         }
     }

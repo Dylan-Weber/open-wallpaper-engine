@@ -96,6 +96,17 @@ public:
     float           max_periodic_delay { 0.0f };
     float           min_periodic_duration { 0.0f };
     float           max_periodic_duration { 0.0f };
+
+    // layerpath (Wallpaper Engine 2.9): where along the path object the particles are born
+    float           path_start { 0.0f };
+    float           path_end { 1.0f };
+    float           path_exponent { 1.0f };
+    float           path_sequence_count { 32.0f };
+    // relative to the tangent, the side and the depth of the path
+    array<float, 3> path_direction { 1.0f, 0.0f, 0.0f };
+    bool            path_sequential { false };
+    // limitbehavior "mirror": a sequence turns back at its end instead of starting over
+    bool            path_mirror { false };
 };
 
 class ParticleChild;
@@ -232,6 +243,9 @@ public:
     Vec<i32> dependencies;
     // the image layer a layerimage emitter emits from (a dependency of type emitterimage)
     Option<i32>     emitterimage_layer;
+    // the path object a layerpath, movementpath or forcepath element follows (a dependency of
+    // type path, index 0)
+    Option<i32>     path_layer;
     owe::Json       instance;
     owe::Json       particlesrc;                       // PKGV0001+; always null in corpus
     array<float, 3> controlpoint { 0.0f, 0.0f, 0.0f }; // PKGV0019+

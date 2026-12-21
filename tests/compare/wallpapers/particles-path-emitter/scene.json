@@ -1,0 +1,178 @@
+{
+  "camera": {
+    "center": "0 0 0",
+    "eye": "0 0 1",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0 0 0",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "camerashake": false,
+    "bloom": false,
+    "hdr": false,
+    "zoom": 1.0,
+    "ambientcolor": "0.3 0.3 0.3",
+    "skylightcolor": "0.3 0.3 0.3"
+  },
+  "objects": [
+    {
+      "name": "S path",
+      "origin": "480 540 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-330 -300 0",
+            "mode": 1,
+            "outgoing": "260 0 0"
+          },
+          {
+            "id": 2,
+            "position": "0 0 0",
+            "mode": 0
+          },
+          {
+            "id": 3,
+            "position": "130 200 0",
+            "mode": 2,
+            "incoming": "-120 0 0",
+            "outgoing": "0 160 0"
+          },
+          {
+            "id": 4,
+            "position": "330 300 0",
+            "mode": 3
+          }
+        ]
+      },
+      "id": 1,
+      "visible": true
+    },
+    {
+      "name": "loop path",
+      "origin": "1300 560 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": true,
+        "points": [
+          {
+            "id": 1,
+            "position": "-220 -180 0",
+            "mode": 0
+          },
+          {
+            "id": 2,
+            "position": "220 -180 0",
+            "mode": 0
+          },
+          {
+            "id": 3,
+            "position": "220 180 0",
+            "mode": 0
+          },
+          {
+            "id": 4,
+            "position": "-220 180 0",
+            "mode": 0
+          }
+        ]
+      },
+      "id": 2,
+      "visible": true
+    },
+    {
+      "name": "zigzag path",
+      "origin": "1650 260 0",
+      "angles": "0 0 0.349066",
+      "scale": "1.2 1.2 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-100 100 0",
+            "mode": 3
+          },
+          {
+            "id": 2,
+            "position": "100 40 0",
+            "mode": 3
+          },
+          {
+            "id": 3,
+            "position": "-100 -40 0",
+            "mode": 3
+          },
+          {
+            "id": 4,
+            "position": "100 -100 0",
+            "mode": 3
+          }
+        ]
+      },
+      "id": 3,
+      "visible": true
+    },
+    {
+      "name": "S dots",
+      "particle": "particles/s.json",
+      "origin": "300 100 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 1,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 4
+    },
+    {
+      "name": "loop dots",
+      "particle": "particles/loop.json",
+      "origin": "900 300 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 2,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 5
+    },
+    {
+      "name": "zigzag dots",
+      "particle": "particles/zigzag.json",
+      "origin": "20 20 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 3,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 6
+    }
+  ],
+  "version": 1
+}

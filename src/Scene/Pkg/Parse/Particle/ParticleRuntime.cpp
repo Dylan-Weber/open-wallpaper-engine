@@ -429,6 +429,16 @@ ParticleSubSystem::ParticleSubSystem(Scene& scene, Arc<SceneMesh> mesh, u32 max_
 
 ParticleSubSystem::~ParticleSubSystem() = default;
 
+auto ParticleSubSystem::PathMotionKey() -> particle::ParticleAttributeKey<PathMotionAttribute> {
+    if (m_path_motion_key.is_none()) {
+        auto result = m_schema_builder.Register<PathMotionAttribute>(
+            "path_motion"_str, "we.path"_str, PathMotionState {});
+        if (result.is_err()) rstd::panic { "failed to register path motion attribute" };
+        m_path_motion_key = Some(result.unwrap());
+    }
+    return *m_path_motion_key;
+}
+
 void ParticleSubSystem::Finalize() {
     if (m_system.is_some()) return;
     if (m_world_space) m_spawn_pipeline.EnableWorldSpace();

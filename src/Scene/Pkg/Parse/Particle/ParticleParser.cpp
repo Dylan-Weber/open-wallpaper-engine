@@ -2676,6 +2676,29 @@ ParticleParser::GenEmitter(const wpscene::Emitter& wpe, ParticleSubSystem& subsy
         image.source         = rstd::move(layer_image);
         return Box<dyn<particle::ParticleEmitterProgram>>::make(
             LayerImageEmitterProgram(subsystem.SpawnPipeline(), rstd::move(image), emitter_index));
+    } else if (wpe.name == "layerpath"_str && subsystem.PathSource().is_some()) {
+        ParticleLayerPathEmitterArgs layer_path;
+        layer_path.emit_speed     = wpe.rate;
+        layer_path.one_per_frame  = wpe.flags[wpscene::Emitter::FlagEnum::one_per_frame];
+        layer_path.instantaneous  = wpe.instantaneous;
+        layer_path.duration       = wpe.duration;
+        layer_path.controlpoint   = wpe.controlpoint;
+        layer_path.timing         = ParticleEmitterTiming::From(wpe);
+        layer_path.audio_response = audio_response;
+        layer_path.start          = wpe.path_start;
+        layer_path.end            = wpe.path_end;
+        layer_path.exponent       = wpe.path_exponent;
+        layer_path.sequence_count = wpe.path_sequence_count;
+        layer_path.sequential     = wpe.path_sequential;
+        layer_path.mirror         = wpe.path_mirror;
+        layer_path.min_speed      = wpe.speedmin;
+        // the file's speedmax is the top of the range
+        layer_path.max_speed      = wpe.speedmax;
+        layer_path.direction      = wpe.path_direction;
+        layer_path.source         = Some((*subsystem.PathSource()).clone());
+        layer_path.motion         = subsystem.PathMotionKey();
+        return Box<dyn<particle::ParticleEmitterProgram>>::make(
+            LayerPathEmitterProgram(subsystem.SpawnPipeline(), rstd::move(layer_path), emitter_index));
     } else if (wpe.name == "sphererandom"_str) {
         ParticleSphereEmitterArgs sphere;
         sphere.emit_speed     = wpe.rate;
