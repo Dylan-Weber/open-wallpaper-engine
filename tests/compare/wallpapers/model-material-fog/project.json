@@ -1,0 +1,9 @@
+{
+  "title": "wpe-test generic4 MATERIALFOG",
+  "type": "scene",
+  "file": "scene.json",
+  "version": 1,
+  "general": {
+    "properties": {}
+  }
+}
