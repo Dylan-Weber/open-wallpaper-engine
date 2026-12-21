@@ -348,6 +348,9 @@ bool RegisterRuntimePuppetUniformSources(Scene&, SceneLayerResources&, slice<Arc
 // The layer of a mesh a script built (thisScene.createModelData + createLayer({model})).
 auto InstantiateScriptModel(SceneParseContext&, SceneNode*, const script::ModelData&)
     -> Option<Arc<SceneNode>>;
+// The same layer, not attached, for a context that attaches it itself (a layer a script makes after init)
+auto BuildScriptModelLayer(SceneLayerBuildContext&, const script::ModelData&, i32 id)
+    -> Option<SceneLayerNodeDraft>;
 void ParseTextObj(SceneLayerBuildContext&, wpscene::TextObject&);
 
 struct ExpandedSceneObjects {

@@ -464,6 +464,19 @@ struct RuntimeLayerFactory {
         return Commit(context, *parent, rstd::move(built));
     }
 
+    // the layer of a mesh a script built (createLayer({model})) once the scene runs
+    auto InstantiateModel(SceneNode* owner, const script::ModelData& model)
+        -> Option<Arc<SceneNode>> {
+        auto vfs = scene->ExtensionMut<fs::VFS>();
+        if (vfs.is_none()) return None();
+        SceneLayerBuildContext context(*scene, **vfs, resources.clone());
+        PrepareContext(context);
+        auto* parent = owner && owner->Parent() ? owner->Parent() : scene->RootMut().as_raw_ptr();
+        auto  built  = BuildScriptModelLayer(context, model, NextObjectId());
+        if (built.is_some()) (*built->node)->ID() = i32(-1);
+        return Commit(context, *parent, rstd::move(built));
+    }
+
     auto InstantiateImageAsset(SceneNode& parent, ref<str> asset) -> Option<Arc<SceneNode>> {
         auto vfs = scene->ExtensionMut<fs::VFS>();
         if (vfs.is_none()) return None();
@@ -595,6 +608,10 @@ void InstallRuntimeLayerFactory(SceneParseContext&                context,
     (**scripts).runtime().SetLayerFactory(script::JsRuntime::LayerFactory::make(
         [factory = factory.clone()](SceneNode* owner, script::LayerAssetReference request) mutable {
             return factory->operator()(owner, request);
+        }));
+    (**scripts).runtime().SetModelLayerFactory(script::JsRuntime::ModelLayerFactory::make(
+        [factory = factory.clone()](SceneNode* owner, const script::ModelData& model) {
+            return factory->InstantiateModel(owner, model);
         }));
     (**scripts).runtime().SetLayerConfigFactory(script::JsRuntime::LayerConfigFactory::make(
         [factory = rstd::move(factory)](SceneNode* owner, Json config) {

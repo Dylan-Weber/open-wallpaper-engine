@@ -256,6 +256,8 @@ struct ModelShapeData {
 
 struct ModelData {
     String              name;
+    // the layer id the script asked for (createLayer({id})), which getLayerByID finds it by
+    Option<i32>         layer_id;
     Vec<ModelShapeData> shapes;
 };
 

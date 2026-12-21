@@ -3236,10 +3236,19 @@ JSValue CreateModelLayer(JSContext* ctx, JSValueConst config, JSValueConst model
         }
     }
     JS_FreeValue(ctx, name);
+    binding.data.layer_id = None();
+    JSValue layer_id      = JS_GetPropertyStr(ctx, config, "id");
+    if (JS_IsNumber(layer_id)) {
+        int32_t wanted {};
+        if (JS_ToInt32(ctx, &wanted, layer_id) == 0 && wanted >= 0) binding.data.layer_id = Some(i32(wanted));
+    }
+    JS_FreeValue(ctx, layer_id);
     auto created = (**host->model_layer_factory)(fs->m_impl->node, binding.data);
     if (created.is_none()) return JS_ThrowReferenceError(ctx, "createLayer model is unavailable");
     owe::SceneNode* node = (*created).as_ptr();
     binding.node         = node;
+    if (binding.data.layer_id.is_some() && host->scene)
+        (void)host->scene->RegisterNode(*node, Some(owe::WallpaperLayerId { .value = *binding.data.layer_id }));
     (void)host->script_layers.insert(node);
     if (host->scene)
         (void)host->scene->SetNodeVisible(*node, true);

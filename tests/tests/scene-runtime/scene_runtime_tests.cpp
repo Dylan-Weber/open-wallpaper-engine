@@ -3925,6 +3925,72 @@ TEST(SceneParserScript, ScriptBuiltModelBecomesAMeshLayerWhoseVerticesItRewrites
     std::filesystem::remove_all(dir);
 }
 
+// A layer of a script-built mesh can be made after init too (a timer or update): the 2.9 quick effects build their depth
+// mesh and fog ground from setTimeout(..., 0) callbacks, which found "createLayer model is unavailable".
+TEST(SceneParserScript, ScriptBuiltModelLayerCanBeCreatedAfterInit) {
+    const auto dir = std::filesystem::temp_directory_path() / "owe-script-model-late";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "materials");
+    std::ofstream(dir / "materials/mesh.json") << R"({"passes": [{"shader": "genericimage2",
+        "blending": "translucent", "textures": ["gradient/gradient_rainbow"]}]})";
+
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        R"JSON({
+            "camera": {},
+            "general": {},
+            "objects": [
+                {
+                    "id": 90,
+                    "name": "Controller",
+                    "visible": {
+                        "value": true,
+                        "script": "const material = engine.registerAsset('materials/mesh.json'); export function init(value) { const v = new Float32Array(32); for (let i = 0; i < 4; ++i) { v[i * 8] = i; v[i * 8 + 7] = i; } const data = thisScene.createModelData({boundingBoxMins: new Vec3(-1, -1, -1), boundingBoxMaxs: new Vec3(5, 5, 5), shapes: [{vertexBuffer: v, indexBuffer: new Uint16Array([0, 1, 2, 0, 2, 3]), vertexFormat: [IModelData.POSITION, IModelData.NORMAL, IModelData.UV], material: material}]}); engine.setTimeout(() => { const layer = thisScene.createLayer({name: 'late', id: 4242, model: data}); layer.origin = new Vec3(10, 20, 0); thisScene.getLayerByID('4242').origin = new Vec3(30, 40, 0); }, 0); return value; } export function update(value) { return value; }"
+                    }
+                }
+            ]
+        })JSON"_str,
+        owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    auto own =
+        owe::fs::make_physical_fs(owe::fs::Path(rstd::cppstd::as_str(dir.string()).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    ASSERT_TRUE(own.is_ok());
+    // the loader keeps the VFS in the scene, where layers made at run time read it
+    auto vfs_box = Box<owe::fs::VFS>::make();
+    auto& vfs    = *vfs_box;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap_unchecked()).is_ok());
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(own).unwrap_unchecked()).is_ok());
+
+    wavsen::audio::SoundManager sound_manager;
+    owe::SceneParser            parser;
+    auto                        parsed = parser.Parse(
+        "script-model-late"_str,
+        ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+        mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+        mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound_manager)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto scene = rstd::move(parsed).unwrap();
+    scene.scene->InstallExtension(rstd::move(vfs_box));
+
+    EXPECT_EQ(scene.scene->RootMut()->FindByName("late"_str), nullptr);
+    owe::script::TickSceneScripts(*scene.scene, owe::script::FrameInputs {});
+    auto late = scene.scene->RootMut()->FindByName("late"_str);
+    ASSERT_NE(late, nullptr);
+    EXPECT_TRUE(late->Visible());
+    // the id the script gave it finds it again (getLayerByID('4242') moved it)
+    EXPECT_EQ(late->ID(), i32(4242));
+    EXPECT_FLOAT_EQ(late->Translate().x(), 30.0f);
+    EXPECT_FLOAT_EQ(late->Translate().y(), 40.0f);
+    ASSERT_TRUE(late->Mesh());
+    ASSERT_EQ(late->Mesh()->Submeshes().len(), usize(1));
+    EXPECT_EQ(late->Mesh()->Submeshes()[usize()].vertex_arrays[usize()].VertexCount(), usize(4));
+
+    std::filesystem::remove_all(dir);
+}
+
 TEST(SceneParserScript, ScriptModelDataIsReplacedAndDestroyedAndLayersAreFoundById) {
     const auto dir = std::filesystem::temp_directory_path() / "owe-script-model-data-replace";
     std::filesystem::remove_all(dir);
