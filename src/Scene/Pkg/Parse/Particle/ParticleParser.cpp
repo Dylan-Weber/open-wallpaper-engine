@@ -1135,9 +1135,12 @@ struct ControlPointForce {
 
     // positional offset from the center of the control point.
     array<float, 3> origin { 0.0f, 0.0f, 0.0f };
+    // 2.9's maxdownwardspeed (controlpointattract): no particle falls faster than this (0: no limit)
+    float max_downward_speed { 0.0f };
 
     static auto ReadFromJson(const Json& j) {
         ControlPointForce v;
+        owe::GetJsonValue(j, "maxdownwardspeed"_str, v.max_downward_speed, false);
         owe::GetJsonValue(j, "controlpoint"_str, v.controlpoint, false);
         if (v.controlpoint >= i32(8)) rstd_error("wrong contropoint index {}", v.controlpoint);
         v.controlpoint %= i32(8);
@@ -1249,6 +1252,8 @@ struct MovementOperator {
     float                                                     drag {};
     Eigen::Vector3d                                           gravity;
     ParticleInstanceModifiers                                 modifiers;
+    // 2.9's gravityspeedlimit: gravity does not push a particle's speed along it past this (0: no limit)
+    float                                                     gravity_speed_limit {};
     particle::ParticleWriteIndex<particle::VelocityAttribute> velocity;
 
     void Compile(particle::ParticleViewCompiler& compiler) {
@@ -1267,9 +1272,18 @@ struct MovementOperator {
         // particle stops at speed / (drag x 0.503, 0.818, 1) at 15, 30, 60 fps).
         const double keep = 1.0 - rstd::cmp::min(double(drag) * context.delta2.to_primitive(), 1.0);
         for (auto slot : context.slots) {
-            const Eigen::Vector3d pulled =
-                velocities[slot.index].cast<double>() +
+            const Eigen::Vector3d before = velocities[slot.index].cast<double>();
+            const Eigen::Vector3d pull =
                 speed * (frame->world_space ? frame->local_from_world_dir * gravity : gravity) * delta;
+            Eigen::Vector3d pulled = before + pull;
+            if (gravity_speed_limit > 0.0f && pull.squaredNorm() > 0.0) {
+                const Eigen::Vector3d direction = pull.normalized();
+                const double          limit     = double(gravity_speed_limit);
+                const double          along     = pulled.dot(direction);
+                // only the speed gravity added is limited: one already past the limit keeps what it had
+                const double allowed = rstd::cmp::max(limit, before.dot(direction));
+                if (along > allowed) pulled -= direction * (along - allowed);
+            }
             positions[slot.index] = (positions[slot.index].cast<double>() + pulled * delta).cast<float>();
             velocities[slot.index] = (pulled * keep).cast<float>();
         }
@@ -1977,6 +1991,8 @@ struct ControlPointAttractOperator {
             controlpoint.basis * Eigen::Vector3f { config.origin.data() }.cast<double>();
         auto delta = context.delta.to_primitive();
         for (auto slot : context.slots) {
+            if (config.max_downward_speed > 0.0f && velocities[slot.index].y() < -config.max_downward_speed)
+                velocities[slot.index].y() = -config.max_downward_speed;
             Eigen::Vector3d difference = offset - positions[slot.index].cast<double>();
             auto            distance   = difference.norm();
             if (distance <= 0.0 || distance >= config.threshold) continue;
@@ -2439,11 +2455,14 @@ ParticleParser::GenOperator(const Json& wpj, ParticleInstanceModifiers modifiers
             array<float, 3> gravity { 0.0f, 0.0f, 0.0f };
             owe::GetJsonValue(wpj, "drag"_str, drag, false);
             owe::GetJsonValue(wpj, "gravity"_str, gravity, false);
+            float gravity_speed_limit { 0.0f };
+            owe::GetJsonValue(wpj, "gravityspeedlimit"_str, gravity_speed_limit, false);
             return Box<dyn<particle::ParticleUpdateProgram>>::make(MovementOperator {
-                .attributes = attributes,
-                .drag       = drag,
-                .gravity    = Vector3f(gravity.data()).cast<double>(),
-                .modifiers  = modifiers.Clone(),
+                .attributes          = attributes,
+                .drag                = drag,
+                .gravity             = Vector3f(gravity.data()).cast<double>(),
+                .modifiers           = modifiers.Clone(),
+                .gravity_speed_limit = gravity_speed_limit,
             });
         } else if (name == "angularmovement"_str) {
             float           drag { 0.0f };
