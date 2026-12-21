@@ -1,0 +1,88 @@
+{
+  "material": "materials/particle/halo.json",
+  "maxcount": 29,
+  "starttime": 0,
+  "flags": 0,
+  "controlpoint": [
+    {
+      "id": 0,
+      "flags": 0,
+      "offset": "-280 230 0"
+    },
+    {
+      "id": 1,
+      "flags": 0,
+      "offset": "280 230 0"
+    }
+  ],
+  "emitter": [
+    {
+      "id": 1,
+      "name": "boxrandom",
+      "distancemin": "0 0 0",
+      "distancemax": "0 0 0",
+      "directions": "1 1 0",
+      "origin": "0 0 0",
+      "rate": 0,
+      "instantaneous": 19,
+      "speedmin": 0,
+      "speedmax": 0
+    }
+  ],
+  "initializer": [
+    {
+      "id": 2,
+      "name": "lifetimerandom",
+      "min": 100000,
+      "max": 100000
+    },
+    {
+      "id": 3,
+      "name": "sizerandom",
+      "min": 26,
+      "max": 26
+    },
+    {
+      "id": 4,
+      "name": "colorrandom",
+      "min": "120 255 100",
+      "max": "120 255 100"
+    },
+    {
+      "id": 5,
+      "name": "alpharandom",
+      "min": 1.0,
+      "max": 1.0
+    },
+    {
+      "name": "mapsequencebetweencontrolpoints",
+      "controlpointstart": 0,
+      "controlpointend": 1,
+      "count": 19,
+      "id": 10
+    }
+  ],
+  "operator": [
+    {
+      "id": 5,
+      "name": "movement",
+      "drag": 0,
+      "gravity": "0 0 0"
+    },
+    {
+      "name": "forcepath",
+      "strength": 0,
+      "attraction": 12,
+      "damping": 7,
+      "start": 0.4,
+      "end": 0.6,
+      "id": 6
+    }
+  ],
+  "renderer": [
+    {
+      "id": 90,
+      "name": "sprite"
+    }
+  ]
+}

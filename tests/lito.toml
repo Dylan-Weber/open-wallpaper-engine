@@ -78,6 +78,7 @@ sources = [
 name = "scene-runtime-tests"
 sources = [
   "tests/main.cpp",
+  "tests/scene-runtime/particle_forcepath_tests.cpp",
   "tests/scene-runtime/host_callback_tests.cpp",
   "tests/scene-runtime/timer_tests.cpp",
   "tests/scene-runtime/particle_system_tests.cpp",

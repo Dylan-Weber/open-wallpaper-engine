@@ -1,0 +1,214 @@
+{
+  "camera": {
+    "center": "0 0 0",
+    "eye": "0 0 1",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0 0 0",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "camerashake": false,
+    "bloom": false,
+    "hdr": false,
+    "zoom": 1.0,
+    "ambientcolor": "0.3 0.3 0.3",
+    "skylightcolor": "0.3 0.3 0.3"
+  },
+  "objects": [
+    {
+      "name": "path left",
+      "origin": "320 760 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-250 -60 0",
+            "mode": 1,
+            "outgoing": "110 0 0"
+          },
+          {
+            "id": 2,
+            "position": "0 40 0",
+            "mode": 0
+          },
+          {
+            "id": 3,
+            "position": "250 -60 0",
+            "mode": 1,
+            "outgoing": "110 0 0"
+          }
+        ]
+      },
+      "id": 1,
+      "visible": true
+    },
+    {
+      "name": "trail left",
+      "particle": "particles/trail.json",
+      "origin": "320 760 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 1,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 2
+    },
+    {
+      "name": "left",
+      "particle": "particles/left.json",
+      "origin": "320 760 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 1,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 3
+    },
+    {
+      "name": "path middle",
+      "origin": "960 760 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-250 -60 0",
+            "mode": 1,
+            "outgoing": "110 0 0"
+          },
+          {
+            "id": 2,
+            "position": "0 40 0",
+            "mode": 0
+          },
+          {
+            "id": 3,
+            "position": "250 -60 0",
+            "mode": 1,
+            "outgoing": "110 0 0"
+          }
+        ]
+      },
+      "id": 4,
+      "visible": true
+    },
+    {
+      "name": "trail middle",
+      "particle": "particles/trail.json",
+      "origin": "960 760 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 4,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 5
+    },
+    {
+      "name": "middle",
+      "particle": "particles/middle.json",
+      "origin": "960 760 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 4,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 6
+    },
+    {
+      "name": "path right",
+      "origin": "1600 760 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-250 -60 0",
+            "mode": 1,
+            "outgoing": "110 0 0"
+          },
+          {
+            "id": 2,
+            "position": "0 40 0",
+            "mode": 0
+          },
+          {
+            "id": 3,
+            "position": "250 -60 0",
+            "mode": 1,
+            "outgoing": "110 0 0"
+          }
+        ]
+      },
+      "id": 7,
+      "visible": true
+    },
+    {
+      "name": "trail right",
+      "particle": "particles/trail.json",
+      "origin": "1600 760 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 7,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 8
+    },
+    {
+      "name": "right",
+      "particle": "particles/right.json",
+      "origin": "1600 760 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 7,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 9
+    }
+  ],
+  "version": 1
+}

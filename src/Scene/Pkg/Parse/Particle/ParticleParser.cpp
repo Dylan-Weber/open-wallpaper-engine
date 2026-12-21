@@ -14,6 +14,7 @@ import wescene.utils;
 import wescene.scene;
 import wescene.particle;
 import wescene.particle.program;
+import wescene.path;
 
 using namespace rstd::prelude;
 using namespace owe;
@@ -1276,6 +1277,82 @@ struct MovementOperator {
     }
 };
 
+// forcepath, "Force along path" (PATHS_2_9.md section 4): a force on the velocity of every particle within the
+// radius of the path: along the path's direction there, towards the nearest point (more the farther away), and
+// against the velocity. The movement operator moves the particle.
+struct ForcePathSettings {
+    float strength { 10.0f };
+    float attraction { 10.0f };
+    float damping {};
+    // 0 reaches everywhere
+    float radius {};
+    float start { 0.0f };
+    float end { 1.0f };
+
+    static auto FromJson(const Json& json) -> ForcePathSettings {
+        ForcePathSettings value;
+        owe::GetJsonValue(json, "strength"_str, value.strength, false);
+        owe::GetJsonValue(json, "attraction"_str, value.attraction, false);
+        owe::GetJsonValue(json, "damping"_str, value.damping, false);
+        owe::GetJsonValue(json, "radius"_str, value.radius, false);
+        owe::GetJsonValue(json, "start"_str, value.start, false);
+        owe::GetJsonValue(json, "end"_str, value.end, false);
+        value.damping = rstd::cmp::max(value.damping, 0.0f);
+        value.radius  = rstd::cmp::max(value.radius, 0.0f);
+        value.start   = rstd::cmp::min(rstd::cmp::max(value.start, 0.0f), 1.0f);
+        value.end     = rstd::cmp::min(rstd::cmp::max(value.end, 0.0f), 1.0f);
+        return value;
+    }
+};
+
+struct ForcePathOperator {
+    ParticleAttributes                                        attributes;
+    ForcePathSettings                                         config;
+    particle::ParticleWriteIndex<particle::VelocityAttribute> velocity;
+
+    void Compile(particle::ParticleViewCompiler& compiler) {
+        compiler.ReadBase(attributes.position);
+        velocity = compiler.Write(attributes.velocity);
+    }
+
+    void Update(particle::ParticleUpdateContext& context) {
+        auto        frame         = ParticleFrameFrom(context.frame);
+        const auto& source_option = frame->subsystem->PathSource();
+        // without a path to be drawn to the operator does nothing
+        if (source_option.is_none()) return;
+        const auto& source = **source_option;
+        const auto& curve  = *source.curve;
+        if (! curve.Valid()) return;
+
+        const Eigen::Matrix4f space = source.SimulationMatrix(*frame);
+        // a range from the end back to the start pushes the other way along the path
+        const float sign  = config.start > config.end ? -1.0f : 1.0f;
+        const float low   = rstd::cmp::min(config.start, config.end);
+        const float high  = rstd::cmp::max(config.start, config.end);
+        // [I] the operator is given two time factors, which are the frame's time in normal play
+        const float dt        = static_cast<float>(context.delta.to_primitive());
+        auto        positions = context.view.Positions();
+        auto        velocities = context.view.Write(velocity);
+        for (auto slot : context.slots) {
+            const Eigen::Vector3f position = positions[slot.index];
+            auto                  nearest  = curve.Nearest(space, position, low, high);
+            if (nearest.is_none()) continue;
+            const Eigen::Vector3f toward = (*nearest).position - position;
+            float                 falloff { 1.0f };
+            if (config.radius > 0.0f) {
+                const float distance = toward.norm();
+                if (distance >= config.radius) continue;
+                falloff = 1.0f - distance / config.radius;
+            }
+            const Eigen::Vector3f v = velocities[slot.index];
+            const Eigen::Vector3f changed =
+                v + (((*nearest).tangent * (sign * config.strength) + toward * config.attraction - v * config.damping) *
+                     (dt * falloff));
+            if (changed.allFinite()) velocities[slot.index] = changed;
+        }
+    }
+};
+
 struct AngularMovementOperator {
     ParticleAttributes                                               attributes;
     float                                                            drag {};
@@ -2444,6 +2521,13 @@ ParticleParser::GenOperator(const Json& wpj, ParticleInstanceModifiers modifiers
                 .drag       = drag,
                 .gravity    = Vector3f(gravity.data()).cast<double>(),
                 .modifiers  = modifiers.Clone(),
+            });
+        } else if (name == "forcepath"_str) {
+            // without a path to be drawn to the operator does nothing
+            if (subsystem.PathSource().is_none()) break;
+            return Box<dyn<particle::ParticleUpdateProgram>>::make(ForcePathOperator {
+                .attributes = attributes,
+                .config     = ForcePathSettings::FromJson(wpj),
             });
         } else if (name == "angularmovement"_str) {
             float           drag { 0.0f };
