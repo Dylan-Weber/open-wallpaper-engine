@@ -699,7 +699,8 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
                 }
 
                 for (const auto& cmd : wpeffobj.commands) {
-                    if (cmd.command != "copy"_str) {
+                    const bool swap = cmd.command == "swap"_str;
+                    if (cmd.command != "copy"_str && ! swap) {
                         rstd_error("Unknown effect command: {}", cmd.command);
                         continue;
                     }
@@ -716,7 +717,7 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
                     auto command_source = cmd.source == "previous"_str
                                               ? SceneEffectTarget::LayerPrevious()
                                               : SceneEffectTarget::Named((**source).as_str());
-                    effect->commands.push({ .cmd      = SceneImageEffect::CmdType::Copy,
+                    effect->commands.push({ .cmd      = swap ? SceneImageEffect::CmdType::Swap : SceneImageEffect::CmdType::Copy,
                                             .dst      = rstd::move(command_target),
                                             .src      = rstd::move(command_source),
                                             .afterpos = cmd.afterpos });

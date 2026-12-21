@@ -121,6 +121,53 @@ TEST(MaterialParser, ShaderKeysAreCaseSensitiveAndPrecedeUniformShorthand) {
     }
 }
 
+// 2.9's fluid simulation ends its pass list with two "swap" commands (the velocity and dye targets trade places for
+// the next frame); owe knew only "copy" and logged "Unknown effect command: swap" for each.
+TEST(MaterialParser, AnEffectsSwapCommandsAreKept) {
+    auto document = owe::wpscene::ParseSceneDocumentJson(R"({
+        "camera": {}, "general": {},
+        "objects": [
+            {"id": 1, "name": "fluid", "visible": true, "image": "models/util/solidlayer.json",
+             "effects": [{"file": "effects/fluidsimulation/effect.json", "visible": true, "passes": [{}]}]}
+        ]
+    })"_str,
+                                                         owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    // the effect's own files, as a wallpaper carries them
+    auto effect_assets = owe::fs::make_physical_fs(owe::fs::Path(rstd::cppstd::as_str(
+        std::string(WAYWALLEN_ASSETS_DIR) + "/effects/fluidsimulation").unwrap()));
+    ASSERT_TRUE(effect_assets.is_ok());
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(effect_assets).unwrap()).is_ok());
+    wavsen::audio::SoundManager sound_manager;
+    owe::SceneParser            parser;
+    auto                        parsed = parser.Parse(
+        "effect-swap-commands"_str,
+        ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+        mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+        mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound_manager)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto scene = rstd::move(parsed).unwrap();
+    auto node  = scene.scene->RootMut()->FindByName("fluid"_str);
+    ASSERT_NE(node, nullptr);
+    ASSERT_TRUE(node->HasLayer());
+    auto& layer = node->Layer();
+    layer->ResolveEffect(*scene.scene->DefaultEffectMesh(), "effect"_str);
+    ASSERT_FALSE(layer->ResolvedEffects().is_empty());
+    auto* effect = layer->ResolvedEffects()[usize()];
+    ASSERT_EQ(effect->commands.len(), usize(2));
+    for (usize i {}; i < usize(2); ++i)
+        EXPECT_TRUE(effect->commands[i].cmd == owe::SceneImageEffect::CmdType::Swap);
+    // both trade the same pair of targets the effect's passes write: velocity 1 and 2, then dye 1 and 2
+    EXPECT_NE(effect->commands[usize()].src.key, effect->commands[usize()].dst.key);
+    EXPECT_NE(effect->commands[usize(1)].src.key, effect->commands[usize(1)].dst.key);
+    EXPECT_NE(effect->commands[usize()].src.key, effect->commands[usize(1)].src.key);
+}
+
 TEST(MaterialParser, ModelMaterialsIgnoreObsoleteAlphaAndDisableBlendedDepthWrites) {
     auto temporary = rstd::fs::TempDir::make("owe-material-state"_str).unwrap();
     auto root      = rstd::path::PathBuf::from(temporary.path().as_os_str().to_os_string());
