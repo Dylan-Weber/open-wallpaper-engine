@@ -1,4 +1,6 @@
 #include <cmath>
+#include <map>
+#include <string>
 #include <rstd/test/gtest.hpp>
 
 import rstd.cppstd;
@@ -51,6 +53,8 @@ double LastScalar(FieldScript* fs) {
 
 struct ParticleControlState {
     std::array<float, 3> colorn { 1.0f, 1.0f, 1.0f };
+    // the control points' positions and angles (controlpoint0..7, controlpointangle0..7), by field name
+    std::map<std::string, std::array<float, 3>> points;
     bool                 playing { true };
     int                  resets { 0 };
 };
@@ -60,11 +64,21 @@ struct ParticleControlProbe {
 
     Vec<float> Get(ref<str> field) const {
         Vec<float> out;
+        if (field.starts_with("controlpoint"_str)) {
+            auto found = state->points.find(rstd::cppstd::to_string(field));
+            std::array<float, 3> value = found == state->points.end() ? std::array<float, 3> {} : found->second;
+            for (float component : value) out.push(float(component));
+            return out;
+        }
         if (field != "colorn"_str) return out;
         for (float value : state->colorn) out.push(float(value));
         return out;
     }
     void Apply(ref<str> field, slice<float> values) {
+        if (field.starts_with("controlpoint"_str) && values.len() >= usize(3)) {
+            state->points[rstd::cppstd::to_string(field)] = { values[usize()], values[usize(1)], values[usize(2)] };
+            return;
+        }
         if (field != "colorn"_str || values.len() < usize(3)) return;
         state->colorn = { values[usize()], values[usize(1)], values[usize(2)] };
     }
@@ -4231,6 +4245,46 @@ TEST(ScriptScene, ParticleInstanceAndPlaybackUseNodeCapability) {
     EXPECT_FLOAT_EQ(state->colorn[2], 0.8f);
     EXPECT_EQ(state->resets, 2);
     EXPECT_NEAR(LastScalar(fs), 1024.8, 1e-5);
+}
+
+// The particle instance's control points (IParticleSystemInstance.controlpoint0..7 and controlpointangle0..7 of the 2.9
+// typings): the rain's depth script aims its emitter by setting controlpointangle0, and reads it back.
+TEST(ScriptScene, ParticleInstanceControlPointsAreReadAndWritten) {
+    auto root  = Arc<owe::SceneNode>::make();
+    auto layer = Arc<owe::SceneNode>::make();
+    auto state = Arc<ParticleControlState>::make();
+    layer->SetParticleControl(
+        Arc<dyn<owe::SceneParticleControl>>::make(ParticleControlProbe { state.clone() }));
+    root->AppendChild(layer.clone());
+
+    JsRuntime rt;
+    auto*     fs = rt.MakeFieldScript(
+        R"JS(
+            export function init() {
+                const angles = thisLayer.instance.controlpointangle0;
+                angles.x = 0.5;
+                thisLayer.instance.controlpointangle0 = angles;
+                thisLayer.instance.controlpoint3 = new Vec3(10, 20, 30);
+                thisLayer.instance.controlpointangle7 = new Vec3(7, 8, 9);
+            }
+            export function update() {
+                const a = thisLayer.instance.controlpointangle0, p = thisLayer.instance.controlpoint3;
+                return a.x * 1000 + p.y + thisLayer.instance.controlpointangle7.z * 100;
+            }
+        )JS"_str,
+        "test/particle_instance_control_points"_str,
+        FieldKind::Scalar,
+        owe::MakeObject(),
+        owe::IntoJson(0),
+        layer.as_ptr());
+    ASSERT_NE(fs, nullptr);
+    rt.SetSceneRoot(root.as_ptr());
+    rt.TickAll();
+
+    EXPECT_FLOAT_EQ(state->points["controlpointangle0"][0], 0.5f);
+    EXPECT_FLOAT_EQ(state->points["controlpoint3"][2], 30.0f);
+    EXPECT_FLOAT_EQ(state->points["controlpointangle7"][1], 8.0f);
+    EXPECT_NEAR(LastScalar(fs), 500.0 + 20.0 + 900.0, 1e-4);
 }
 
 TEST(ScriptScene, InvalidatedParticleInstanceDoesNotAccessItsLayer) {
