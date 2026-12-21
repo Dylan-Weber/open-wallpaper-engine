@@ -41,6 +41,7 @@ struct ExtraInfo {
     HashSet<String>             depth_initialized_outputs;
     HashSet<String>             transient_texture_families;
     Option<ContentRef>          mip_framebuffer_history;
+    usize                       masked_candidates {};
     struct DepthDraw {
         SceneNode* node;
         bool       writes_depth;
@@ -133,6 +134,26 @@ auto AddTextureCopy(ExtraInfo& extra, ContentRef source, ContentRef target) -> C
         extra.descriptions.push(rstd::move(mip->description));
     }
     PublishTexture(extra, output);
+    return output;
+}
+// Copies the part of `source` that the gate's rectangle selects over the same pixels of `target`, whose other pixels are
+// kept (the output is a version of the same storage that inherits the contents).
+auto AddTextureRegionCopy(ExtraInfo& extra, ContentRef source, ContentRef target,
+                          rstd::uint64_t gate) -> ContentRef {
+    if (extra.error) return {};
+    auto id = Remember(extra, extra.graph.add_pass({ extra.next_pass++ }, { 1 }, "copy"_Str));
+    auto output = Remember(extra, extra.textures.output(extra.graph, id, target, true, true));
+    if (extra.error) return {};
+    fg::ResourceRange range { .aspect = extra.textures.shape(extra.graph, source)->aspects };
+    auto declared = vrento::vulkan::declare_texture_copy_output(
+        extra.graph, id, source, output, range, range, 1, gate);
+    if (declared.is_err()) {
+        extra.error = Some(declared.unwrap_err());
+        return {};
+    }
+    (void)Use(extra, source);
+    (void)Use(extra, output);
+    extra.descriptions.push(declared.unwrap());
     return output;
 }
 } // namespace
@@ -229,9 +250,19 @@ static void StoreMipFramebufferHistory(ExtraInfo& extra, const Option<ContentRef
     AddTextureCopy(extra, MakeTextureDesc(extra, SpecTex_Default), rstd::move(history_desc));
 }
 
+// A pass that draws only `rect` of its layer's composite, in place: the pixels outside keep what the composite held, and
+// the pass reads the composite from `source`, a scratch copy that holds it where the pass reads.
+struct MaskedPass {
+    ContentRef     source;
+    MaskedRect     rect;
+    rstd::uint64_t copy_gate {}; // of the copy of what the pass reads into `source` (0 when it was valid already)
+    rstd::uint64_t back_gate {}; // of the copy of `rect` back into `source` after the pass, for the next one (0: none)
+};
+
 static void AddMaterialTextureReads(SceneMaterial& material, ref<str> pass_output, ExtraInfo& extra,
                                     fg::PassId pass, vulkan::SceneDraw::Desc& pdesc,
-                                    bool reuses_previous_output) {
+                                    bool reuses_previous_output,
+                                    const ContentRef* region_source = nullptr) {
     auto snapshots = HashMap<String, ContentRef>::make();
     for (rstd::size_t index = 0; index < material.textures.len().to_primitive(); ++index) {
         if (index >= material.texture_sources.len().to_primitive()) {
@@ -298,7 +329,10 @@ static void AddMaterialTextureReads(SceneMaterial& material, ref<str> pass_outpu
             }
         }
 
-        if (binding_key == pass_output && reuses_previous_output) {
+        if (binding_key == pass_output && region_source != nullptr) {
+            // the copy of the composite the run keeps up to date, read where the pass would read the previous version
+            input = Some(region_source->clone());
+        } else if (binding_key == pass_output && reuses_previous_output) {
             auto key      = binding_key;
             auto snapshot = snapshots.get(key);
             if (snapshot.is_some()) {
@@ -337,9 +371,345 @@ struct SceneBatchRun {
 static SceneNodeLayer* ToGraphPass(SceneNode* node, ref<str> output, ExtraInfo& extra,
                                    bool                defer_effect = false,
                                    SceneRenderViewKind render_view  = SceneRenderViewKind::Primary,
-                                   const SceneBatchRun* batch       = nullptr);
+                                   const SceneBatchRun* batch       = nullptr,
+                                   const MaskedPass*    region      = nullptr);
+
+// Masked passes that draw only their mask's region (MaskedRegion.cppm). Each reads the composite from a scratch copy
+// that holds just what it reads: its region widened by the shader's read reach. OWE_MASKED_REGIONS=0 draws every pass
+// whole. OWE_MASKED_REGIONS_STATS=1 logs each pass's region once and a summary of every graph. A pass whose copy is over
+// OWE_MASKED_REGIONS_MAX_PERCENT of the composite (80) is drawn whole. To find where a difference comes from:
+// OWE_MASKED_REGIONS_FULL=1 makes every region the whole composite (the frames must then match the whole path bit for
+// bit), OWE_MASKED_REGIONS_KINDS=opacity|flow keeps only the passes of that kind of mask, and OWE_MASKED_REGIONS_ONLY=<n>
+// only the n-th pass of a graph; OWE_MASKED_REGIONS_MAX_SHIFT is explained at the field.
+struct MaskedConfig {
+    bool   enabled { true };
+    bool   stats { false };
+    double max_fraction { 0.8 };
+    // OWE_MASKED_REGIONS_MAX_SHIFT=<n>: the shift of a pass's neutral flow (in 1 / 10000 texel) that still lets it be
+    // drawn by region
+    float shift_limit { kNegligibleShiftTexels };
+    // a check of the plumbing alone: every region is the whole composite (and never too big), so the frames must match
+    // the whole-image path bit for bit
+    bool full { false };
+    // OWE_MASKED_REGIONS_KINDS=opacity or flow: only the passes of masks of that kind (to tell which kind a difference
+    // comes from)
+    Option<MaskKind> only_kind;
+    // OWE_MASKED_REGIONS_ONLY=<n>: only the n-th (from 0) pass that could draw its region in a graph
+    Option<usize> only_index;
+};
+
+static const MaskedConfig& MaskedRegionConfig() {
+    static const MaskedConfig config = [] {
+        MaskedConfig result;
+        if (const char* value = std::getenv("OWE_MASKED_REGIONS"); value != nullptr)
+            result.enabled = value[0] != '0';
+        if (const char* value = std::getenv("OWE_MASKED_REGIONS_STATS"); value != nullptr)
+            result.stats = value[0] != '0';
+        if (const char* value = std::getenv("OWE_MASKED_REGIONS_MAX_SHIFT"); value != nullptr && value[0] != '\0')
+            result.shift_limit = static_cast<float>(std::atoi(value)) / 10000.0f;
+        if (const char* value = std::getenv("OWE_MASKED_REGIONS_FULL"); value != nullptr)
+            result.full = value[0] != '0';
+        if (const char* value = std::getenv("OWE_MASKED_REGIONS_KINDS"); value != nullptr) {
+            if (value[0] == 'o') result.only_kind = Some(MaskKind::Opacity);
+            if (value[0] == 'f') result.only_kind = Some(MaskKind::Flow);
+        }
+        if (const char* value = std::getenv("OWE_MASKED_REGIONS_ONLY"); value != nullptr && value[0] != '\0')
+            result.only_index = Some(usize(static_cast<rstd::size_t>(std::atoi(value))));
+        if (const char* value = std::getenv("OWE_MASKED_REGIONS_MAX_PERCENT"); value != nullptr) {
+            const int percent = std::atoi(value);
+            if (percent > 0) result.max_fraction = static_cast<double>(percent) / 100.0;
+        }
+        return result;
+    }();
+    return config;
+}
+
+// The part of the layer composite (`width` x `height`) a masked pass changes, read from the decoded texels of its
+// masks once and kept on the pass. Not usable when a mask is anything but a plain still image.
+static const MaskedRegionState& MaskedRegionOf(ExtraInfo& extra, SceneImageEffectNode& pass,
+                                               const MaskedPassPlan& plan, rstd::int32_t width,
+                                               rstd::int32_t height) {
+    auto& state = pass.masked_region;
+    if (state.computed && state.width == width && state.height == height) return state;
+    const bool reported = state.reported;
+    state               = MaskedRegionState {};
+    state.reported      = reported;
+    state.computed = true;
+    state.width    = width;
+    state.height   = height;
+    auto* mesh     = pass.sceneNode->Mesh();
+    auto* material = mesh != nullptr ? mesh->Material() : nullptr;
+    if (material == nullptr) return state;
+    extra.scene->ResolveMaterialTextureSources(*material);
+
+    auto rect_of = [&](const MaskedInput& input, float reach) -> Option<MaskedRect> {
+        const usize slot { static_cast<rstd::size_t>(input.slot) };
+        if (slot >= material->textures.len() || slot >= material->texture_sources.len() ||
+            slot >= material->texture_metadata.len())
+            return None();
+        const auto& name     = material->textures[slot];
+        const auto& source   = material->texture_sources[slot];
+        const auto& metadata = material->texture_metadata[slot];
+        if (name.is_empty() || IsSpecTex(name.as_str()) ||
+            source.kind != SceneMaterialTextureSourceKind::Imported || ! metadata.has_extent)
+            return None();
+        auto parsed = extra.image_source->Parse(name.as_str());
+        if (parsed.is_err()) return None();
+        auto image = rstd::move(parsed).unwrap();
+        if (image->header.type == ImageType::VIDEO || image->header.isSprite) return None();
+        rstd::int32_t channels {};
+        switch (image->header.format) {
+        case TextureFormat::R8: channels = 1; break;
+        case TextureFormat::RG8: channels = 2; break;
+        case TextureFormat::RGBA8: channels = 4; break;
+        default: return None();
+        }
+        if (image->content->slots.is_empty()) return None();
+        const auto& level0 = image->content->slots[usize()];
+        if (level0.mipmaps.is_empty()) return None();
+        const auto& texels = level0.mipmaps[usize()];
+        if (! texels.data || texels.width <= 0 || texels.height <= 0) return None();
+        const rstd::int32_t w = texels.width, h = texels.height;
+        // all the bytes must be there: a short level is not scanned
+        const auto bytes = static_cast<long long>(texels.size.to_primitive());
+        if (bytes > 0 && bytes < static_cast<long long>(w) * h * channels) return None();
+        const auto active = ScanMask({ texels.data.get(), w, h, channels }, input.kind, input.tolerance);
+        MaskMapping map;
+        map.data_w   = w;
+        map.data_h   = h;
+        map.tex_w    = metadata.source_extent[usize(0)];
+        map.tex_h    = metadata.source_extent[usize(1)];
+        map.image_w  = metadata.sample_extent[usize(0)];
+        map.image_h  = metadata.sample_extent[usize(1)];
+        map.repeat_x = image->header.sample.wrapS != TextureWrap::CLAMP_TO_EDGE;
+        map.repeat_y = image->header.sample.wrapT != TextureWrap::CLAMP_TO_EDGE;
+        return Some(MaskToComposite(active, map, width, height, reach));
+    };
+    auto first = rect_of(plan.first, 0.0f);
+    if (first.is_none()) return state;
+    MaskedRect rect = *first;
+    if (plan.second.is_some()) {
+        auto second = rect_of(*plan.second, plan.reach);
+        if (second.is_none()) return state;
+        rect = IntersectRects(rect, *second);
+    }
+    state.usable = true;
+    state.rect   = rect;
+    return state;
+}
+
+static ref<str> MaskedEffectName(MaskedEffect effect) {
+    switch (effect) {
+    case MaskedEffect::WaterWaves: return "waterwaves"_str;
+    case MaskedEffect::WaterFlow: return "waterflow"_str;
+    case MaskedEffect::Shake: return "shake"_str;
+    case MaskedEffect::Iris: return "iris"_str;
+    case MaskedEffect::Pulse: return "pulse"_str;
+    case MaskedEffect::Nitro: return "nitro"_str;
+    case MaskedEffect::Fire: return "fire"_str;
+    }
+    return ""_str;
+}
+
+static String PercentText(double fraction) {
+    const long long basis = static_cast<long long>(fraction * 10000.0 + 0.5);
+    return rstd::format("{}.{}{}%", basis / 100, (basis % 100) / 10, basis % 10);
+}
+
+// What happens to each pass of a layer's chain, by its position in the resolved effects.
+struct MaskedChain {
+    Vec<bool>       candidate; // could be drawn by region
+    Vec<bool>       region;    // drawn by region
+    Vec<bool>       skip;   // changes nothing
+    Vec<MaskedRect> rects;  // the pixels it draws
+    Vec<MaskedRect> reads;  // the pixels it reads: the scratch copy has to hold them
+    Vec<bool>       follow; // a region pass comes after it before anything else writes the composite
+    rstd::int32_t   width {}, height {};
+    usize           region_passes {}, skipped_passes {};
+    double          draw_fraction {}, copy_fraction {};
+    bool            empty() const { return region.is_empty(); }
+};
+
+static MaskedChain PlanMaskedChain(SceneNodeLayer* effs, ExtraInfo& extra) {
+    MaskedChain chain;
+    const auto& config = MaskedRegionConfig();
+    if (! config.enabled) return chain;
+    bool any {};
+    for (auto* eff : effs->ResolvedEffects())
+        if (eff != nullptr)
+            for (auto& n : eff->Nodes()) any |= n->masked.is_some();
+    if (! any) return chain;
+
+    // the composite is an ordinary layer target: drawn into whole each pass, at its authored size, one sample
+    const auto composite = effs->CompositeTarget();
+    auto       composite_target = extra.scene->RenderTarget(composite);
+    const SceneRenderTarget* target = composite_target.is_some() ? &**composite_target : nullptr;
+    const rstd::int32_t width  = target != nullptr ? target->width.to_primitive() : 0;
+    const rstd::int32_t height = target != nullptr ? target->height.to_primitive() : 0;
+    const bool          plain_target =
+        target != nullptr && width > 0 && height > 0 && target->force_clear &&
+        ! target->preserve_on_write && ! target->bind.enable && ! target->withDepth &&
+        target->sample_count == 1u && target->kind == SceneRenderTargetKind::Color &&
+        (target->physical_width == i32() || target->physical_width == target->width) &&
+        (target->physical_height == i32() || target->physical_height == target->height);
+    if (! plain_target) return chain;
+    chain.width  = width;
+    chain.height = height;
+    const double area = static_cast<double>(width) * height;
+
+    // the source draw (or an earlier pass) has written the composite: a masked pass is never its first writer
+    bool written {};
+    if (auto selected = extra.selected.get(composite); selected.is_some())
+        written = ! (**selected).initial();
+
+    Vec<bool> writes_composite; // the pass writes the composite (and is not skipped)
+    for (auto* eff : effs->ResolvedEffects()) {
+        if (eff == nullptr) continue;
+        // an effect of one pass without copy commands
+        const bool single = eff->Nodes().len() == usize(1) && eff->commands.is_empty();
+        for (auto& n : eff->Nodes()) {
+            chain.candidate.push(false);
+            chain.region.push(false);
+            chain.skip.push(false);
+            chain.rects.push(MaskedRect {});
+            chain.reads.push(MaskedRect {});
+            chain.follow.push(false);
+            writes_composite.push(false);
+            const usize position = chain.region.len() - usize(1);
+            auto       resolved = effs->ResolvedTarget(*n);
+            const auto output   = ResolveEffectTarget(*effs, resolved);
+            SceneNode* node     = n->sceneNode.as_ptr();
+            auto*      mesh     = node->Mesh();
+            auto*      material = mesh != nullptr ? mesh->Material() : nullptr;
+            const bool shift_negligible =
+                n->masked.is_none() ||
+                MaskedShiftNegligible(n->masked->neutral_shift, width, height, config.shift_limit);
+            if (single && written && n->masked.is_some() && ! shift_negligible &&
+                config.stats && ! n->masked_region.reported) {
+                n->masked_region.reported = true;
+                rstd_error("masked region: {} '{}' on {} {}x{}: a neutral flow shifts by {} / 10000 texel: whole",
+                           MaskedEffectName(n->masked->effect),
+                           eff->name,
+                           composite,
+                           width,
+                           height,
+                           static_cast<long long>(n->masked->neutral_shift *
+                                                  static_cast<float>(width > height ? width : height) *
+                                                  10000.0f));
+            }
+            if (single && written && n->masked.is_some() && output == composite &&
+                (config.only_kind.is_none() || n->masked->first.kind == *config.only_kind) &&
+                shift_negligible && material != nullptr && mesh->Submeshes().len() == usize(1) &&
+                mesh->MaterialSlots().len() == usize(1) && ! material->textures.is_empty() &&
+                material->textures[usize()].as_str() == composite &&
+                material->Pipeline().blend_mode == BlendMode::Normal &&
+                ! (material->Pipeline().alpha_write.is_some() &&
+                   ! *material->Pipeline().alpha_write) &&
+                ! node->Camera().is_empty() && ! node->Camera().starts_with("global"_str)) {
+                MaskedRegionState state = MaskedRegionOf(extra, *n, *n->masked, width, height);
+                if (state.usable && config.full) state.rect = { 0, 0, width, height };
+                if (state.usable) {
+                    const auto   read     = ReadRect(state.rect, n->masked->read_reach, width, height);
+                    const double drawn    = static_cast<double>(state.rect.area()) / area;
+                    const double copied   = static_cast<double>(read.area()) / area;
+                    if (config.stats && ! n->masked_region.reported) {
+                        n->masked_region.reported = true;
+                        rstd_error("masked region: {} '{}' on {} {}x{} rect ({},{})-({},{}) = {} of the composite, copy {}",
+                                   MaskedEffectName(n->masked->effect),
+                                   eff->name,
+                                   composite,
+                                   width,
+                                   height,
+                                   state.rect.x0,
+                                   state.rect.y0,
+                                   state.rect.x1,
+                                   state.rect.y1,
+                                   PercentText(drawn),
+                                   PercentText(copied));
+                    }
+                    chain.rects[position] = state.rect;
+                    chain.reads[position] = read;
+                    if (state.rect.empty()) {
+                        chain.skip[position] = true;
+                        ++chain.skipped_passes;
+                    } else {
+                        chain.candidate[position] = true;
+                    }
+                } else if (config.stats && ! n->masked_region.reported) {
+                    n->masked_region.reported = true;
+                    rstd_error("masked region: {} '{}' on {} has masks that cannot be read: whole",
+                               MaskedEffectName(n->masked->effect),
+                               eff->name,
+                               composite);
+                }
+            }
+            if (output == composite) {
+                written = true;
+                writes_composite[position] = ! chain.skip[position];
+            }
+        }
+    }
+    // The candidates in a row (a pass that cannot be drawn by region and writes the composite ends the row) share the
+    // scratch copy: one that reads what an earlier one copied costs no copy. A row is drawn by region when its copies
+    // average at most the limit; otherwise each candidate on its own when its copy is.
+    auto copy_share = [&](const MaskedRect& read) { return static_cast<double>(read.area()) / area; };
+    usize start {};
+    while (start < chain.candidate.len()) {
+        if (! chain.candidate[start]) {
+            ++start;
+            continue;
+        }
+        usize end = start;
+        Vec<usize> row;
+        for (usize j = start; j < chain.candidate.len(); ++j) {
+            if (chain.skip[j]) continue;
+            if (! chain.candidate[j]) {
+                if (writes_composite[j]) break;
+                continue;
+            }
+            row.push(usize(j));
+            end = j;
+        }
+        MaskedScratch scratch;
+        double        copies {};
+        for (usize k {}; k < row.len(); ++k)
+            if (scratch.NeedsCopy(chain.reads[row[k]])) copies += copy_share(chain.reads[row[k]]);
+        const bool shared =
+            config.full || copies / static_cast<double>(row.len().to_primitive()) <= config.max_fraction;
+        for (usize k {}; k < row.len(); ++k) {
+            const usize j = row[k];
+            if (shared || copy_share(chain.reads[j]) <= config.max_fraction) {
+                if (config.only_index.is_none() || extra.masked_candidates++ == *config.only_index) {
+                    chain.region[j] = true;
+                    ++chain.region_passes;
+                    chain.draw_fraction += copy_share(chain.rects[j]);
+                    chain.copy_fraction += copy_share(chain.reads[j]);
+                }
+            }
+        }
+        start = end + usize(1);
+    }
+    Vec<bool> writes;
+    for (usize i {}; i < writes_composite.len(); ++i)
+        writes.push(writes_composite[i] && ! chain.region[i]);
+    // does a region pass follow, with nothing else writing the composite in between: then the scratch copy is kept up
+    // to date with what the pass writes
+    for (usize i {}; i < chain.region.len(); ++i) {
+        for (usize j = i + usize(1); j < chain.region.len(); ++j) {
+            if (chain.skip[j]) continue;
+            if (chain.region[j]) chain.follow[i] = true;
+            if (chain.region[j] || writes[j]) break;
+        }
+    }
+    return chain;
+}
 
 static void LoadGraphEffects(SceneNodeLayer* effs, ExtraInfo& extra) {
+    auto chain = PlanMaskedChain(effs, extra);
+    // the scratch copy of the composite the region passes read, and where it equals the composite
+    Option<ContentRef> scratch;
+    MaskedScratch      valid;
+    usize              position {};
     for (auto* eff : effs->ResolvedEffects()) {
         if (eff == nullptr) continue;
         usize command_index {};
@@ -352,18 +722,86 @@ static void LoadGraphEffects(SceneNodeLayer* effs, ExtraInfo& extra) {
                 auto        target  = ResolveEffectTarget(*effs, command.dst);
                 AddTextureCopy(
                     extra, MakeTextureDesc(extra, source), MakeTextureDesc(extra, target));
+                if (target == effs->CompositeTarget()) valid.Invalidate();
                 ++command_index;
             }
             auto target = effs->ResolvedTarget(*n);
-            ToGraphPass(n->sceneNode.as_ptr(), ResolveEffectTarget(*effs, target), extra);
+            if (! chain.empty() && chain.skip[position]) {
+                // its mask is neutral everywhere: it would write its input unchanged
+            } else if (! chain.empty() && chain.region[position]) {
+                const auto composite = effs->CompositeTarget();
+                const auto w         = static_cast<float>(chain.width);
+                const auto h         = static_cast<float>(chain.height);
+                auto       rect_gate = [&](const MaskedRect& rect) {
+                    const auto gate = vrento::vulkan::copy_gate_allocate();
+                    vrento::vulkan::copy_gate_rect(gate,
+                                                   static_cast<float>(rect.x0) / w,
+                                                   static_cast<float>(rect.y0) / h,
+                                                   static_cast<float>(rect.x1) / w,
+                                                   static_cast<float>(rect.y1) / h);
+                    return gate;
+                };
+                MaskedPass pass { ContentRef {}, chain.rects[position], 0, 0 };
+                // only what the pass reads is copied (and only when the scratch copy does not hold it yet)
+                if (valid.NeedsCopy(chain.reads[position])) {
+                    auto latest = SelectTexture(extra, MakeTextureDesc(extra, composite));
+                    if (scratch.is_none()) {
+                        scratch        = Some(AddTextureCopy(extra, rstd::move(latest)));
+                        pass.copy_gate = extra.last_copy_gate;
+                        vrento::vulkan::copy_gate_rect(
+                            pass.copy_gate,
+                            static_cast<float>(chain.reads[position].x0) / w,
+                            static_cast<float>(chain.reads[position].y0) / h,
+                            static_cast<float>(chain.reads[position].x1) / w,
+                            static_cast<float>(chain.reads[position].y1) / h);
+                    } else {
+                        pass.copy_gate = rect_gate(chain.reads[position]);
+                        scratch        = Some(AddTextureRegionCopy(
+                            extra, rstd::move(latest), scratch->clone(), pass.copy_gate));
+                    }
+                }
+                pass.source = scratch->clone();
+                // what the pass writes is copied back for the region pass that follows
+                if (chain.follow[position]) pass.back_gate = rect_gate(chain.rects[position]);
+                ToGraphPass(n->sceneNode.as_ptr(),
+                            composite,
+                            extra,
+                            false,
+                            SceneRenderViewKind::Primary,
+                            nullptr,
+                            &pass);
+                if (pass.back_gate)
+                    scratch = Some(AddTextureRegionCopy(
+                        extra,
+                        SelectTexture(extra, MakeTextureDesc(extra, composite)),
+                        scratch->clone(),
+                        pass.back_gate));
+            } else {
+                // a whole pass over the composite: the scratch copy is stale
+                if (ResolveEffectTarget(*effs, target) == effs->CompositeTarget()) valid.Invalidate();
+                ToGraphPass(n->sceneNode.as_ptr(), ResolveEffectTarget(*effs, target), extra);
+            }
             nodePos++;
+            position++;
         }
     }
+    if (! chain.empty() && MaskedRegionConfig().stats)
+        rstd_error("masked regions: {} passes drawn by region ({} drawn and {} copied of the composite each on average), {} skipped",
+                   chain.region_passes,
+                   PercentText(chain.region_passes > usize()
+                                   ? chain.draw_fraction /
+                                         static_cast<double>(chain.region_passes.to_primitive())
+                                   : 0.0),
+                   PercentText(chain.region_passes > usize()
+                                   ? chain.copy_fraction /
+                                         static_cast<double>(chain.region_passes.to_primitive())
+                                   : 0.0),
+                   chain.skipped_passes);
 }
 
 static SceneNodeLayer* ToGraphPass(SceneNode* node, ref<str> output, ExtraInfo& extra,
                                    bool defer_effect, SceneRenderViewKind render_view,
-                                   const SceneBatchRun* batch) {
+                                   const SceneBatchRun* batch, const MaskedPass* region) {
     auto& scene = *extra.scene;
 
     if (node->Mesh() == nullptr) return nullptr;
@@ -420,9 +858,11 @@ static SceneNodeLayer* ToGraphPass(SceneNode* node, ref<str> output, ExtraInfo& 
              smi,
              pass_output,
              material_override = material_override.clone(),
-             preserve_output   = submesh.preserve_output,
+             // a masked pass keeps what the composite held outside its rectangle
+             preserve_output = submesh.preserve_output || region != nullptr,
              render_view,
              batch,
+             region,
              &scene,
              &extra](fg::PassId pass, vulkan::SceneDraw::Input& input) {
                 auto& pdesc                     = input.description;
@@ -462,8 +902,23 @@ static SceneNodeLayer* ToGraphPass(SceneNode* node, ref<str> output, ExtraInfo& 
                      LoadsPreviousAttachment(pass_material->Pipeline().blend_mode));
 
                 pdesc.output = rstd::into(pass_output_s);
-                AddMaterialTextureReads(
-                    *material, pass_output, extra, pass, pdesc, reuses_previous_output);
+                AddMaterialTextureReads(*material,
+                                        pass_output,
+                                        extra,
+                                        pass,
+                                        pdesc,
+                                        reuses_previous_output,
+                                        region != nullptr ? &region->source : nullptr);
+                if (region != nullptr) {
+                    pdesc.scissors.push(VkRect2D {
+                        .offset = { region->rect.x0, region->rect.y0 },
+                        .extent = { static_cast<rstd::uint32_t>(region->rect.x1 - region->rect.x0),
+                                    static_cast<rstd::uint32_t>(region->rect.y1 - region->rect.y0) },
+                    });
+                    // the copy of the rectangle back has nothing to copy when the pass draws nothing
+                    if (region->copy_gate) pdesc.snapshot_copy_gates.push(rstd::uint64_t(region->copy_gate));
+                    if (region->back_gate) pdesc.snapshot_copy_gates.push(rstd::uint64_t(region->back_gate));
+                }
                 // the node computes which part of the screen its snapshot is read at (a particle's footprint)
                 node->SnapshotGates().clear();
                 if (pass_output == SpecTex_Default)
