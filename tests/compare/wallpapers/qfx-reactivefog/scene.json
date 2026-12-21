@@ -1,0 +1,217 @@
+{
+  "camera": {
+    "center": "0 0 -1",
+    "eye": "0 0 0",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0.7 0.7 0.7",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "camerashake": false,
+    "bloom": false,
+    "hdr": false,
+    "zoom": 1.0,
+    "ambientcolor": "0.3 0.3 0.3",
+    "skylightcolor": "0.3 0.3 0.3",
+    "camerafade": true,
+    "cameraparallaxamount": 0.5,
+    "cameraparallaxdelay": 0.1,
+    "cameraparallaxmouseinfluence": 0.5,
+    "farz": 10000.0,
+    "nearz": 0.01,
+    "fov": 50.0,
+    "perspectiveoverridefov": 90.0,
+    "gravitydirection": "0 -1 0",
+    "gravitystrength": 1.0
+  },
+  "objects": [
+    {
+      "name": "Background",
+      "image": "models/quickeffects/background.json",
+      "origin": "960 540 0",
+      "size": "1920 1080",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "alignment": "center",
+      "color": "0.25 0.3 0.4",
+      "alpha": 1,
+      "parallaxDepth": "0 0",
+      "effects": [],
+      "id": 1,
+      "visible": true
+    },
+    {
+      "name": "Reactive fog",
+      "origin": {
+        "value": "0 0 0",
+        "script": "import { createFogController } from 'quickeffects';\nconst controller = createFogController({\n\tsamples: [0, 0, 0, 8192, 0, 0, 16384, 0, 0, 24576, 0, 0, 32768, 0, 0, 40959, 0, 0, 49151, 0, 0, 57343, 0, 0, 65535, 0, 0, 0, 13107, 0, 8192, 13107, 0, 16384, 13107, 0, 24576, 13107, 0, 32768, 13107, 0, 40959, 13107, 0, 49151, 13107, 0, 57343, 13107, 0, 65535, 13107, 0, 0, 26214, 0, 8192, 26214, 0, 16384, 26214, 0, 24576, 26214, 0, 32768, 26214, 0, 40959, 26214, 0, 49151, 26214, 0, 57343, 26214, 0, 65535, 26214, 0, 0, 39321, 46, 8192, 39321, 46, 16384, 39321, 46, 24576, 39321, 46, 32768, 39321, 46, 40959, 39321, 46, 49151, 39321, 46, 57343, 39321, 46, 65535, 39321, 46, 0, 52428, 28, 8192, 52428, 28, 16384, 52428, 28, 24576, 52428, 28, 32768, 52428, 28, 40959, 52428, 28, 49151, 52428, 28, 57343, 52428, 28, 65535, 52428, 28, 0, 65535, 10, 8192, 65535, 10, 16384, 65535, 10, 24576, 65535, 10, 32768, 65535, 10, 40959, 65535, 10, 49151, 65535, 10, 57343, 65535, 10, 65535, 65535, 10], triangles: [27, 36, 28, 28, 36, 37, 28, 37, 29, 29, 37, 38, 29, 38, 30, 30, 38, 39, 30, 39, 31, 31, 39, 40, 31, 40, 32, 32, 40, 41, 32, 41, 33, 33, 41, 42, 33, 42, 34, 34, 42, 43, 34, 43, 35, 35, 43, 44, 36, 45, 37, 37, 45, 46, 37, 46, 38, 38, 46, 47, 38, 47, 39, 39, 47, 48, 39, 48, 40, 40, 48, 49, 40, 49, 41, 41, 49, 50, 41, 50, 42, 42, 50, 51, 42, 51, 43, 43, 51, 52, 43, 52, 44, 44, 52, 53], sliverFaces: [], edgeDistances: [30.0, 60.0, 90.0, 120.0, 150.0, 120.0, 90.0, 60.0, 30.0, 30.0, 60.0, 90.0, 120.0, 150.0, 120.0, 90.0, 60.0, 30.0, 30.0, 60.0, 90.0, 120.0, 120.0, 120.0, 90.0, 60.0, 30.0, 30.0, 60.0, 90.0, 90.0, 90.0, 90.0, 90.0, 60.0, 30.0, 30.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0],\n\tsimulationLayerId: '3', groundMaterial: engine.registerAsset('materials/quickeffects/reactivefogground.json') });\nexport const init = controller.init;\nexport const applyUserProperties = controller.applyUserProperties;\nexport const resizeScreen = controller.resizeScreen;\nexport const destroy = controller.destroy;\n",
+        "scriptproperties": {}
+      },
+      "parallaxDepth": "0 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "id": 2,
+      "visible": true
+    },
+    {
+      "name": "Reactive fog simulation",
+      "image": "models/util/solidlayer.json",
+      "visible": false,
+      "castshadow": false,
+      "clampuvs": true,
+      "color": "0 0 0",
+      "parallaxDepth": "0 0",
+      "effects": [
+        {
+          "file": "effects/fluidsimulation/effect.json",
+          "name": "",
+          "visible": true,
+          "combos": {
+            "RENDERING": 1
+          },
+          "passes": [
+            {
+              "id": 401
+            },
+            {
+              "combos": {
+                "AMBIENTMOTION": 1,
+                "CURSORDISTANCEFALLOFF": 1,
+                "PERSPECTIVE": 1,
+                "POINTEMITTER": 0
+              },
+              "constantshadervalues": {
+                "ambientmotionanimationspeed": 1.0,
+                "ambientmotionnoisescale": 2.0,
+                "ambientmotionstrength": {
+                  "user": "reactivefogmotion",
+                  "value": 8.0
+                },
+                "curl": {
+                  "user": "reactivefogcurling",
+                  "value": 8.0
+                },
+                "cursorinfluence": 0.4,
+                "emitterAngle0": 0.0,
+                "emitterPos0": "0.5 0.5",
+                "emitterSize0": 0.05,
+                "emitterSpeed0": 100.0
+              },
+              "id": 402
+            },
+            {
+              "id": 403
+            },
+            {
+              "constantshadervalues": {
+                "pressure": 0.8
+              },
+              "id": 404
+            },
+            {
+              "id": 405
+            },
+            {
+              "id": 406
+            },
+            {
+              "id": 407
+            },
+            {
+              "id": 408
+            },
+            {
+              "id": 409
+            },
+            {
+              "id": 410
+            },
+            {
+              "id": 411
+            },
+            {
+              "id": 412
+            },
+            {
+              "id": 413
+            },
+            {
+              "id": 414
+            },
+            {
+              "combos": {
+                "AMBIENTDENSITY": 1,
+                "PERSPECTIVE": 1,
+                "POINTEMITTER": 0,
+                "RENDERING": 1
+              },
+              "constantshadervalues": {
+                "dissipation": 0.4,
+                "forcedirection": 3.141593,
+                "forcestrength": 0.0,
+                "lifetime": 0.1,
+                "viscosityfactor": {
+                  "user": "reactivefogviscosity",
+                  "value": 1.0
+                }
+              },
+              "id": 415
+            },
+            {
+              "combos": {
+                "AMBIENTDENSITY": 1,
+                "DYE": 1,
+                "PERSPECTIVE": 1,
+                "POINTEMITTER": 0,
+                "RENDERING": 1
+              },
+              "constantshadervalues": {
+                "ambientdensityanimationspeed": 10,
+                "ambientdensitynoisescale": 2.0,
+                "ambientdensitystrength": {
+                  "user": "reactivefogdensity",
+                  "value": 0.98
+                },
+                "cursorclearing": 0.95,
+                "cursorinfluence": 0.4,
+                "dissipation": 0.4,
+                "dissipationfactor": 0.6,
+                "emitterPos0": "0.5 0.5",
+                "emitterSize0": 0.05,
+                "lifetime": 0.1,
+                "saturation": 1.0
+              },
+              "id": 416
+            },
+            {
+              "constantshadervalues": {
+                "depth": 0.5
+              },
+              "id": 417
+            },
+            {
+              "combos": {
+                "QFXFOGDENSITY": 1
+              },
+              "id": 418
+            }
+          ],
+          "id": 400
+        }
+      ],
+      "id": 3,
+      "origin": "960 540 0",
+      "size": "1920 1080",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "alignment": "center",
+      "alpha": 1
+    }
+  ],
+  "version": 5
+}

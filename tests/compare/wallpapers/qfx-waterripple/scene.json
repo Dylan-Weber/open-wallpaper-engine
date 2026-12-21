@@ -1,0 +1,76 @@
+{
+  "camera": {
+    "center": "0 0 -1",
+    "eye": "0 0 0",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0.7 0.7 0.7",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "camerashake": false,
+    "bloom": false,
+    "hdr": false,
+    "zoom": 1.0,
+    "ambientcolor": "0.3 0.3 0.3",
+    "skylightcolor": "0.3 0.3 0.3",
+    "camerafade": true,
+    "cameraparallaxamount": 0.5,
+    "cameraparallaxdelay": 0.1,
+    "cameraparallaxmouseinfluence": 0.5,
+    "farz": 10000.0,
+    "nearz": 0.01,
+    "fov": 50.0,
+    "perspectiveoverridefov": 90.0,
+    "gravitydirection": "0 -1 0",
+    "gravitystrength": 1.0
+  },
+  "objects": [
+    {
+      "name": "Background",
+      "image": "models/quickeffects/background.json",
+      "origin": "960 540 0",
+      "size": "1920 1080",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "alignment": "center",
+      "color": "1 1 1",
+      "alpha": 1,
+      "parallaxDepth": "0 0",
+      "effects": [
+        {
+          "file": "effects/quickeffects/waterripple/effect.json",
+          "id": 101,
+          "name": "",
+          "visible": true,
+          "passes": [
+            {
+              "constantshadervalues": {
+                "ripplestrength": {
+                  "user": "waterripplestrength",
+                  "value": 0.05
+                },
+                "speedmultiplier": {
+                  "user": "waterripplespeed",
+                  "value": 1
+                }
+              },
+              "textures": [
+                null,
+                "quickeffects/water_mask"
+              ],
+              "id": 102
+            }
+          ]
+        }
+      ],
+      "id": 1,
+      "visible": true
+    }
+  ],
+  "version": 5
+}

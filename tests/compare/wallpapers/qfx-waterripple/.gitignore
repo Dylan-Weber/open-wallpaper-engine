@@ -1,0 +1,7 @@
+effects/quickeffects/waterripple/effect.json
+materials/quickeffects/waterripple.json
+shaders/quickeffects/waterripple.frag
+shaders/quickeffects/waterripple.vert
+materials/quickeffects/water_mask.tex-json
+materials/quickeffects/waterripplenormal.png
+materials/quickeffects/waterripplenormal.tex-json

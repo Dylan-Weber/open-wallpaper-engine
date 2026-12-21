@@ -1,0 +1,89 @@
+{
+  "camera": {
+    "center": "0 0 -1",
+    "eye": "0 0 0",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0.7 0.7 0.7",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "camerashake": false,
+    "bloom": false,
+    "hdr": false,
+    "zoom": 1.0,
+    "ambientcolor": "0.3 0.3 0.3",
+    "skylightcolor": "0.3 0.3 0.3",
+    "camerafade": true,
+    "cameraparallaxamount": 0.5,
+    "cameraparallaxdelay": 0.1,
+    "cameraparallaxmouseinfluence": 0.5,
+    "farz": 10000.0,
+    "nearz": 0.01,
+    "fov": 50.0,
+    "perspectiveoverridefov": 90.0,
+    "gravitydirection": "0 -1 0",
+    "gravitystrength": 1.0
+  },
+  "objects": [
+    {
+      "name": "Background",
+      "image": "models/quickeffects/background.json",
+      "origin": "960 540 0",
+      "size": "1920 1080",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "alignment": "center",
+      "color": "0.25 0.3 0.4",
+      "alpha": 1,
+      "parallaxDepth": "0 0",
+      "effects": [],
+      "id": 1,
+      "visible": true
+    },
+    {
+      "name": "Snow",
+      "origin": "0 0 0",
+      "angles": {
+        "value": "0 0 0"
+      },
+      "scale": "1.029 1.029 1",
+      "parallaxDepth": "0.15 0.15",
+      "qfxparent": "snow",
+      "id": 2,
+      "visible": true
+    },
+    {
+      "name": "Snow perspective",
+      "particle": "particles/quickeffects/snowperspectivefalling.json",
+      "origin": "0 0 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "parent": 2,
+      "solid": true,
+      "instanceoverride": {
+        "count": {
+          "user": "snowamount",
+          "value": 1
+        },
+        "size": {
+          "user": "snowsize",
+          "value": 1
+        },
+        "colorn": {
+          "user": "snowcolor",
+          "value": "1 1 1"
+        }
+      },
+      "qfx": "snow",
+      "qfxcollisionindex": 0,
+      "id": 3,
+      "visible": true
+    }
+  ],
+  "version": 5
+}

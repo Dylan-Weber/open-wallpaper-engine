@@ -514,3 +514,57 @@ def strip_mesh(width=600.0, height=100.0, columns=9, bones=2):
         a, b, c, d = column, column + 1, columns + column, columns + column + 1
         indices += [(a, b, c), (b, d, c)]
     return vertices, indices
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Quick effects (Wallpaper Engine 2.9): the editor copies an effect's pieces from assets/quickeffects into the wallpaper
+# ---------------------------------------------------------------------------------------------------------------
+def add_gitignore(wallpaper_name, lines):
+    """Adds `lines` to the wallpaper's .gitignore (which copy_shipped_effects also writes)."""
+    path = os.path.join(HERE, wallpaper_name, '.gitignore')
+    have = open(path).read().split('\n') if os.path.exists(path) else []
+    have = [line for line in have if line]
+    write(wallpaper_name + '/.gitignore', '\n'.join(have + [line for line in lines if line not in have]) + '\n')
+
+
+def wpe_assets():
+    return os.environ.get('WPE_ASSETS') or os.path.join(os.path.dirname(os.path.dirname(MAKE)), 'assets')
+
+
+def quickeffects_catalog():
+    """assets/quickeffects/quickeffects.json (what each quick effect adds to a scene), or None without the assets."""
+    path = os.path.join(wpe_assets(), 'quickeffects', 'quickeffects.json')
+    return json.load(open(path)) if os.path.exists(path) else None
+
+
+def copy_quickeffects(wallpaper, ids, shared=()):
+    """Copies the files of Wallpaper Engine's quick effects `ids` into the wallpaper the way its editor saves them: the
+    effect.json under effects/quickeffects/ID/, and the materials, shaders, models and particles beside the wallpaper's
+    own; `shared` names files of quickeffects/shared/materials/quickeffects. They are Wallpaper Engine's and are not
+    committed: they come from the local installation (WPE_ASSETS, or tests/assets), and the wallpaper's .gitignore
+    leaves them out."""
+    import shutil
+    base = os.path.join(wpe_assets(), 'quickeffects')
+    if not os.path.isdir(base):
+        print('  (no Wallpaper Engine quick effects at %s: %s keeps no effect files)' % (base, wallpaper.name))
+        return
+    root = os.path.join(HERE, wallpaper.name)
+    copied = []
+
+    def copy(source, relative):
+        os.makedirs(os.path.dirname(os.path.join(root, relative)), exist_ok=True)
+        shutil.copy(source, os.path.join(root, relative))
+        copied.append(relative)
+
+    for qid in ids:
+        source = os.path.join(base, qid)
+        if os.path.exists(os.path.join(source, 'effect.json')):
+            copy(os.path.join(source, 'effect.json'), 'effects/quickeffects/%s/effect.json' % qid)
+        for sub in ('materials', 'shaders', 'models', 'particles'):
+            for folder, _, files in os.walk(os.path.join(source, sub)):
+                for file in files:
+                    copy(os.path.join(folder, file), os.path.relpath(os.path.join(folder, file), source))
+    for file in shared:
+        copy(os.path.join(base, 'shared', 'materials', 'quickeffects', file), 'materials/quickeffects/' + file)
+    add_gitignore(wallpaper.name, copied)
+    return copied
