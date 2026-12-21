@@ -1,0 +1,840 @@
+{
+  "paths": [
+    {
+      "id": 10,
+      "name": "A",
+      "visible": true,
+      "options": {
+        "fps": 30,
+        "length": 30,
+        "mode": "single",
+        "wraploop": null
+      },
+      "eye": {
+        "c0": [
+          {
+            "frame": 0,
+            "value": -1,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c1": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c2": [
+          {
+            "frame": 0,
+            "value": 12,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 12,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "options": {
+          "fps": 30,
+          "length": 30,
+          "mode": "single",
+          "wraploop": null
+        },
+        "relative": false
+      },
+      "center": {
+        "c0": [
+          {
+            "frame": 0,
+            "value": -1,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c1": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c2": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "options": {
+          "fps": 30,
+          "length": 30,
+          "mode": "single",
+          "wraploop": null
+        },
+        "relative": false
+      }
+    },
+    {
+      "id": 11,
+      "name": "B",
+      "visible": true,
+      "options": {
+        "fps": 30,
+        "length": 30,
+        "mode": "single",
+        "wraploop": null
+      },
+      "eye": {
+        "c0": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 1,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c1": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c2": [
+          {
+            "frame": 0,
+            "value": 12,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 12,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "options": {
+          "fps": 30,
+          "length": 30,
+          "mode": "single",
+          "wraploop": null
+        },
+        "relative": false
+      },
+      "center": {
+        "c0": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 1,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c1": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c2": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "options": {
+          "fps": 30,
+          "length": 30,
+          "mode": "single",
+          "wraploop": null
+        },
+        "relative": false
+      }
+    },
+    {
+      "id": 12,
+      "name": "C",
+      "visible": true,
+      "options": {
+        "fps": 30,
+        "length": 30,
+        "mode": "single",
+        "wraploop": null
+      },
+      "eye": {
+        "c0": [
+          {
+            "frame": 0,
+            "value": 1,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c1": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c2": [
+          {
+            "frame": 0,
+            "value": 12,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 12,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "options": {
+          "fps": 30,
+          "length": 30,
+          "mode": "single",
+          "wraploop": null
+        },
+        "relative": false
+      },
+      "center": {
+        "c0": [
+          {
+            "frame": 0,
+            "value": 1,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c1": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c2": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "options": {
+          "fps": 30,
+          "length": 30,
+          "mode": "single",
+          "wraploop": null
+        },
+        "relative": false
+      }
+    },
+    {
+      "id": 13,
+      "name": "hidden",
+      "visible": false,
+      "options": {
+        "fps": 30,
+        "length": 30,
+        "mode": "single",
+        "wraploop": null
+      },
+      "eye": {
+        "c0": [
+          {
+            "frame": 0,
+            "value": 4,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 4,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c1": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c2": [
+          {
+            "frame": 0,
+            "value": 12,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 12,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "options": {
+          "fps": 30,
+          "length": 30,
+          "mode": "single",
+          "wraploop": null
+        },
+        "relative": false
+      },
+      "center": {
+        "c0": [
+          {
+            "frame": 0,
+            "value": 4,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 4,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c1": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "c2": [
+          {
+            "frame": 0,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          },
+          {
+            "frame": 30,
+            "value": 0,
+            "back": {
+              "enabled": true,
+              "x": -1,
+              "y": 0
+            },
+            "front": {
+              "enabled": true,
+              "x": 1,
+              "y": 0
+            }
+          }
+        ],
+        "options": {
+          "fps": 30,
+          "length": 30,
+          "mode": "single",
+          "wraploop": null
+        },
+        "relative": false
+      }
+    }
+  ]
+}

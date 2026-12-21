@@ -1,0 +1,729 @@
+{
+  "camera": {
+    "center": "0 0 0",
+    "eye": "0 0 12",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": null,
+    "fov": 50,
+    "nearz": 0.1,
+    "farz": 100,
+    "clearcolor": "0.05 0.05 0.1",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "bloom": false,
+    "zoom": 1,
+    "ambientcolor": "0.2 0.2 0.2",
+    "skylightcolor": "0.2 0.2 0.2",
+    "lightconfig": {
+      "point": 0,
+      "spot": 0,
+      "tube": 0,
+      "directional": 0
+    }
+  },
+  "objects": [
+    {
+      "name": "starts slot 0",
+      "model": "models/slot.mdl",
+      "origin": "-5.25 -2.2 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 1,
+      "visible": true
+    },
+    {
+      "name": "s0A",
+      "model": "models/marker_A.mdl",
+      "origin": "-5.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 2,
+      "visible": true
+    },
+    {
+      "name": "s0B",
+      "model": "models/marker_B.mdl",
+      "origin": "-5.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 3,
+      "visible": true
+    },
+    {
+      "name": "s0C",
+      "model": "models/marker_C.mdl",
+      "origin": "-5.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 4,
+      "visible": true
+    },
+    {
+      "name": "starts slot 1",
+      "model": "models/slot.mdl",
+      "origin": "-3.75 -2.2 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 5,
+      "visible": true
+    },
+    {
+      "name": "s1A",
+      "model": "models/marker_A.mdl",
+      "origin": "-3.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 6,
+      "visible": true
+    },
+    {
+      "name": "s1B",
+      "model": "models/marker_B.mdl",
+      "origin": "-3.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 7,
+      "visible": true
+    },
+    {
+      "name": "s1C",
+      "model": "models/marker_C.mdl",
+      "origin": "-3.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 8,
+      "visible": true
+    },
+    {
+      "name": "starts slot 2",
+      "model": "models/slot.mdl",
+      "origin": "-2.25 -2.2 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 9,
+      "visible": true
+    },
+    {
+      "name": "s2A",
+      "model": "models/marker_A.mdl",
+      "origin": "-2.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 10,
+      "visible": true
+    },
+    {
+      "name": "s2B",
+      "model": "models/marker_B.mdl",
+      "origin": "-2.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 11,
+      "visible": true
+    },
+    {
+      "name": "s2C",
+      "model": "models/marker_C.mdl",
+      "origin": "-2.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 12,
+      "visible": true
+    },
+    {
+      "name": "starts slot 3",
+      "model": "models/slot.mdl",
+      "origin": "-0.75 -2.2 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 13,
+      "visible": true
+    },
+    {
+      "name": "s3A",
+      "model": "models/marker_A.mdl",
+      "origin": "-0.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 14,
+      "visible": true
+    },
+    {
+      "name": "s3B",
+      "model": "models/marker_B.mdl",
+      "origin": "-0.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 15,
+      "visible": true
+    },
+    {
+      "name": "s3C",
+      "model": "models/marker_C.mdl",
+      "origin": "-0.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 16,
+      "visible": true
+    },
+    {
+      "name": "starts slot 4",
+      "model": "models/slot.mdl",
+      "origin": "0.75 -2.2 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 17,
+      "visible": true
+    },
+    {
+      "name": "s4A",
+      "model": "models/marker_A.mdl",
+      "origin": "0.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 18,
+      "visible": true
+    },
+    {
+      "name": "s4B",
+      "model": "models/marker_B.mdl",
+      "origin": "0.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 19,
+      "visible": true
+    },
+    {
+      "name": "s4C",
+      "model": "models/marker_C.mdl",
+      "origin": "0.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 20,
+      "visible": true
+    },
+    {
+      "name": "starts slot 5",
+      "model": "models/slot.mdl",
+      "origin": "2.25 -2.2 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 21,
+      "visible": true
+    },
+    {
+      "name": "s5A",
+      "model": "models/marker_A.mdl",
+      "origin": "2.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 22,
+      "visible": true
+    },
+    {
+      "name": "s5B",
+      "model": "models/marker_B.mdl",
+      "origin": "2.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 23,
+      "visible": true
+    },
+    {
+      "name": "s5C",
+      "model": "models/marker_C.mdl",
+      "origin": "2.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 24,
+      "visible": true
+    },
+    {
+      "name": "starts slot 6",
+      "model": "models/slot.mdl",
+      "origin": "3.75 -2.2 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 25,
+      "visible": true
+    },
+    {
+      "name": "s6A",
+      "model": "models/marker_A.mdl",
+      "origin": "3.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 26,
+      "visible": true
+    },
+    {
+      "name": "s6B",
+      "model": "models/marker_B.mdl",
+      "origin": "3.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 27,
+      "visible": true
+    },
+    {
+      "name": "s6C",
+      "model": "models/marker_C.mdl",
+      "origin": "3.75 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 28,
+      "visible": true
+    },
+    {
+      "name": "starts slot 7",
+      "model": "models/slot.mdl",
+      "origin": "5.25 -2.2 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 29,
+      "visible": true
+    },
+    {
+      "name": "s7A",
+      "model": "models/marker_A.mdl",
+      "origin": "5.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 30,
+      "visible": true
+    },
+    {
+      "name": "s7B",
+      "model": "models/marker_B.mdl",
+      "origin": "5.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 31,
+      "visible": true
+    },
+    {
+      "name": "s7C",
+      "model": "models/marker_C.mdl",
+      "origin": "5.25 -2.2 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 32,
+      "visible": true
+    },
+    {
+      "name": "completions slot 0",
+      "model": "models/slot.mdl",
+      "origin": "-5.25 -3.6 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 33,
+      "visible": true
+    },
+    {
+      "name": "c0A",
+      "model": "models/marker_A.mdl",
+      "origin": "-5.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 34,
+      "visible": true
+    },
+    {
+      "name": "c0B",
+      "model": "models/marker_B.mdl",
+      "origin": "-5.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 35,
+      "visible": true
+    },
+    {
+      "name": "c0C",
+      "model": "models/marker_C.mdl",
+      "origin": "-5.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 36,
+      "visible": true
+    },
+    {
+      "name": "completions slot 1",
+      "model": "models/slot.mdl",
+      "origin": "-3.75 -3.6 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 37,
+      "visible": true
+    },
+    {
+      "name": "c1A",
+      "model": "models/marker_A.mdl",
+      "origin": "-3.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 38,
+      "visible": true
+    },
+    {
+      "name": "c1B",
+      "model": "models/marker_B.mdl",
+      "origin": "-3.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 39,
+      "visible": true
+    },
+    {
+      "name": "c1C",
+      "model": "models/marker_C.mdl",
+      "origin": "-3.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 40,
+      "visible": true
+    },
+    {
+      "name": "completions slot 2",
+      "model": "models/slot.mdl",
+      "origin": "-2.25 -3.6 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 41,
+      "visible": true
+    },
+    {
+      "name": "c2A",
+      "model": "models/marker_A.mdl",
+      "origin": "-2.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 42,
+      "visible": true
+    },
+    {
+      "name": "c2B",
+      "model": "models/marker_B.mdl",
+      "origin": "-2.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 43,
+      "visible": true
+    },
+    {
+      "name": "c2C",
+      "model": "models/marker_C.mdl",
+      "origin": "-2.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 44,
+      "visible": true
+    },
+    {
+      "name": "completions slot 3",
+      "model": "models/slot.mdl",
+      "origin": "-0.75 -3.6 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 45,
+      "visible": true
+    },
+    {
+      "name": "c3A",
+      "model": "models/marker_A.mdl",
+      "origin": "-0.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 46,
+      "visible": true
+    },
+    {
+      "name": "c3B",
+      "model": "models/marker_B.mdl",
+      "origin": "-0.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 47,
+      "visible": true
+    },
+    {
+      "name": "c3C",
+      "model": "models/marker_C.mdl",
+      "origin": "-0.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 48,
+      "visible": true
+    },
+    {
+      "name": "completions slot 4",
+      "model": "models/slot.mdl",
+      "origin": "0.75 -3.6 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 49,
+      "visible": true
+    },
+    {
+      "name": "c4A",
+      "model": "models/marker_A.mdl",
+      "origin": "0.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 50,
+      "visible": true
+    },
+    {
+      "name": "c4B",
+      "model": "models/marker_B.mdl",
+      "origin": "0.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 51,
+      "visible": true
+    },
+    {
+      "name": "c4C",
+      "model": "models/marker_C.mdl",
+      "origin": "0.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 52,
+      "visible": true
+    },
+    {
+      "name": "completions slot 5",
+      "model": "models/slot.mdl",
+      "origin": "2.25 -3.6 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 53,
+      "visible": true
+    },
+    {
+      "name": "c5A",
+      "model": "models/marker_A.mdl",
+      "origin": "2.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 54,
+      "visible": true
+    },
+    {
+      "name": "c5B",
+      "model": "models/marker_B.mdl",
+      "origin": "2.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 55,
+      "visible": true
+    },
+    {
+      "name": "c5C",
+      "model": "models/marker_C.mdl",
+      "origin": "2.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 56,
+      "visible": true
+    },
+    {
+      "name": "completions slot 6",
+      "model": "models/slot.mdl",
+      "origin": "3.75 -3.6 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 57,
+      "visible": true
+    },
+    {
+      "name": "c6A",
+      "model": "models/marker_A.mdl",
+      "origin": "3.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 58,
+      "visible": true
+    },
+    {
+      "name": "c6B",
+      "model": "models/marker_B.mdl",
+      "origin": "3.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 59,
+      "visible": true
+    },
+    {
+      "name": "c6C",
+      "model": "models/marker_C.mdl",
+      "origin": "3.75 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 60,
+      "visible": true
+    },
+    {
+      "name": "completions slot 7",
+      "model": "models/slot.mdl",
+      "origin": "5.25 -3.6 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 61,
+      "visible": true
+    },
+    {
+      "name": "c7A",
+      "model": "models/marker_A.mdl",
+      "origin": "5.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 62,
+      "visible": true
+    },
+    {
+      "name": "c7B",
+      "model": "models/marker_B.mdl",
+      "origin": "5.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 63,
+      "visible": true
+    },
+    {
+      "name": "c7C",
+      "model": "models/marker_C.mdl",
+      "origin": "5.25 -3.6 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 64,
+      "visible": true
+    },
+    {
+      "name": "all slot 0",
+      "model": "models/slot.mdl",
+      "origin": "-1.5 -5 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 65,
+      "visible": true
+    },
+    {
+      "name": "a0X",
+      "model": "models/marker_X.mdl",
+      "origin": "-1.5 -5 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 66,
+      "visible": true
+    },
+    {
+      "name": "all slot 1",
+      "model": "models/slot.mdl",
+      "origin": "0 -5 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 67,
+      "visible": true
+    },
+    {
+      "name": "a1X",
+      "model": "models/marker_X.mdl",
+      "origin": "0 -5 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 68,
+      "visible": true
+    },
+    {
+      "name": "all slot 2",
+      "model": "models/slot.mdl",
+      "origin": "1.5 -5 -0.3",
+      "angles": "0 0 0",
+      "scale": "0.7 0.7 0.1",
+      "id": 69,
+      "visible": true
+    },
+    {
+      "name": "a2X",
+      "model": "models/marker_X.mdl",
+      "origin": "1.5 -5 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 70,
+      "visible": true
+    },
+    {
+      "name": "count no",
+      "model": "models/check_no.mdl",
+      "origin": "-1.5 3.5 0",
+      "angles": "0 0 0",
+      "scale": "0.6 0.6 0.6",
+      "id": 71,
+      "visible": true
+    },
+    {
+      "name": "check count yes",
+      "model": "models/check_yes.mdl",
+      "origin": "-1.5 3.5 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 72,
+      "visible": true
+    },
+    {
+      "name": "current no",
+      "model": "models/check_no.mdl",
+      "origin": "0 3.5 0",
+      "angles": "0 0 0",
+      "scale": "0.6 0.6 0.6",
+      "id": 73,
+      "visible": true
+    },
+    {
+      "name": "check current yes",
+      "model": "models/check_yes.mdl",
+      "origin": "0 3.5 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 74,
+      "visible": true
+    },
+    {
+      "name": "finished no",
+      "model": "models/check_no.mdl",
+      "origin": "1.5 3.5 0",
+      "angles": "0 0 0",
+      "scale": "0.6 0.6 0.6",
+      "id": 75,
+      "visible": true
+    },
+    {
+      "name": "check finished yes",
+      "model": "models/check_yes.mdl",
+      "origin": "1.5 3.5 0",
+      "angles": "0 0 0",
+      "scale": "0.0001 0.0001 0.0001",
+      "id": 76,
+      "visible": true
+    },
+    {
+      "name": "cam",
+      "camera": "default",
+      "path": "paths/cam.json",
+      "queuemode": "sequential",
+      "origin": "0 0 12",
+      "angles": {
+        "value": "0 0 0",
+        "script": "'use strict';\nlet started = 0, completed = 0, all = 0, step = 0;\nfunction show(name, size = 0.55) {\n\tconst layer = thisScene.getLayer(name);\n\tif (layer) layer.scale = new Vec3(size, size, size);\n}\nexport function init() {\n\tconst camera = thisLayer;\n\tcamera.repeatsequence = false;\n\tcamera.getPath('C').rate = 2;\n}\nexport function cameraEvent(event, value) {\n\tif (event.type === CameraEvent.TYPE_PATH_STARTED) show('s' + (started++) + event.path.name);\n\telse if (event.type === CameraEvent.TYPE_PATH_COMPLETED) show('c' + (completed++) + event.path.name);\n\telse if (event.type === CameraEvent.TYPE_ALL_PATHS_COMPLETED) show('a' + (all++) + 'X');\n\treturn value;\n}\nexport function update(value) {\n\tconst camera = thisLayer;\n\tconst t = engine.runtime;\n\tif (step === 0 && t > 5) { step = 1; camera.restartSequence(); }\n\tif (step === 1 && t > 5.6) { step = 2; camera.skipPath(); }\n\tif (step === 2 && t > 9) { step = 3; camera.playPath('A'); camera.queuePath('C'); }\n\tconst current = camera.getCurrentPath();\n\tconst checks = [camera.getPathCount() === 4, current !== null && current.name === 'C', camera.isSequenceFinished()];\n\tconst names = ['count', 'current', 'finished'];\n\tfor (let i = 0; i < 3; ++i) {\n\t\tconst yes = thisScene.getLayer('check ' + names[i] + ' yes');\n\t\tconst no = thisScene.getLayer(names[i] + ' no');\n\t\tconst ok = checks[i] && step === 3 && t > 11;\n\t\tif (yes) yes.scale = new Vec3(ok ? 0.6 : 0.0001, ok ? 0.6 : 0.0001, ok ? 0.6 : 0.0001);\n\t\tif (no) no.scale = new Vec3(ok ? 0.0001 : 0.6, ok ? 0.0001 : 0.6, ok ? 0.0001 : 0.6);\n\t}\n\treturn value;\n}\n",
+        "scriptproperties": {}
+      },
+      "fov": 50,
+      "zoom": 1,
+      "visible": true,
+      "id": 77
+    }
+  ],
+  "version": 3
+}

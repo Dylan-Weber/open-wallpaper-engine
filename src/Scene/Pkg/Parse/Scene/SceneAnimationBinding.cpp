@@ -579,13 +579,15 @@ void owe::LoadCameraObjectPath(SceneLayerBuildContext& context, const wpscene::C
     path.queue_mode = object.queuemode == "random"_str ? SceneCameraPathQueueMode::Random
                                                        : SceneCameraPathQueueMode::Sequential;
     for (const auto& authored : document.paths) {
-        if (! authored.visible) continue;
+        // (a hidden path stays: scripts count it and can show it; the sequence skips it)
         SceneCameraPathClip clip {
             .id     = authored.id,
             .fps    = authored.options.fps > 0.0f ? authored.options.fps : 30.0f,
             .length = authored.options.length,
             .loop   = authored.options.mode == "loop"_str,
         };
+        clip.name    = authored.name.clone();
+        clip.visible = authored.visible;
         auto assign = [&](Option<Arc<SceneAnimationCurve>>& destination,
                           const Option<wpscene::AnimCurve>& source) {
             if (source.is_none()) return;
