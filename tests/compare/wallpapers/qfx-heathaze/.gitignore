@@ -1,0 +1,7 @@
+effects/quickeffects/heathaze/effect.json
+materials/quickeffects/heathaze.json
+shaders/quickeffects/heathaze.vert
+shaders/quickeffects/heathaze.frag
+materials/quickeffects/background_depth.tex-json
+materials/quickeffects/waterripplenormal.png
+materials/quickeffects/waterripplenormal.tex-json

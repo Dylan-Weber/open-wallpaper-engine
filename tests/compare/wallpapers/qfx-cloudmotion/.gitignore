@@ -1,0 +1,7 @@
+effects/
+materials/effects/
+shaders/
+materials/quickeffects/skymask.tex-json
+materials/quickeffects/skytexture.json
+materials/quickeffects/skytexture.tex-json
+models/quickeffects/skytexture.json

@@ -1,0 +1,94 @@
+{
+  "title": "wpe-test quick effect reactive fog",
+  "type": "scene",
+  "file": "scene.json",
+  "version": 1,
+  "general": {
+    "properties": {
+      "reactivefogheight": {
+        "type": "slider",
+        "text": "ui_browse_quickeffect_reactivefog_height",
+        "value": 50,
+        "min": 10,
+        "max": 80,
+        "step": 1,
+        "index": 0,
+        "order": 291
+      },
+      "reactivefogcolor": {
+        "type": "color",
+        "text": "ui_browse_quickeffect_reactivefog_color",
+        "value": "1 1 1",
+        "index": 1,
+        "order": 292
+      },
+      "reactivefogdensity": {
+        "type": "slider",
+        "text": "ui_browse_quickeffect_reactivefog_density",
+        "value": 0.98,
+        "min": 0,
+        "max": 1,
+        "step": 0.01,
+        "precision": 2,
+        "fraction": true,
+        "index": 2,
+        "order": 293
+      },
+      "reactivefogmotion": {
+        "type": "slider",
+        "text": "ui_browse_quickeffect_reactivefog_motion",
+        "value": 8,
+        "min": 0,
+        "max": 20,
+        "step": 0.1,
+        "precision": 1,
+        "fraction": true,
+        "index": 3,
+        "order": 294
+      },
+      "reactivefoginteractive": {
+        "type": "bool",
+        "text": "ui_browse_quickeffect_reactivefog_cursor_interaction",
+        "value": true,
+        "index": 4,
+        "order": 295
+      },
+      "reactivefogcursorinfluence": {
+        "type": "slider",
+        "text": "ui_browse_quickeffect_reactivefog_cursor_influence_strength",
+        "value": 0.4,
+        "min": 0,
+        "max": 0.4,
+        "step": 0.01,
+        "precision": 2,
+        "fraction": true,
+        "index": 5,
+        "order": 296
+      },
+      "reactivefogviscosity": {
+        "type": "slider",
+        "text": "ui_browse_quickeffect_reactivefog_viscosity",
+        "value": 1,
+        "min": 0,
+        "max": 20,
+        "step": 0.1,
+        "precision": 1,
+        "fraction": true,
+        "index": 6,
+        "order": 297
+      },
+      "reactivefogcurling": {
+        "type": "slider",
+        "text": "ui_browse_quickeffect_reactivefog_curling",
+        "value": 8,
+        "min": 0,
+        "max": 10,
+        "step": 0.1,
+        "precision": 1,
+        "fraction": true,
+        "index": 7,
+        "order": 298
+      }
+    }
+  }
+}

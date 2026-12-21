@@ -1,0 +1,6 @@
+effects/
+materials/effects/
+shaders/
+materials/quickeffects/fog_relief.tex-json
+materials/quickeffects/reactivefogground.json
+materials/quickeffects/background_depth.tex-json

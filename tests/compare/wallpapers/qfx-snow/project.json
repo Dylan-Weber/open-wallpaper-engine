@@ -1,0 +1,48 @@
+{
+  "title": "wpe-test quick effect snow",
+  "type": "scene",
+  "file": "scene.json",
+  "version": 1,
+  "general": {
+    "properties": {
+      "snowamount": {
+        "type": "slider",
+        "text": "ui_browse_quickeffect_snow_amount",
+        "value": 1,
+        "min": 0.1,
+        "max": 2,
+        "step": 0.1,
+        "precision": 2,
+        "fraction": true,
+        "index": 0,
+        "order": 401
+      },
+      "snowcolor": {
+        "type": "color",
+        "text": "ui_browse_quickeffect_snow_color",
+        "value": "1 1 1",
+        "index": 1,
+        "order": 402
+      },
+      "snowsize": {
+        "type": "slider",
+        "text": "ui_browse_quickeffect_snow_size",
+        "value": 1,
+        "min": 0,
+        "max": 2,
+        "step": 0.1,
+        "precision": 2,
+        "fraction": true,
+        "index": 2,
+        "order": 403
+      },
+      "snowimagecollisions": {
+        "type": "bool",
+        "text": "ui_browse_quickeffect_snow_image_collisions",
+        "value": true,
+        "index": 3,
+        "order": 404
+      }
+    }
+  }
+}
