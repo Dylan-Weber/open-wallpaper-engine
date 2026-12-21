@@ -177,6 +177,21 @@ Vec<float> ReadParticleOverride(const wpscene::ParticleInstanceoverride& state, 
     if (field == "brightness"_str) return scalar(state.brightness);
     if (field == "color"_str) return vec3(state.color, 1.0f / 255.0f);
     if (field == "colorn"_str) return vec3(state.colorn, 1.0f);
+    // control point positions (zero until set) and angles
+    auto indexed = [&](ref<str> prefix) -> Option<usize> {
+        auto suffix = field.strip_prefix(prefix);
+        if (suffix.is_none()) return None();
+        auto parsed = rstd::from_str<usize>(*suffix);
+        if (parsed.is_err()) return None();
+        auto index = rstd::move(parsed).unwrap_unchecked();
+        return index < usize(8) ? Some(index) : None();
+    };
+    if (auto index = indexed("controlpointangle"_str); index.is_some())
+        return vec3(state.controlpointangle[*index], 1.0f);
+    if (auto index = indexed("controlpoint"_str); index.is_some())
+        return vec3(state.controlpoint[*index].is_some() ? *state.controlpoint[*index]
+                                                         : array<float, 3> {},
+                    1.0f);
     return {};
 }
 

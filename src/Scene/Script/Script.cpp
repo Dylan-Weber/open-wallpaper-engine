@@ -1923,6 +1923,23 @@ OWE_PARTICLE_PROPERTY(Count, "count"_str, false)
 OWE_PARTICLE_PROPERTY(Brightness, "brightness"_str, false)
 OWE_PARTICLE_PROPERTY(Color, "color"_str, true)
 OWE_PARTICLE_PROPERTY(Colorn, "colorn"_str, true)
+// control point positions and angles
+OWE_PARTICLE_PROPERTY(ControlPoint0, "controlpoint0"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPoint1, "controlpoint1"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPoint2, "controlpoint2"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPoint3, "controlpoint3"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPoint4, "controlpoint4"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPoint5, "controlpoint5"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPoint6, "controlpoint6"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPoint7, "controlpoint7"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPointAngle0, "controlpointangle0"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPointAngle1, "controlpointangle1"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPointAngle2, "controlpointangle2"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPointAngle3, "controlpointangle3"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPointAngle4, "controlpointangle4"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPointAngle5, "controlpointangle5"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPointAngle6, "controlpointangle6"_str, true)
+OWE_PARTICLE_PROPERTY(ControlPointAngle7, "controlpointangle7"_str, true)
 
 #undef OWE_PARTICLE_PROPERTY
 
@@ -4309,6 +4326,22 @@ const JSCFunctionListEntry s_particle_instance_proto_funcs[] = {
     JS_CGETSET_DEF("brightness", ParticleGetBrightness, ParticleSetBrightness),
     JS_CGETSET_DEF("color", ParticleGetColor, ParticleSetColor),
     JS_CGETSET_DEF("colorn", ParticleGetColorn, ParticleSetColorn),
+    JS_CGETSET_DEF("controlpoint0", ParticleGetControlPoint0, ParticleSetControlPoint0),
+    JS_CGETSET_DEF("controlpoint1", ParticleGetControlPoint1, ParticleSetControlPoint1),
+    JS_CGETSET_DEF("controlpoint2", ParticleGetControlPoint2, ParticleSetControlPoint2),
+    JS_CGETSET_DEF("controlpoint3", ParticleGetControlPoint3, ParticleSetControlPoint3),
+    JS_CGETSET_DEF("controlpoint4", ParticleGetControlPoint4, ParticleSetControlPoint4),
+    JS_CGETSET_DEF("controlpoint5", ParticleGetControlPoint5, ParticleSetControlPoint5),
+    JS_CGETSET_DEF("controlpoint6", ParticleGetControlPoint6, ParticleSetControlPoint6),
+    JS_CGETSET_DEF("controlpoint7", ParticleGetControlPoint7, ParticleSetControlPoint7),
+    JS_CGETSET_DEF("controlpointangle0", ParticleGetControlPointAngle0, ParticleSetControlPointAngle0),
+    JS_CGETSET_DEF("controlpointangle1", ParticleGetControlPointAngle1, ParticleSetControlPointAngle1),
+    JS_CGETSET_DEF("controlpointangle2", ParticleGetControlPointAngle2, ParticleSetControlPointAngle2),
+    JS_CGETSET_DEF("controlpointangle3", ParticleGetControlPointAngle3, ParticleSetControlPointAngle3),
+    JS_CGETSET_DEF("controlpointangle4", ParticleGetControlPointAngle4, ParticleSetControlPointAngle4),
+    JS_CGETSET_DEF("controlpointangle5", ParticleGetControlPointAngle5, ParticleSetControlPointAngle5),
+    JS_CGETSET_DEF("controlpointangle6", ParticleGetControlPointAngle6, ParticleSetControlPointAngle6),
+    JS_CGETSET_DEF("controlpointangle7", ParticleGetControlPointAngle7, ParticleSetControlPointAngle7),
 };
 
 void InitParticleInstanceClass(JSContext* ctx, JSRuntime* rt) {
