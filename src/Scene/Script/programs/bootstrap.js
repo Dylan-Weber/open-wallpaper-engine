@@ -1807,3 +1807,90 @@ if (! globalThis.shared) globalThis.shared = {};
     });
   }
 })();
+
+// --- engine.animate (Wallpaper Engine 2.9) ---------------------------------
+// engine.animate(object, property, [from,] to, options) and
+// engine.animate(getter, setter, [from,] to, options) move a value to `to` over options.seconds (or .milliseconds),
+// after options.delayseconds (or .delaymilliseconds), along options.easing. It returns a function that stops the
+// animation where it is. A new animation on the same property replaces the old one. Each animation is its own
+// timer chain, so it belongs to the script that started it and ends with that script.
+const IEngineAnimationOptions = Object.freeze({
+  EASING_LINEAR: 'linear',
+  EASING_EASE_IN: 'easeIn',
+  EASING_EASE_OUT: 'easeOut',
+  EASING_EASE_IN_OUT: 'easeInOut',
+});
+globalThis.IEngineAnimationOptions = IEngineAnimationOptions;
+
+(function () {
+  // Quadratic curves; the documentation names the easings but not their formulas.
+  const easings = {
+    linear: (t) => t,
+    easeIn: (t) => t * t,
+    easeOut: (t) => 1 - (1 - t) * (1 - t),
+    easeInOut: (t) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)),
+  };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  function mix(from, to, t) {
+    if (typeof to === 'number') return lerp(Number(from), to, t);
+    if (to !== null && typeof to === 'object' && typeof to.x === 'number') {
+      const f = from !== null && typeof from === 'object' ? from : {};
+      const c = (k) => lerp(Number(f[k] ?? 0), to[k], t);
+      if (typeof to.w === 'number') return new Vec4(c('x'), c('y'), c('z'), c('w'));
+      if (typeof to.z === 'number') return new Vec3(c('x'), c('y'), c('z'));
+      return new Vec2(c('x'), c('y'));
+    }
+    return t >= 1 ? to : from;
+  }
+  // target -> Map(key -> running animation)
+  const running = new WeakMap();
+
+  globalThis.engine.animate = function animate(target, key, ...rest) {
+    const options = rest.length >= 2 && typeof rest[rest.length - 1] === 'object' && rest[rest.length - 1] !== null
+      && !(typeof rest[rest.length - 1].x === 'number') ? rest.pop() : {};
+    let get, set, owner, slot;
+    if (typeof target === 'function') {
+      get = target; set = key; owner = key; slot = '';
+    } else {
+      get = () => target[key]; set = (v) => { target[key] = v; }; owner = target; slot = key;
+    }
+    const hasFrom = rest.length >= 2;
+    const to = hasFrom ? rest[1] : rest[0];
+    const seconds = options.seconds ?? (options.milliseconds !== undefined ? options.milliseconds / 1000 : 0);
+    const delay = options.delayseconds ?? (options.delaymilliseconds !== undefined ? options.delaymilliseconds / 1000 : 0);
+    const ease = easings[options.easing] || easings.linear;
+
+    let slots = running.get(owner);
+    if (!slots) { slots = new Map(); running.set(owner, slots); }
+    const previous = slots.get(slot);
+    if (previous) previous.cancel();
+
+    const anim = { done: false, timer: null, begun: false, from: hasFrom ? rest[0] : undefined };
+    const t0 = engine.runtime + Math.max(0, delay);
+    const finish = () => { anim.done = true; if (slots.get(slot) === anim) slots.delete(slot); };
+    anim.cancel = function () {
+      if (anim.done) return;
+      finish();
+      if (anim.timer) anim.timer();
+      if (typeof options.onCancelled === 'function') options.onCancelled();
+    };
+    const step = function () {
+      if (anim.done) return;
+      const elapsed = engine.runtime - t0;
+      if (elapsed >= 0) {
+        if (!anim.begun) { anim.begun = true; if (!hasFrom) anim.from = get(); }
+        const p = seconds > 0 ? Math.min(1, elapsed / seconds) : 1;
+        try { set(p >= 1 ? to : mix(anim.from, to, ease(p))); } catch (e) { finish(); return; }
+        if (p >= 1) {
+          finish();
+          if (typeof options.onComplete === 'function') options.onComplete();
+          return;
+        }
+      }
+      anim.timer = setTimeout(step, 1);
+    };
+    slots.set(slot, anim);
+    anim.timer = setTimeout(step, 1);
+    return anim.cancel;
+  };
+})();

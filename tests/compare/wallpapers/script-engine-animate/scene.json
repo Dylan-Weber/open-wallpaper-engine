@@ -1,0 +1,159 @@
+{
+  "camera": {
+    "center": "0 0 0",
+    "eye": "0 0 1",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0.1 0.1 0.15",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "camerashake": false,
+    "bloom": false,
+    "hdr": false,
+    "zoom": 1.0,
+    "ambientcolor": "0.3 0.3 0.3",
+    "skylightcolor": "0.3 0.3 0.3"
+  },
+  "objects": [
+    {
+      "name": "a origin",
+      "image": "models/util/solidlayer.json",
+      "origin": "160 850 0",
+      "size": "100 100",
+      "color": "1 0.5 0.1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 1,
+      "visible": true
+    },
+    {
+      "name": "b origin from",
+      "image": "models/util/solidlayer.json",
+      "origin": "640 850 0",
+      "size": "100 100",
+      "color": "1 0.5 0.1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 2,
+      "visible": true
+    },
+    {
+      "name": "c delayed ms",
+      "image": "models/util/solidlayer.json",
+      "origin": "1120 850 0",
+      "size": "100 100",
+      "color": "1 0.5 0.1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 3,
+      "visible": true
+    },
+    {
+      "name": "d colour",
+      "image": "models/util/solidlayer.json",
+      "origin": "160 540 0",
+      "size": "100 100",
+      "color": "1 0.5 0.1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 4,
+      "visible": true
+    },
+    {
+      "name": "e alpha",
+      "image": "models/util/solidlayer.json",
+      "origin": "640 540 0",
+      "size": "100 100",
+      "color": "1 0.5 0.1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 5,
+      "visible": true
+    },
+    {
+      "name": "f scale getset",
+      "image": "models/util/solidlayer.json",
+      "origin": "1120 540 0",
+      "size": "100 100",
+      "color": "1 0.5 0.1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 6,
+      "visible": true
+    },
+    {
+      "name": "g stopped",
+      "image": "models/util/solidlayer.json",
+      "origin": "160 230 0",
+      "size": "100 100",
+      "color": "1 0.5 0.1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 7,
+      "visible": true
+    },
+    {
+      "name": "h replaced",
+      "image": "models/util/solidlayer.json",
+      "origin": "640 230 0",
+      "size": "100 100",
+      "color": "1 0.5 0.1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 8,
+      "visible": true
+    },
+    {
+      "name": "i oncomplete",
+      "image": "models/util/solidlayer.json",
+      "origin": "1120 230 0",
+      "size": "100 100",
+      "color": "1 0.5 0.1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 9,
+      "visible": true
+    },
+    {
+      "name": "driver",
+      "image": "models/util/solidlayer.json",
+      "size": "10 10",
+      "color": "0 0 0",
+      "alpha": 0,
+      "origin": {
+        "value": "10 10 0",
+        "script": "'use strict';\n\nexport function init() {\n\tconst L = (n) => thisScene.getLayer(n);\n\t// a: from where it is (160, 850) to (640, 950)\n\tengine.animate(L('a origin'), 'origin', new Vec3(640, 950, 0), { seconds: 1 });\n\t// b: from an explicit start\n\tengine.animate(L('b origin from'), 'origin', new Vec3(100, 100, 0), new Vec3(1000, 700, 0), { seconds: 2 });\n\t// c: after a delay in milliseconds, in milliseconds\n\tengine.animate(L('c delayed ms'), 'origin', new Vec3(1700, 800, 0), { delaymilliseconds: 1500, milliseconds: 1500 });\n\tengine.animate(L('d colour'), 'color', new Vec3(0, 1, 0), { seconds: 2, easing: IEngineAnimationOptions.EASING_EASE_IN });\n\tengine.animate(L('e alpha'), 'alpha', 0.4, { seconds: 1, easing: IEngineAnimationOptions.EASING_EASE_OUT });\n\tconst f = L('f scale getset');\n\tengine.animate(() => f.scale.x, (v) => { f.scale = new Vec3(v, v, 1); }, 2, { seconds: 2, easing: IEngineAnimationOptions.EASING_EASE_IN_OUT });\n\t// g: stopped at once, stays put\n\tconst stop = engine.animate(L('g stopped'), 'origin', new Vec3(1700, 100, 0), { seconds: 2 });\n\tstop();\n\t// h: the second animation replaces the first\n\tengine.animate(L('h replaced'), 'origin', new Vec3(100, 500, 0), { seconds: 2 });\n\tengine.animate(L('h replaced'), 'origin', new Vec3(1300, 400, 0), { seconds: 1 });\n\t// i: onComplete\n\tengine.animate(L('i oncomplete'), 'alpha', 1, 1, { seconds: 1, onComplete: () => { L('i oncomplete').color = new Vec3(0, 0, 1); } });\n}\n\nexport function update(value) {\n\treturn value;\n}\n",
+        "scriptproperties": {}
+      },
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 10,
+      "visible": true
+    }
+  ],
+  "version": 1
+}
