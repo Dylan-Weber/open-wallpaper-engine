@@ -560,6 +560,46 @@ void main() {
     ASSERT_TRUE(result.shader);
 }
 
+// 2.9's reactive fog shader writes its integer constants as CASTI(1), the way CAST2/3/4 cast to a vector.
+TEST(ShaderParser, CompileSceneShaderVariantKnowsCastI) {
+    owe::SceneShaderVariantDesc desc;
+    desc.scene_id    = "casti-test"_Str;
+    desc.shader_name = "casti-test"_Str;
+    desc.stages.push(owe::SceneShaderVariantStage {
+        .stage      = owe::ShaderType::VERTEX,
+        .source_key = "/assets/shaders/casti-test.vert"_Str,
+        .source     = R"(
+attribute vec3 a_Position;
+varying vec2 v_TexCoord;
+void main() {
+    v_TexCoord = a_Position.xy;
+    gl_Position = vec4(a_Position, 1.0);
+}
+)"_Str,
+    });
+    desc.stages.push(owe::SceneShaderVariantStage {
+        .stage      = owe::ShaderType::FRAGMENT,
+        .source_key = "/assets/shaders/casti-test.frag"_Str,
+        .source     = R"(
+varying vec2 v_TexCoord;
+void main() {
+    int index = CASTI(1);
+    float sum = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        if ((i + CASTI(1)) % 2 == CASTI(0)) sum += v_TexCoord.x;
+    }
+    gl_FragColor = vec4(sum, float(index), 0.0, 1.0);
+}
+)"_Str,
+    });
+
+    owe::fs::VFS vfs;
+    const auto   result = owe::ShaderParser::CompileSceneShaderVariant(desc, vfs);
+
+    ASSERT_TRUE(result.ok) << rstd::cppstd::as_string_view(result.error.as_str());
+    ASSERT_TRUE(result.shader);
+}
+
 TEST(ShaderParser, CompileVaryingDeclarationWithComponentSuffix) {
     owe::SceneShaderVariantDesc desc;
     desc.scene_id    = "varying-component-declaration-test"_Str;
