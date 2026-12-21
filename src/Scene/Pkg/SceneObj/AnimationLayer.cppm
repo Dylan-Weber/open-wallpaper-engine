@@ -28,10 +28,19 @@ inline void ReadPuppetAnimationLayers(const owe::Json& json, Vec<PuppetAnimation
         AbsorbAllFieldBindings(jLayer, entry.field_bindings);
         // WE 2.9: a layer plays an animation, a blend animation (by its id) or a state machine
         double blend_animation_id {};
+        double state_machine_id {};
         if (owe::GetJsonValue(jLayer, "blendanimation"_str, blend_animation_id, false)) {
             layer.blend_animation    = true;
             layer.blend_animation_id = blend_animation_id;
-            auto parameters          = jLayer.get("parameters"_str);
+        } else if (owe::GetJsonValue(jLayer, "statemachine"_str, state_machine_id, false)) {
+            layer.state_machine    = true;
+            layer.state_machine_id = state_machine_id;
+            layer.has_target       = owe::GetJsonValue(jLayer, "target"_str, layer.target_id, false);
+        } else {
+            owe::GetJsonValue(jLayer, "animation"_str, layer.id);
+        }
+        if (layer.blend_animation || layer.state_machine) {
+            auto parameters = jLayer.get("parameters"_str);
             if (parameters.is_some()) {
                 auto array = (*parameters)->as_array();
                 if (array.is_some()) {
@@ -43,8 +52,6 @@ inline void ReadPuppetAnimationLayers(const owe::Json& json, Vec<PuppetAnimation
                     }
                 }
             }
-        } else {
-            owe::GetJsonValue(jLayer, "animation"_str, layer.id);
         }
         owe::GetJsonValue(jLayer, "blend"_str, layer.blend);
         owe::GetJsonValue(jLayer, "rate"_str, layer.rate);
