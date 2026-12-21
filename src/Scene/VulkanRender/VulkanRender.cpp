@@ -837,6 +837,8 @@ void VulkanRender::Impl::collectPassTimes() {
                         uses += (uses.empty() ? "" : ", ") + rstd::cppstd::to_string(resource->name.as_str());
                 if (! uses.empty()) name += " [" + uses + "]";
             }
+        if (time.width) name += " " + std::to_string(time.width) + "x" + std::to_string(time.height);
+        if (time.passes > 1) name += " (+" + std::to_string(time.passes - 1) + " passes)";
         perf::GpuPass(name, time.ms);
     }
 }
