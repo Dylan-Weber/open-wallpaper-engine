@@ -891,6 +891,8 @@ public:
     // a translucent or additive material: its casters draw no pixels (Wallpaper Engine casts no
     // shadow from it)
     bool shadow_silent { false };
+    // "colorwrite": "disabled" clears it: the material paints no colour (it may still fill the depth buffer)
+    bool color_write { true };
 
 private:
     ShaderValue ShapeShaderValue(ref<str> uniform_name, const ShaderValue& value) const {
@@ -930,6 +932,7 @@ private:
         shadow_batch_variants = other.shadow_batch_variants.clone();
         object_batch_variant  = other.object_batch_variant.clone();
         shadow_silent   = other.shadow_silent;
+        color_write     = other.color_write;
         m_dirty_flags.fetch_or(other.m_dirty_flags.load());
     }
     void moveFrom(SceneMaterial&& other) {
@@ -945,6 +948,7 @@ private:
         shadow_batch_variants = rstd::move(other.shadow_batch_variants);
         object_batch_variant  = rstd::move(other.object_batch_variant);
         shadow_silent   = other.shadow_silent;
+        color_write     = other.color_write;
         m_dirty_flags.fetch_or(other.m_dirty_flags.load());
     }
 

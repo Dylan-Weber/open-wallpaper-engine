@@ -59,7 +59,7 @@ void SceneDraw::captureGeometry() {
     auto* material = ResolvePassMaterial(m_desc, updates_);
     if (! material || ! updates_.node || ! (*updates_.node)->Mesh()) return;
     material_ = Some(
-        MaterialSnapshot { material->customShader.shader.clone(), material->PipelineSnapshot() });
+        MaterialSnapshot { material->customShader.shader.clone(), material->PipelineSnapshot(), material->color_write });
     auto& mesh = *(*updates_.node)->Mesh();
     geometry_  = mesh.CaptureGeometry(m_desc.submesh_index);
     if (! geometry_) return;
@@ -772,6 +772,7 @@ auto SceneDraw::describeGraphics(const resource::ShaderArtifact& artifact)
                            : default_writes_alpha);
 
             if (writes_alpha) colorMask |= VK_COLOR_COMPONENT_A_BIT;
+            if (! material_ref.color_write) colorMask = 0;
             color_blend.colorWriteMask = colorMask;
 
             SetAlphaBlendWritePolicy(color_blend, writes_alpha);

@@ -547,6 +547,7 @@ auto BuildMaterial(fs::VFS& vfs, ShaderCache& shader_cache,
                            blend_mode != BlendMode::Additive;
     pipeline.cull_mode   = ParseCullMode(wpmat.cullmode.as_str());
     material.SetPipeline(rstd::move(pipeline));
+    material.color_write = wpmat.colorwrite != "disabled"_str;
 
     // FS is always the last unit (VS may be followed by optional GS, then FS).
     const auto& fs_active = sd_units.last().unwrap()->preprocess_info.active_tex_slots;

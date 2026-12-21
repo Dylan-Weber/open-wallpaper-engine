@@ -58,6 +58,8 @@ public:
     String      alphawriting { "default"_Str };
     String      depthtest { "disabled"_Str };
     String      depthwrite { "disabled"_Str };
+    // "disabled": the pass paints no colour (it may still fill the depth buffer)
+    String      colorwrite { "enabled"_Str };
     Vec<String> textures;
     rstd::json::Array           usertextures;
     HashMap<String, i32>        combos;
