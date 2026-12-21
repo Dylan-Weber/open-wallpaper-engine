@@ -1,0 +1,58 @@
+{
+  "material": "materials/particle/halo.json",
+  "maxcount": 50,
+  "starttime": 0,
+  "flags": 0,
+  "controlpoint": [
+    {
+      "id": 0,
+      "flags": 0,
+      "offset": "0 0 0"
+    }
+  ],
+  "emitter": [
+    {
+      "id": 1,
+      "name": "layerpath",
+      "rate": 0,
+      "instantaneous": 40,
+      "sequential": true,
+      "sequencecount": 40,
+      "speedmin": 0,
+      "speedmax": 0
+    }
+  ],
+  "initializer": [
+    {
+      "id": 2,
+      "name": "lifetimerandom",
+      "min": 100000,
+      "max": 100000
+    },
+    {
+      "id": 3,
+      "name": "sizerandom",
+      "min": 7,
+      "max": 7
+    },
+    {
+      "id": 4,
+      "name": "colorrandom",
+      "min": "120 120 120",
+      "max": "120 120 120"
+    },
+    {
+      "id": 5,
+      "name": "alpharandom",
+      "min": 1.0,
+      "max": 1.0
+    }
+  ],
+  "operator": [],
+  "renderer": [
+    {
+      "id": 90,
+      "name": "sprite"
+    }
+  ]
+}

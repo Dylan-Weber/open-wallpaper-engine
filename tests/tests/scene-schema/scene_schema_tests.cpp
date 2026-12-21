@@ -224,6 +224,10 @@ const std::set<std::string>& kParsedObjectKeys() {
         "clampuvs",
         "castshadow",
         "disablepropagation",
+        "pathfollow",
+        "pathsource",
+        "pathprogress",
+        "pathalign",
         "depthtest",
         "backgroundcolor",
         "backgroundbrightness",
@@ -490,6 +494,9 @@ void PrintUnparsedReport(std::string_view prefix, std::string_view scope_label,
 bool IsKnownRareKey(std::string_view full_path) {
     auto starts = [&](std::string_view prefix) { return full_path.starts_with(prefix); };
     if (starts("general.fog") || full_path == "general.norecompile") return true;
+    // Wallpaper Engine 2.9's layers that follow a path
+    for (std::string_view k : { "pathfollow", "pathsource", "pathprogress", "pathalign" })
+        if (full_path == std::string("objects[].") + std::string(k)) return true;
     if (full_path == "objects[].controlpoint" || full_path == "objects[].nointerpolation" ||
         full_path == "objects[].skin")
         return true;

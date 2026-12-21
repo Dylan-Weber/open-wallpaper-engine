@@ -848,6 +848,9 @@ void IndexSceneDocument(SceneParseContext& context, ref<wpscene::SceneDocument> 
         if (metadata.kind == wpscene::SceneObjectKind::Unknown || ! metadata.has_id) continue;
         (void)layer_names.insert(metadata.name.clone());
         (void)context.initial_layer_configs.insert(metadata.id, record.authored.clone());
+        if (record.authored.get("path"_str).is_some())
+            (void)context.layer_resources->path_object_configs.insert(metadata.id,
+                                                                      record.authored.clone());
         (void)context.script_initialization_orders.insert(
             metadata.id,
             static_cast<rstd::uint64_t>(context.layer_build.node_id_order.len().to_primitive()));

@@ -1,0 +1,295 @@
+{
+  "camera": {
+    "center": "0 0 0",
+    "eye": "0 0 1",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0.08 0.08 0.1",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "camerashake": false,
+    "bloom": false,
+    "hdr": false,
+    "zoom": 1.0,
+    "ambientcolor": "0.3 0.3 0.3",
+    "skylightcolor": "0.3 0.3 0.3"
+  },
+  "objects": [
+    {
+      "name": "top arch",
+      "origin": "960 760 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-700 -120 0",
+            "mode": 2,
+            "outgoing": "200 380 0"
+          },
+          {
+            "id": 2,
+            "position": "700 -120 0",
+            "mode": 2,
+            "incoming": "-200 380 0"
+          }
+        ]
+      },
+      "id": 1,
+      "visible": true
+    },
+    {
+      "name": "low arch",
+      "origin": "960 330 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-700 -120 0",
+            "mode": 2,
+            "outgoing": "200 380 0"
+          },
+          {
+            "id": 2,
+            "position": "700 -120 0",
+            "mode": 2,
+            "incoming": "-200 380 0"
+          }
+        ]
+      },
+      "id": 2,
+      "visible": true
+    },
+    {
+      "name": "loop",
+      "origin": "1700 700 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": true,
+        "points": [
+          {
+            "id": 1,
+            "position": "-130 -130 0",
+            "mode": 0
+          },
+          {
+            "id": 2,
+            "position": "130 -130 0",
+            "mode": 0
+          },
+          {
+            "id": 3,
+            "position": "130 130 0",
+            "mode": 0
+          },
+          {
+            "id": 4,
+            "position": "-130 130 0",
+            "mode": 0
+          }
+        ]
+      },
+      "id": 3,
+      "visible": true
+    },
+    {
+      "name": "top dots",
+      "particle": "particles/arch.json",
+      "origin": "0 0 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 1,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 4
+    },
+    {
+      "name": "low dots",
+      "particle": "particles/arch.json",
+      "origin": "0 0 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 2,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 5
+    },
+    {
+      "name": "loop dots",
+      "particle": "particles/loop.json",
+      "origin": "0 0 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "dependencies": [
+        {
+          "type": "path",
+          "id": 3,
+          "index": 0
+        }
+      ],
+      "visible": true,
+      "id": 6
+    },
+    {
+      "name": "top 0",
+      "image": "models/arrow.json",
+      "origin": "20 20 0",
+      "size": "64 64",
+      "color": "1 1 1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathfollow": true,
+      "pathsource": 1,
+      "pathprogress": 0,
+      "pathalign": false,
+      "id": 7,
+      "visible": true
+    },
+    {
+      "name": "low 0",
+      "image": "models/arrow.json",
+      "origin": "20 20 0",
+      "size": "64 64",
+      "color": "0.5 1 0.5",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathfollow": true,
+      "pathsource": 2,
+      "pathprogress": 0,
+      "pathalign": true,
+      "id": 8,
+      "visible": true
+    },
+    {
+      "name": "top 0.3",
+      "image": "models/arrow.json",
+      "origin": "20 20 0",
+      "size": "64 64",
+      "color": "1 1 1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathfollow": true,
+      "pathsource": 1,
+      "pathprogress": 0.3,
+      "pathalign": false,
+      "id": 9,
+      "visible": true
+    },
+    {
+      "name": "low 0.3",
+      "image": "models/arrow.json",
+      "origin": "20 20 0",
+      "size": "64 64",
+      "color": "0.5 1 0.5",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathfollow": true,
+      "pathsource": 2,
+      "pathprogress": 0.3,
+      "pathalign": true,
+      "id": 10,
+      "visible": true
+    },
+    {
+      "name": "top 0.7",
+      "image": "models/arrow.json",
+      "origin": "20 20 0",
+      "size": "64 64",
+      "color": "1 1 1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathfollow": true,
+      "pathsource": 1,
+      "pathprogress": 0.7,
+      "pathalign": false,
+      "id": 11,
+      "visible": true
+    },
+    {
+      "name": "low 0.7",
+      "image": "models/arrow.json",
+      "origin": "20 20 0",
+      "size": "64 64",
+      "color": "0.5 1 0.5",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathfollow": true,
+      "pathsource": 2,
+      "pathprogress": 0.7,
+      "pathalign": true,
+      "id": 12,
+      "visible": true
+    },
+    {
+      "name": "loop 0.125",
+      "image": "models/arrow.json",
+      "origin": "20 20 0",
+      "size": "64 64",
+      "color": "0.5 0.8 1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathfollow": true,
+      "pathsource": 3,
+      "pathprogress": 0.125,
+      "pathalign": true,
+      "id": 13,
+      "visible": true
+    },
+    {
+      "name": "loop 1.6",
+      "image": "models/arrow.json",
+      "origin": "20 20 0",
+      "size": "64 64",
+      "color": "1 0.8 0.4",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathfollow": true,
+      "pathsource": 3,
+      "pathprogress": 1.6,
+      "pathalign": true,
+      "id": 14,
+      "visible": true
+    }
+  ],
+  "version": 1
+}
