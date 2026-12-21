@@ -2905,6 +2905,34 @@ JSValue NodeSceneGetCameraTransforms(JSContext* ctx, JSValueConst, int, JSValueC
     return out;
 }
 
+// thisScene.getPerspectiveCanvas(): the perspective camera's eye, the corners of the wallpaper's canvas (flat at z = 0, x
+// across and y up) and the eye's distance from that plane; null without a perspective camera. (Not in the typings: the
+// 2.9 quick effects' depth meshes and fog ground use it to put an image's pixels in the camera's view.)
+JSValue NodeSceneGetPerspectiveCanvas(JSContext* ctx, JSValueConst, int, JSValueConst*) {
+    auto* host = static_cast<EngineHostState*>(JS_GetContextOpaque(ctx));
+    if (! host || ! host->scene) return JS_NULL;
+    Eigen::Vector3d eye;
+    {
+        GateScope gate;
+        auto      camera = host->scene->Camera("global_perspective"_str);
+        if (camera.is_none()) return JS_NULL;
+        eye = (*camera)->GetPosition();
+    }
+    const double w = host->inputs.canvas_w, h = host->inputs.canvas_h;
+    if (! (w > 0.0) || ! (h > 0.0)) return JS_NULL;
+    JSValue out = JS_NewObject(ctx);
+    auto    put = [&](const char* name, double x, double y, double z) {
+        JS_DefinePropertyValueStr(ctx, out, name, MakeVec3(ctx, x, y, z), JS_PROP_C_W_E);
+    };
+    put("eye", eye.x(), eye.y(), eye.z());
+    put("topLeft", 0, h, 0);
+    put("topRight", w, h, 0);
+    put("bottomLeft", 0, 0, 0);
+    put("bottomRight", w, 0, 0);
+    JS_DefinePropertyValueStr(ctx, out, "distance", JS_NewFloat64(ctx, std::abs(eye.z())), JS_PROP_C_W_E);
+    return out;
+}
+
 bool ReadOptionalCameraVector(JSContext* ctx, JSValueConst object, const char* name,
                               Eigen::Vector3d& out) {
     JSValue value = JS_GetPropertyStr(ctx, object, name);
@@ -4250,6 +4278,7 @@ const JSCFunctionListEntry s_layer_proto_funcs[] = {
     JS_CFUNC_DEF("enumerateLayers", 0, NodeSceneEnumerateLayers),
     JS_CFUNC_DEF("getInitialLayerConfig", 1, NodeSceneGetInitialLayerConfig),
     JS_CFUNC_DEF("getCameraTransforms", 0, NodeSceneGetCameraTransforms),
+    JS_CFUNC_DEF("getPerspectiveCanvas", 0, NodeSceneGetPerspectiveCanvas),
     JS_CFUNC_DEF("setCameraTransforms", 1, NodeSceneSetCameraTransforms),
     JS_CFUNC_DEF("getBoneCount", 0, NodeGetBoneCount),
     JS_CFUNC_DEF("getBoneIndex", 1, NodeGetBoneIndex),
