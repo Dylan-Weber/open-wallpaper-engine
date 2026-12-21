@@ -1,0 +1,23 @@
+{
+  "passes": [
+    {
+      "shader": "generic4",
+      "blending": "normal",
+      "cullmode": "normal",
+      "depthtest": "enabled",
+      "depthwrite": "enabled",
+      "combos": {
+        "LIGHTING": 0,
+        "MATERIALFOG": 1,
+        "FOG": 0
+      },
+      "constantshadervalues": {
+        "materialfogcolor": "0 0 1 0.5",
+        "materialfogparams": "0.5 0.5 0 1"
+      },
+      "textures": [
+        null
+      ]
+    }
+  ]
+}

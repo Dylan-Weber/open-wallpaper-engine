@@ -1,0 +1,21 @@
+{
+  "passes": [
+    {
+      "shader": "generic4",
+      "blending": "normal",
+      "cullmode": "normal",
+      "depthtest": "enabled",
+      "depthwrite": "enabled",
+      "combos": {
+        "LIGHTING": 0,
+        "UVSCROLLING": 1
+      },
+      "constantshadervalues": {
+        "uvscrollspeed": "0 0"
+      },
+      "textures": [
+        "quarters"
+      ]
+    }
+  ]
+}
