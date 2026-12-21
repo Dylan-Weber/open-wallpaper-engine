@@ -38,7 +38,54 @@ ASSETS = os.environ.get('WPE_ASSETS', os.path.join(STEAM, 'common/wallpaper_engi
 DEFAULT_VIEWER = os.path.join(os.path.dirname(HERE), 'build/release/bin/owe-sceneviewer/SceneViewer')
 ICDS = {'nvidia': '/usr/share/vulkan/icd.d/nvidia_icd.json', 'intel': '/usr/share/vulkan/icd.d/intel_icd.json'}
 GPU_ENV = {}
+WARMED = set()  # (viewer, wallpaper, size) that already had their discarded warm-up run
+FRAMES = (100, 1100)  # default short and long frame of a wallpaper that does not set its own (--frames)
 MEMORY = os.environ.get('WPE_BENCH_MEMORY', '4G')
+
+
+LOCK_DIR = os.path.expanduser('~/.cache/wpe-locks')
+# every measurement-style job on this machine takes one of these (the threads named theirs differently); a benchmark holds
+# all of them, always in this order, so none of the others runs a GPU or CPU heavy job meanwhile
+LOCK_NAMES = ('bench.lock', 'bench-gpu.lock', 'perf-bench.lock')
+_held = []
+
+
+def hold_locks(names=LOCK_NAMES, wait=True):
+    """Take the shared benchmark locks (blocking), for the life of the process."""
+    import fcntl
+    if os.environ.get('BENCH_QUEUED') == '1':
+        return  # the fair queue (bench-queue.sh) holds the locks
+    os.makedirs(LOCK_DIR, exist_ok=True)
+    for name in names:
+        f = open(os.path.join(LOCK_DIR, name), 'a')
+        fcntl.flock(f, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _held.append(f)
+
+
+import contextlib
+
+
+@contextlib.contextmanager
+def gpu_lock():
+    """Hold all three benchmark locks (never a subset), taken in the canonical order (bench, bench-gpu, perf-bench) with
+    blocking flock, for a with-block. A long sweep takes them per wallpaper so that jobs of several sessions interleave
+    (flock waiters are served roughly in arrival order) instead of one starving behind another's whole run; a short gap
+    after the block lets waiting jobs in. (Trying them without blocking, all or nothing, starved: jobs that wait in a chain
+    always hold one of the three.)"""
+    import fcntl
+    if os.environ.get('BENCH_QUEUED') == '1':
+        yield  # the fair queue (bench-queue.sh) holds the locks
+        return
+    os.makedirs(LOCK_DIR, exist_ok=True)
+    files = [open(os.path.join(LOCK_DIR, name), 'a') for name in LOCK_NAMES]
+    for f in files:
+        fcntl.flock(f, fcntl.LOCK_EX)
+    try:
+        yield
+    finally:
+        for f in reversed(files):
+            f.close()
+        time.sleep(3)
 
 
 def package(entry):
@@ -116,7 +163,14 @@ def run_once(viewer, entry, frame, extra):
 
 
 def bench(viewer, entry, idle_mem, paced):
-    short, long = entry.get('frames_short', 100), entry.get('frames_long', 1100)
+    short, long = entry.get('frames_short', FRAMES[0]), entry.get('frames_long', FRAMES[1])
+    # The first run of a build on a wallpaper is slower than the later ones (cold shader and pipeline caches, cold files), and
+    # the figure is the difference of a short and a long run: a slow short run makes the first measurement read too fast
+    # (down to a negative time). One discarded warm-up run per (build, wallpaper, size) before the first timed pair.
+    key = (viewer, entry['name'], entry.get('size', '1920x1080'))
+    if key not in WARMED:
+        WARMED.add(key)
+        run_once(viewer, entry, min(short, 20), [])
     a = run_once(viewer, entry, short, [])
     b = run_once(viewer, entry, long, [])
     result = {'name': entry['name'], 'category': entry.get('category', ''), 'size': entry.get('size', '1920x1080')}
@@ -161,6 +215,8 @@ def compare(results, baseline, tolerance):
 
 
 def main():
+    global FRAMES
+    hold_locks()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--viewer', default=DEFAULT_VIEWER)
     ap.add_argument('--label', default=time.strftime('%Y-%m-%d'))
@@ -173,6 +229,7 @@ def main():
     ap.add_argument('--paced', type=int, default=0, metavar='SECONDS',
                     help='also run SECONDS of realtime-paced frames (as on a desktop) for CPU and GPU use at the fps')
     ap.add_argument('--size', help='override every wallpaper\'s resolution, e.g. 5120x1440')
+    ap.add_argument('--frames', nargs=2, type=int, metavar=('SHORT', 'LONG'), help='default short and long frame (100 1100)')
     ap.add_argument('--out')
     ap.add_argument('--baseline')
     ap.add_argument('--tolerance', type=float, default=0.10)
@@ -181,6 +238,8 @@ def main():
         entries = json.load(f)['wallpapers']
     entries = [e for e in entries if (not args.only or e['name'] in args.only) and
                (not args.category or e.get('category') in args.category)]
+    if args.frames:
+        FRAMES = tuple(args.frames)
     if args.gpu != 'any':
         GPU_ENV['VK_DRIVER_FILES'] = ICDS[args.gpu]
     if args.size:
