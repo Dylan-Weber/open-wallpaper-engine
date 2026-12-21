@@ -1,0 +1,19 @@
+{
+  "passes": [
+    {
+      "shader": "generic4",
+      "blending": "translucent",
+      "cullmode": "normal",
+      "depthtest": "enabled",
+      "depthwrite": "enabled",
+      "combos": {
+        "LIGHTING": 0,
+        "VERTEXCOLOR": 1
+      },
+      "constantshadervalues": {},
+      "textures": [
+        null
+      ]
+    }
+  ]
+}

@@ -65,6 +65,8 @@ struct Mdl {
         Vec<array<float, 4>>          blend_weights;
         Vec<array<float, 2>>          texcoords;
         Vec<array<float, 2>>          texcoord2;
+        // vertex flag 0x8000000 (a_Color4u): r, g, b, a over 255; VERTEXCOLOR materials read it
+        Vec<array<float, 4>> colors;
 
         Vec<array<rstd::uint32_t, 3>> indices;
 

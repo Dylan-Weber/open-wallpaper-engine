@@ -1360,6 +1360,74 @@ TEST(MdlMesh, FourFloatPositionsKeepTheirMorphIndex) {
     EXPECT_FLOAT_EQ(mesh.texcoords[usize(1)][usize(0)], 0.75f);
 }
 
+// Wallpaper Engine 2.9's vertex flag 0x8000000 is a_Color4u: four bytes after the texture
+// coordinates (wallpaper64.exe's attribute table: the name, the flag, the size 4 and a float4 in the
+// shader), which generic4, billboard4 and foliage4 read with VERTEXCOLOR.
+TEST(MdlMesh, ByteVertexColorsBecomeTheColor4uAttribute) {
+    auto    temporary = rstd::fs::TempDir::make("owe-mdl-color4u"_str).unwrap();
+    auto    root      = rstd::path::PathBuf::from(temporary.path().as_os_str().to_os_string());
+    Vec<u8> bytes;
+    auto    append = [&](ref<str> text) {
+        for (auto byte : text.as_bytes()) bytes.push(rstd::move(byte));
+    };
+    auto put = [&](auto value) {
+        const auto* raw = reinterpret_cast<const unsigned char*>(&value);
+        for (usize i {}; i < usize(sizeof value); ++i) bytes.push(u8(raw[i.to_primitive()]));
+    };
+    const std::uint32_t flag = 0x8000000 | 0x2 | 0x8;
+    append("MDLV0017\0"_str);
+    put(std::int32_t(flag));
+    put(std::int32_t(1));
+    put(std::uint32_t(1));
+    append("materials/a.json\0"_str);
+    put(std::int32_t(0));
+    for (float bound : { 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f }) put(bound);
+    put(flag);
+    // position, normal, uv, then the colour's four bytes (r, g, b, a)
+    const float                 vertices[3][8] = {
+        { 1, 2, 3, 0, 0, 1, 0.25f, 0.5f },
+        { 4, 5, 6, 0, 0, 1, 0.75f, 0.5f },
+        { 7, 8, 9, 0, 0, 1, 0.5f, 1.0f },
+    };
+    const std::uint8_t colors[3][4] = { { 255, 0, 0, 255 }, { 0, 128, 0, 64 }, { 10, 20, 30, 0 } };
+    put(std::uint32_t(3 * (sizeof vertices[0] + 4)));
+    for (int v = 0; v < 3; ++v) {
+        for (float value : vertices[v]) put(value);
+        for (std::uint8_t value : colors[v]) put(value);
+    }
+    put(std::uint32_t(6));
+    for (std::uint16_t index : { 0, 1, 2 }) put(index);
+    ASSERT_TRUE(rstd::fs::write(root.join("c4.mdl"_str).as_path(), bytes.as_slice()).is_ok());
+    owe::fs::VFS vfs;
+    auto         mount = owe::fs::make_physical_fs(temporary.path());
+    ASSERT_TRUE(mount.is_ok());
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(mount).unwrap()).is_ok());
+    owe::Mdl mdl;
+    ASSERT_TRUE(owe::MdlParser::Parse("c4.mdl"_str, vfs, mdl));
+    ASSERT_EQ(mdl.meshes.len(), usize(1));
+    const auto& mesh = mdl.meshes[usize()];
+    ASSERT_EQ(mesh.positions.len(), usize(3));
+    // the other attributes keep their place around the colour
+    EXPECT_FLOAT_EQ(mesh.positions[usize(2)][usize(0)], 7.0f);
+    EXPECT_FLOAT_EQ(mesh.normals[usize(1)][usize(2)], 1.0f);
+    EXPECT_FLOAT_EQ(mesh.texcoords[usize(1)][usize(0)], 0.75f);
+
+    owe::SceneMesh::Submesh submesh;
+    owe::MdlParser::GenMeshFromMdl(submesh, mesh);
+    const auto& array  = submesh.vertex_arrays[usize()];
+    auto        offset = array.AttributeOffset(owe::VAttr::Color4u.name);
+    ASSERT_TRUE(offset.is_some());
+    const auto base = (offset.unwrap() / usize(sizeof(float))).to_primitive();
+    size_t     stride = 0;
+    for (auto& attribute : array.Attributes())
+        stride += owe::SceneVertexArray::RealAttributeSize(attribute).to_primitive();
+    for (int v = 0; v < 3; ++v) {
+        for (int c = 0; c < 4; ++c)
+            EXPECT_NEAR(array.Data()[v * stride + base + c], colors[v][c] / 255.0f, 1e-6f)
+                << "vertex " << v << " component " << c;
+    }
+}
+
 // The MDMP section holds each mesh's blend shapes (as wallpaper64.exe's MDL loader reads it): a
 // shape count, the offsets' scale and how many vertices they move, then each shape's id, name and
 // length-prefixed offsets (three int16 a vertex, over 32767), and the blocks the mesh's flag_a

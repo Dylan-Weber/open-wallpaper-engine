@@ -4,9 +4,11 @@ import math
 import struct
 
 
-def cube_mdl(material, size=1.0, lightmap=False):
+def cube_mdl(material, size=1.0, lightmap=False, colors=None):
     """A cube of edge 2*size centred on the origin, one quad per face. With
-    lightmap, vertices carry a second texcoord (vertex flag 39)."""
+    lightmap, vertices carry a second texcoord (vertex flag 39). With colors, a function (face, corner) -> (r, g, b, a)
+    of bytes, vertices carry a_Color4u: four bytes after the texture coordinates (vertex flag 0x8000000, as Wallpaper
+    Engine 2.9's attribute table has it)."""
     faces = [  # normal, tangent, and the 4 corners in counter-clockwise order
         ((0, 0, 1), (1, 0, 0), [(-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)]),
         ((0, 0, -1), (-1, 0, 0), [(1, -1, -1), (-1, -1, -1), (-1, 1, -1), (1, 1, -1)]),
@@ -23,11 +25,15 @@ def cube_mdl(material, size=1.0, lightmap=False):
             vertices += struct.pack('<12f', *position, *normal, *tangent, 1.0, *uv)
             if lightmap:
                 vertices += struct.pack('<2f', *uv)
+            if colors:
+                vertices += struct.pack('<4B', *colors(f, uvs.index(uv)))
         base = f * 4
         for i in (0, 1, 2, 0, 2, 3):
             indices += struct.pack('<H', base + i)
 
     flags = 39 if lightmap else 15
+    if colors:
+        flags |= 0x8000000
     data = b'MDLV0017\0' + struct.pack('<iiI', flags, 1, 1)
     data += material.encode() + b'\0' + struct.pack('<i', 0)
     data += struct.pack('<6f', -size, -size, -size, size, size, size) + struct.pack('<i', flags)
