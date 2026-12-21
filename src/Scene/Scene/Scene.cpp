@@ -2,6 +2,8 @@ module;
 
 #include <rstd/macro.hpp>
 #include <cstdlib>
+#include <cmath>
+#include <ctime>
 
 module wescene.scene;
 import eigen;
@@ -1065,10 +1067,24 @@ SceneAnimationPlayback::SceneAnimationPlayback(Arc<SceneAnimationClip> clip, boo
     m_loop         = clip_loops(*m_clip);
     m_mirror       = m_clip->Mode() == "mirror"_str;
     m_playing      = ! start_paused;
+    if (m_clip->Mode() == "timeofday"_str && m_clip->End() > i32()) {
+        // Wallpaper Engine 2.9 clears the pause, single and mirror flags of a time of day clip
+        m_time_of_day = true;
+        m_loop        = true;
+        m_mirror      = false;
+        m_playing     = true;
+    }
     if (m_clip->End() <= i32()) {
         m_loop   = false;
         m_mirror = false;
     }
+}
+
+void SceneAnimationPlayback::SetTimeOfDay(float fraction) {
+    if (! m_time_of_day || ! f32(fraction).is_finite()) return;
+    // the position is the fraction of the clip's duration (FUN_14029edd0: length * timeOfDay)
+    m_position_seconds = static_cast<double>(fraction) * Duration();
+    m_previous_frame   = m_position_seconds * static_cast<double>(m_clip->Fps()) - 0.5;
 }
 
 auto SceneShaderValueAnimation::Share() const -> SceneShaderValueAnimation {
@@ -1091,6 +1107,7 @@ double next_animation_pass(double at, double after, double period) {
 } // namespace
 
 void SceneAnimationPlayback::Advance(double runtime, Vec<SceneAnimationEvent>& out) {
+    if (m_time_of_day) return;
     if (m_last_runtime.is_some() && *m_last_runtime == runtime) return;
     double delta = runtime;
     if (m_last_runtime.is_some()) {
@@ -1277,11 +1294,12 @@ void SceneAnimationLayer::SampleFields() {
         SetVisible(track->EvaluateScalar(m_visible ? 1.0f : 0.0f) >= 0.5f);
 }
 
-void SceneAnimationSet::Advance(SceneNode& owner, double runtime,
+void SceneAnimationSet::Advance(SceneNode& owner, double runtime, float time_of_day,
                                 Vec<SceneAnimationEventDispatch>& events) {
     Vec<SceneAnimationEvent> passed;
     for (const auto& playback : m_players) {
         passed.clear();
+        playback->SetTimeOfDay(time_of_day);
         playback->Advance(runtime, passed);
         for (auto& event : passed)
             events.push(SceneAnimationEventDispatch { .node = &owner, .event = rstd::move(event) });
@@ -1383,8 +1401,9 @@ auto SceneNode::AnimationLayer(usize index) const -> Option<Arc<SceneAnimationLa
     return index < m_animation_layers.len() ? Some(m_animation_layers[index].clone()) : None();
 }
 
-void SceneNode::TickFieldAnimations(double runtime, Vec<SceneAnimationEventDispatch>& events) {
-    m_animations.Advance(*this, runtime, events);
+void SceneNode::TickFieldAnimations(double runtime, float time_of_day,
+                                    Vec<SceneAnimationEventDispatch>& events) {
+    m_animations.Advance(*this, runtime, time_of_day, events);
     for (const auto& layer : m_animation_layers) layer->SampleFields();
     const bool follow = m_animations_follow_relative;
     for (const auto& binding : m_field_animation_tracks) {
@@ -3401,11 +3420,31 @@ void Scene::TickMaterialShaderAnimations() {
     }
 }
 
+float Scene::TimeOfDay() const {
+    time_t seconds {};
+    double milliseconds = 0.0;
+    if (m_script_clock.is_some()) {
+        const double at = *m_script_clock + m_runtime.Frame().elapsed.to_primitive() * 1000.0;
+        seconds         = static_cast<time_t>(std::floor(at / 1000.0));
+        milliseconds    = at - static_cast<double>(seconds) * 1000.0;
+    } else {
+        timespec now {};
+        clock_gettime(CLOCK_REALTIME, &now);
+        seconds      = now.tv_sec;
+        milliseconds = static_cast<double>(now.tv_nsec) / 1.0e6;
+    }
+    tm local {};
+    localtime_r(&seconds, &local);
+    const double into_day = local.tm_hour * 3600.0 + local.tm_min * 60.0 + local.tm_sec +
+                            milliseconds / 1000.0;
+    return static_cast<float>(into_day / 86400.0);
+}
+
 void Scene::TickNodeFieldAnimations() {
     m_animation_events.clear();
-    auto tick_node = [this, runtime = m_runtime.Frame().elapsed.to_primitive()](
-                         auto& self, SceneNode& node) -> void {
-        node.TickFieldAnimations(runtime, m_animation_events);
+    auto tick_node = [this, runtime = m_runtime.Frame().elapsed.to_primitive(),
+                      time_of_day = TimeOfDay()](auto& self, SceneNode& node) -> void {
+        node.TickFieldAnimations(runtime, time_of_day, m_animation_events);
         for (const auto& child : node.GetChildren()) self(self, *child);
     };
     tick_node(tick_node, *m_scene_graph);
