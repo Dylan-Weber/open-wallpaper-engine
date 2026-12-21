@@ -312,14 +312,24 @@ bool UniformSceneState::ApplyObjectParallaxDepth(i32 object_id, const Json& prop
     const auto&     value = SceneUserPropertyPayload(property);
     array<float, 2> depth {};
     // A slider (a number, or a string of one number) sets both components; reading it as a pair would log "Wrong size
-    // of the array" for the string and give a number the pair (n, 0)
-    bool pair = value.as_array().is_some();
+    // of the array" for the string and give a number the pair (n, 0). A longer vector (pack 3462491575 binds a colour,
+    // "1 1 1") gives its first two components, quietly.
+    usize components = value.as_array().is_some() ? (*value.as_array())->len() : usize();
     if (auto text = value.as_str(); text.is_some()) {
         auto bytes = text->as_bytes();
-        for (usize index {}; index < bytes.len(); ++index)
-            if (bytes[index] == u8(32) || bytes[index] == u8(9)) pair = true;
+        bool inside = false;
+        for (usize index {}; index < bytes.len(); ++index) {
+            const bool space = bytes[index] == u8(32) || bytes[index] == u8(9);
+            if (! space && ! inside) ++components;
+            inside = ! space;
+        }
     }
-    if (pair && owe::GetJsonValue(value, depth)) return SetObjectParallaxDepth(object_id, depth);
+    if (components == usize(2) && owe::GetJsonValue(value, depth)) return SetObjectParallaxDepth(object_id, depth);
+    if (components == usize(3)) {
+        array<float, 3> longer {};
+        if (owe::GetJsonValue(value, longer)) return SetObjectParallaxDepth(object_id, { longer[usize()], longer[usize(1)] });
+    }
+    if (components > usize(1)) return false;
 
     auto scalar = UserScalar(property);
     if (scalar.is_none()) return false;

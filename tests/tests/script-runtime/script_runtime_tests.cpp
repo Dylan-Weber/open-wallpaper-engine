@@ -1496,6 +1496,8 @@ TEST(ScriptNodeSoftMutation, ParallaxDepthPropertyTakesAPairOrASlider) {
     EXPECT_EQ(depth_after("\"1.5\""), (std::pair<float, float> { 1.5f, 1.5f }));
     EXPECT_EQ(depth_after("\"0.25 0.75\""), (std::pair<float, float> { 0.25f, 0.75f }));
     EXPECT_EQ(depth_after("{\"user\": \"p\", \"value\": \"3.5\"}"), (std::pair<float, float> { 3.5f, 3.5f }));
+    // a triple (a colour bound by mistake) gives its first two components
+    EXPECT_EQ(depth_after("\"0.5 0.25 9\""), (std::pair<float, float> { 0.5f, 0.25f }));
 }
 
 TEST(ScriptNodeSoftMutation, RemovingUniformStatePreservesOtherLayerOwners) {
