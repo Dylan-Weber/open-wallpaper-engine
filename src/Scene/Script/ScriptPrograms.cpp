@@ -48,7 +48,10 @@ static constexpr BuiltinModule kBuiltinModules[] = {
 
 const char* BootstrapSource() { return reinterpret_cast<const char*>(kBootstrapJs); }
 
-JSModuleDef* LoadBuiltinModule(JSContext* ctx, const char* module_name, void*) {
+namespace
+{
+
+const BuiltinModule* FindBuiltinModule(const char* module_name) {
     if (! module_name) return nullptr;
     auto name = rstd::cppstd::as_str(module_name).unwrap();
     if (name.ends_with(".js"_str)) {
@@ -67,23 +70,34 @@ JSModuleDef* LoadBuiltinModule(JSContext* ctx, const char* module_name, void*) {
                 }
             }
         }
-        if (match) {
-            const auto* source   = reinterpret_cast<const char*>(m.source);
-            JSValue     compiled = JS_Eval(ctx,
-                                           source,
-                                           CStr::from_ptr(source).to_bytes().len().to_primitive(),
-                                           module_name,
-                                           JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
-            if (JS_IsException(compiled)) {
-                // JS_Eval already set the pending exception; QuickJS propagates.
-                return nullptr;
-            }
-            JSModuleDef* def = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(compiled));
-            // Don't free `compiled` — the pointer is the live module def.
-            return def;
-        }
+        if (match) return &m;
     }
-    JS_ThrowReferenceError(ctx, "could not load module '%s'", module_name);
+    return nullptr;
+}
+
+} // namespace
+
+bool IsBuiltinModule(const char* module_name) { return FindBuiltinModule(module_name) != nullptr; }
+
+JSModuleDef* CompileModule(JSContext* ctx, const char* module_name, const char* source,
+                           size_t length) {
+    JSValue compiled =
+        JS_Eval(ctx, source, length, module_name, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    if (JS_IsException(compiled)) {
+        // JS_Eval already set the pending exception; QuickJS propagates.
+        return nullptr;
+    }
+    // Don't free `compiled` — the pointer is the live module def.
+    return static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(compiled));
+}
+
+JSModuleDef* LoadBuiltinModule(JSContext* ctx, const char* module_name, void*) {
+    if (const auto* m = FindBuiltinModule(module_name)) {
+        const auto* source = reinterpret_cast<const char*>(m->source);
+        return CompileModule(
+            ctx, module_name, source, CStr::from_ptr(source).to_bytes().len().to_primitive());
+    }
+    JS_ThrowReferenceError(ctx, "could not load module '%s'", module_name ? module_name : "");
     return nullptr;
 }
 

@@ -3200,6 +3200,75 @@ TEST(ScriptWEMath, SmoothStepCamelCaseAndAliases) {
               50.0 + 50.0 * 100 + 3142.0 * 10000 + 180.0 * 1e9);
 }
 
+// A script may import a module Wallpaper Engine ships in assets/scripts/jsmodules ('quickeffects' of the 2.9 quick
+// effects is one); the host gives the runtime those sources, and the built-in WEMath, WEVector, WEColor come first.
+TEST(ScriptModule, ImportsAModuleFromTheHostsSource) {
+    JsRuntime rt;
+    rt.SetModuleSource(JsRuntime::ModuleSource::make([](ref<str> name) -> Option<String> {
+        if (name == "quickeffects"_str)
+            return Some(String::make(
+                "export function twice(x) { return 2 * x; }\nexport const base = twice(4);"_str));
+        return None();
+    }));
+    FrameInputs fi {};
+    rt.SetFrameInputs(fi);
+    auto* fs = rt.MakeFieldScript(
+        R"JS(
+            import { twice, base } from 'quickeffects';
+            export function update() { return twice(21) + base * 100; }
+        )JS"_str,
+        "test/host_module"_str,
+        FieldKind::Scalar,
+        owe::MakeObject(),
+        owe::IntoJson(0),
+        nullptr);
+    ASSERT_NE(fs, nullptr);
+
+    rt.TickAll();
+    EXPECT_EQ(fs->last_value().as_Scalar().value.v, 42.0 + 800.0);
+}
+
+TEST(ScriptModule, AModuleTheHostLacksStillFails) {
+    JsRuntime rt;
+    rt.SetModuleSource(JsRuntime::ModuleSource::make([](ref<str>) -> Option<String> { return None(); }));
+    FrameInputs fi {};
+    rt.SetFrameInputs(fi);
+    auto* fs = rt.MakeFieldScript(
+        R"JS(
+            import { twice } from 'nosuchmodule';
+            export function update() { return twice(1); }
+        )JS"_str,
+        "test/missing_module"_str,
+        FieldKind::Scalar,
+        owe::MakeObject(),
+        owe::IntoJson(0),
+        nullptr);
+    EXPECT_EQ(fs, nullptr);
+}
+
+TEST(ScriptModule, BuiltInModulesComeBeforeTheHostsSource) {
+    JsRuntime rt;
+    rt.SetModuleSource(JsRuntime::ModuleSource::make([](ref<str> name) -> Option<String> {
+        return Some(String::make("export function clamp() { return -1; }"_str));
+    }));
+    FrameInputs fi {};
+    rt.SetFrameInputs(fi);
+    auto* fs = rt.MakeFieldScript(
+        R"JS(
+            import * as M from 'WEMath';
+            export function update() { return M.clamp(5, 0, 1); }
+        )JS"_str,
+        "test/builtin_first"_str,
+        FieldKind::Scalar,
+        owe::MakeObject(),
+        owe::IntoJson(0),
+        nullptr);
+    ASSERT_NE(fs, nullptr);
+
+    rt.TickAll();
+    EXPECT_EQ(fs->last_value().as_Scalar().value.v, 1.0);
+}
+
 TEST(ScriptModule, ImportedBindingInitializesTopLevelConstBeforeUpdate) {
     JsRuntime   rt;
     FrameInputs fi {};

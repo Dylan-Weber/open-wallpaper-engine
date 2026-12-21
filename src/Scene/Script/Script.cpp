@@ -301,6 +301,7 @@ struct EngineHostState {
     };
     Vec<ModelBinding>                     models;
     Option<JsRuntime::LayerConfigFactory> layer_config_factory;
+    Option<JsRuntime::ModuleSource>       module_source;
     // SceneNode -> text-content setter. Populated by text layers in the
     // parser; consulted by NodeSetText so `thisLayer.text = "..."` reaches
     // TextLayouter::SetText. Missing entry means the layer is not text-
@@ -1267,6 +1268,22 @@ void SweepDeferred(JSContext* ctx, EngineHostState* host) {
     host->deferred.retain([](const DeferredCb& d) {
         return ! d.dead;
     });
+}
+
+// The module loader: owe's own WEMath, WEVector and WEColor, else the host's source for the module (the files Wallpaper
+// Engine ships in assets/scripts/jsmodules), else a ReferenceError.
+JSModuleDef* LoadScriptModule(JSContext* ctx, const char* module_name, void* opaque) {
+    if (module_name != nullptr && ! programs::IsBuiltinModule(module_name)) {
+        auto* host = static_cast<EngineHostState*>(JS_GetContextOpaque(ctx));
+        if (host != nullptr && host->module_source.is_some()) {
+            auto source = (**host->module_source)(rstd::cppstd::as_str(module_name).unwrap());
+            if (source.is_some()) {
+                const std::string text = rstd::cppstd::to_string((*source).as_str());
+                return programs::CompileModule(ctx, module_name, text.data(), text.size());
+            }
+        }
+    }
+    return programs::LoadBuiltinModule(ctx, module_name, opaque);
 }
 
 JSValue EngineRegisterAsset(JSContext* ctx, JSValueConst /*this_val*/, int argc,
@@ -4527,8 +4544,7 @@ JsRuntime::JsRuntime(): m_impl(Box<Impl>::make()) {
     // Built-in ES modules (WEMath, …). Resolves bare `import 'WEMath'`
     // against the kBuiltinModules table; unknown names raise
     // ReferenceError via the loader.
-    JS_SetModuleLoaderFunc(
-        m_impl->rt, /*normalize=*/nullptr, programs::LoadBuiltinModule, /*opaque=*/nullptr);
+    JS_SetModuleLoaderFunc(m_impl->rt, /*normalize=*/nullptr, LoadScriptModule, /*opaque=*/nullptr);
     InitLayerClass(m_impl->ctx, m_impl->rt);
     InitParticleInstanceClass(m_impl->ctx, m_impl->rt);
     InitEffectClass(m_impl->ctx, m_impl->rt);
@@ -5391,6 +5407,10 @@ void JsRuntime::SetLayerFactory(LayerFactory factory) {
 
 void JsRuntime::SetLayerConfigFactory(LayerConfigFactory factory) {
     m_impl->host.layer_config_factory = Some(rstd::move(factory));
+}
+
+void JsRuntime::SetModuleSource(ModuleSource source) {
+    m_impl->host.module_source = Some(rstd::move(source));
 }
 
 void JsRuntime::ClearLayerFactory() { m_impl->host.layer_factory = None(); }

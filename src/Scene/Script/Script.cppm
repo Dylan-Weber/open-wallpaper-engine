@@ -425,6 +425,12 @@ public:
     void RegisterImageAlignmentSetter(owe::SceneNode* node, ref<str> alignment,
                                       ImageAlignmentSetter setter);
 
+    // The source of an ES module a script imports that owe has no built-in version of (WEMath, WEVector and WEColor
+    // are): the host reads the file Wallpaper Engine ships for it (assets/scripts/jsmodules/<name>.js, which the 2.9
+    // quick effects' `quickeffects` is), or answers None. Asked while a script is compiled.
+    using ModuleSource = Arc<dyn<FnMut<Option<String>(ref<str>)>>>;
+    void SetModuleSource(ModuleSource source);
+
     using LayerFactory =
         Arc<dyn<FnMut<Option<Arc<owe::SceneNode>>(owe::SceneNode*, LayerAssetReference)>>>;
     void SetLayerFactory(LayerFactory factory);
