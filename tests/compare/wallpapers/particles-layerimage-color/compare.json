@@ -1,1 +1,4 @@
-{"probe": true, "fps": 30}
+{
+  "probe": true,
+  "fps": 30
+}
