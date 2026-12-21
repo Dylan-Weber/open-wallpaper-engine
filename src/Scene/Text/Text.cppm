@@ -209,6 +209,38 @@ enum class TextMeshOrigin
     InkBounds,
 };
 
+// Text along a path (modes 3 and 4 of a layer's path deformation, PATHS_2_9.md 5.3): its characters or words are each
+// moved to a place of their own.
+enum class TextPathUnit
+{
+    None,
+    Characters,
+    Words,
+};
+
+// One unit of the text, as the placer is asked for it: where it lies along the text's advance axis (from the text's
+// left edge: the first and last pen of its letters) and how far its line's baseline is from the first line's (up is
+// positive, so lines below the first are negative).
+struct TextPathRecord {
+    float start {};
+    float end {};
+    float offset {};
+};
+
+// Where a unit goes: its origin, which its centre on the advance axis and its first line's baseline are put on
+// (`offset` below is taken off its height again), and the axes its advance and its up are turned to. A hidden unit
+// is left out of the mesh.
+struct TextPathPlacement {
+    bool            visible { true };
+    array<float, 2> origin { 0.0f, 0.0f };
+    array<float, 2> x_axis { 1.0f, 0.0f };
+    array<float, 2> y_axis { 0.0f, 1.0f };
+};
+
+// Places the units (in order) of a text that goes from `start` to `end` on its advance axis.
+using TextPathPlacer =
+    dyn<Fn<Vec<TextPathPlacement>(slice<TextPathRecord>, float start, float end)>>;
+
 struct TextLayoutStyle {
     TextMeshOrigin  mesh_origin { TextMeshOrigin::InkBounds };
     array<float, 3> color { 1.0f, 1.0f, 1.0f };
@@ -238,6 +270,13 @@ struct TextLayoutStyle {
     float          wrap_width { 0.0f };
     rstd::uint32_t max_rows { 0 };
     bool           row_limit_ellipsis { false };
+
+    // Characters or words each put where `path_placer` says, in the layer's own space (no background box)
+    // rather than laid out in a line. The text's vertical alignment ("top", "bottom", else centre) decides which
+    // part of the text sits on the path: its top, its first baseline, or its middle.
+    TextPathUnit            path_unit { TextPathUnit::None };
+    Option<Arc<TextPathPlacer>> path_placer;
+    String                  path_valign;
 };
 
 struct TextLayoutMetrics {

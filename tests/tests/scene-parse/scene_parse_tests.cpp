@@ -4377,3 +4377,88 @@ TEST(ImagePathDeform, ALayerWhosePathIsMissingKeepsItsQuad) {
     ASSERT_NE(lost, nullptr);
     EXPECT_EQ(lost->Mesh()->GetVertexArray(usize()).VertexCount(), usize(4));
 }
+
+// Wallpaper Engine 2.9's text along a path (PATHS_2_9.md 5.2, 5.3)
+namespace
+{
+
+auto ParseTextPathScene(rstd::ref<rstd::str> name, const char* text_keys) {
+    using namespace rstd::prelude;
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    EXPECT_TRUE(assets.is_ok());
+    owe::fs::VFS vfs;
+    EXPECT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    // the path object (id 1) sits at (100, 200); a straight run of 400 along x. The text (id 2) is at (500, 300)
+    std::string json = R"JSON({
+        "camera": {}, "general": {"orthogonalprojection": {"width": 1920, "height": 1080}},
+        "objects": [
+          {"id": 1, "name": "Road", "origin": "100 200 0", "scale": "1 1 1", "angles": "0 0 0",
+           "pathquality": 1, "path": {"closed": false, "points": [
+             {"id": 1, "position": "0 0 0", "mode": 3},
+             {"id": 2, "position": "400 0 0", "mode": 3}]}},
+          {"id": 2, "name": "Label", "text": "AB", "font": "systemfont_DejaVu Sans", "pointsize": 8,
+           "origin": "500 300 0", "scale": "1 1 1", "angles": "0 0 0", "horizontalalign": "left",
+           "verticalalign": "bottom", "padding": 0, "pathdeform": true, "pathdeformsource": 1, )JSON";
+    json += text_keys;
+    json += "}]}";
+    auto document = owe::wpscene::ParseSceneDocumentJson(rstd::cppstd::as_str(json.c_str()).unwrap(),
+                                                         owe::wpscene::kSceneVersionUnknown);
+    EXPECT_TRUE(document.is_some());
+    static wavsen::audio::SoundManager sound;
+    owe::SceneParser                   parser;
+    auto parsed = parser.Parse(name,
+                               ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+                               mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+                               mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+    EXPECT_TRUE(parsed.is_ok());
+    return rstd::move(parsed).unwrap();
+}
+
+} // namespace
+
+TEST(TextPathDeform, CharactersAreLaidOnTheStartOfThePathInTheLayersSpace) {
+    using namespace rstd::prelude;
+    auto  scene = ParseTextPathScene("text-path-chars"_str,
+                                    "\"pathdeformmode\": 3, \"pathdeformprogress\": 0");
+    auto* label = scene.scene->RootMut()->FindByName("Label"_str);
+    ASSERT_NE(label, nullptr);
+    ASSERT_NE(label->Mesh(), nullptr);
+    const auto positions = VertexAttribute(*label->Mesh(), owe::VAttr::Position.name, 3);
+    // two letters, four corners each
+    ASSERT_GE(positions.size(), std::size_t(8));
+    // the path's start is (100, 200) - (500, 300) = (-400, -100) in the layer's space; at progress 0 the text
+    // starts there and runs along +x, centred on the path vertically
+    float min_x = 1e9f, max_x = -1e9f, min_y = 1e9f, max_y = -1e9f;
+    for (std::size_t i = 0; i < 8; ++i) {
+        min_x = std::min(min_x, positions[i][0]);
+        max_x = std::max(max_x, positions[i][0]);
+        min_y = std::min(min_y, positions[i][1]);
+        max_y = std::max(max_y, positions[i][1]);
+    }
+    EXPECT_GE(min_x, -400.0f - 12.0f);
+    EXPECT_LT(min_x, -400.0f + 12.0f);
+    EXPECT_GT(max_x, min_x + 20.0f);
+    EXPECT_LT(max_x, -400.0f + 120.0f);
+    EXPECT_NEAR(min_y, -100.0f, 1.0f);
+    EXPECT_GT(max_y, -100.0f + 10.0f);
+}
+
+TEST(TextPathDeform, FixedLengthBendsTheCompositeIntoAStripOnThePath) {
+    using namespace rstd::prelude;
+    auto  scene = ParseTextPathScene(
+        "text-path-fixed"_str,
+        "\"size\": \"100 50\", \"pathdeformmode\": 0, \"pathdeformprogress\": 0.5, "
+        "\"pathdeformlength\": 100, \"pathdeformwidth\": 50");
+    auto* label = scene.scene->RootMut()->FindByName("Label"_str);
+    ASSERT_NE(label, nullptr);
+    ASSERT_NE(label->Mesh(), nullptr);
+    // the strip's vertices carry the path distance (a_TexCoordC1) the quad's do not
+    const auto distances = VertexAttribute(*label->Mesh(), owe::VAttr::TexCoordC1.name, 2);
+    ASSERT_EQ(distances.size(), std::size_t(4));
+    EXPECT_NEAR(distances[0][0], 150.0f, 1e-3f);
+    EXPECT_NEAR(distances[2][0], 250.0f, 1e-3f);
+    const auto positions = VertexAttribute(*label->Mesh(), owe::VAttr::Position.name, 3);
+    EXPECT_NEAR(positions[0][0], -250.0f, 1e-3f);
+    EXPECT_NEAR(positions[2][0], -150.0f, 1e-3f);
+}

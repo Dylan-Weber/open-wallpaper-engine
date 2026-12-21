@@ -1505,3 +1505,170 @@ TEST(TextLayouter, AnOutlinedLetterOnAScaledLayerIsRasterisedAtItsScale) {
     EXPECT_NEAR(fine[usize(1)] / plain[usize(1)], 4.0f, 0.5f);          // four times the pixels
 }
 
+
+namespace
+{
+
+// A layouter of `text` whose units a placer puts where it likes; the placer is given the units it was asked for.
+struct PathTextRig {
+    Arc<owe::SceneMesh>                    mesh { Arc<owe::SceneMesh>::make() };
+    Vec<owe::text::TextPathRecord>         asked_records;
+    std::array<float, 2>                   extent_range {};
+    std::unique_ptr<owe::text::TextLayouter> layouter;
+    Arc<owe::text::TextResources>          resources { TextResources() };
+
+    // `place(index)` is the placement of unit `index`
+    template<class Place>
+    void Build(owe::text::TextPathUnit unit, ref<str> text, Place place, ref<str> valign = "bottom"_str) {
+        constexpr std::size_t peak_quads = 32;
+        rstd::initializer_list<owe::SceneVertexArray::SceneVertexAttribute> attributes {
+            { .name = "a_Position"_Str, .type = owe::VertexType::FLOAT3 },
+            { .name = "a_TexCoord"_Str, .type = owe::VertexType::FLOAT2 },
+            { .name = "a_Color"_Str, .type = owe::VertexType::FLOAT4 },
+        };
+        mesh->AddVertexArray(owe::SceneVertexArray(attributes, rstd::usize(peak_quads * 4)));
+        mesh->AddIndexArray(owe::SceneIndexArray(rstd::usize(peak_quads * 6)));
+        owe::text::TextLayoutStyle style;
+        style.halign     = "left"_Str;
+        style.path_unit  = unit;
+        style.path_valign = String::make(valign);
+        auto* self       = this;
+        style.path_placer = Some(Arc<owe::text::TextPathPlacer>::make(
+            [self, place](slice<owe::text::TextPathRecord> records, float start,
+                                           float end) {
+                self->asked_records = Vec<owe::text::TextPathRecord>();
+                for (usize i {}; i < records.len(); ++i)
+                    self->asked_records.push(owe::text::TextPathRecord(records[i]));
+                self->extent_range[0] = start;
+                self->extent_range[1] = end;
+                Vec<owe::text::TextPathPlacement> placed;
+                for (usize index {}; index < records.len(); ++index)
+                    placed.push(place(index.to_primitive(), records[index]));
+                return placed;
+            }));
+        layouter = std::make_unique<owe::text::TextLayouter>(
+            resources.clone(), TextFont(), mesh.clone(), rstd::move(style), peak_quads);
+        ASSERT_TRUE(layouter->SetText(text).is_ok());
+    }
+    auto Quads() const -> std::size_t {
+        return mesh->GetIndexArray(rstd::usize()).RenderDataCount().to_primitive() / 6;
+    }
+    // quad `quad`'s corner `corner` (0 top left .. 3 bottom left)
+    auto Corner(std::size_t quad, std::size_t corner) const -> std::array<float, 2> {
+        const auto& vertices = mesh->GetVertexArray(rstd::usize());
+        const auto  stride   = vertices.OneSize().to_primitive();
+        const auto* base     = vertices.Data() + (quad * 4 + corner) * stride;
+        return { base[0], base[1] };
+    }
+};
+
+owe::text::TextPathPlacement Upright(float x, float y) {
+    owe::text::TextPathPlacement placement;
+    placement.origin = { x, y };
+    return placement;
+}
+
+} // namespace
+
+TEST(TextLayouterPath, CharactersAskForOneUnitEachInOrderAlongTheAdvanceAxis) {
+    PathTextRig rig;
+    rig.Build(owe::text::TextPathUnit::Characters, "ABC"_str, [](auto, auto) { return Upright(0, 0); });
+    ASSERT_EQ(rig.asked_records.len(), usize(3));
+    for (usize i {}; i < usize(3); ++i) {
+        EXPECT_GT(rig.asked_records[i].end, rig.asked_records[i].start);
+        EXPECT_FLOAT_EQ(rig.asked_records[i].offset, 0.0f);
+    }
+    // monospace: the letters follow one another
+    EXPECT_NEAR(rig.asked_records[usize(1)].start, rig.asked_records[usize(0)].end, 0.01f);
+    EXPECT_NEAR(rig.asked_records[usize(2)].start, rig.asked_records[usize(1)].end, 0.01f);
+    EXPECT_FLOAT_EQ(rig.extent_range[0], rig.asked_records[usize(0)].start);
+    EXPECT_FLOAT_EQ(rig.extent_range[1], rig.asked_records[usize(2)].end);
+    EXPECT_EQ(rig.Quads(), std::size_t(3));
+}
+
+TEST(TextLayouterPath, WordsAskForOneUnitEachAndSpacesKeepTheirRoom) {
+    PathTextRig rig;
+    rig.Build(owe::text::TextPathUnit::Words, "AB CD"_str, [](auto, auto) { return Upright(0, 0); });
+    ASSERT_EQ(rig.asked_records.len(), usize(2));
+    // the first word's two letters, the second's two, a space between
+    EXPECT_GT(rig.asked_records[usize(1)].start, rig.asked_records[usize(0)].end + 1.0f);
+    const float letter = rig.asked_records[usize(1)].end - rig.asked_records[usize(1)].start;
+    EXPECT_NEAR(rig.asked_records[usize(0)].end - rig.asked_records[usize(0)].start, letter, 0.5f);
+    EXPECT_EQ(rig.Quads(), std::size_t(4));
+}
+
+TEST(TextLayouterPath, ALettersBaselineSitsOnItsPlacementsOriginAndItsCentreOnTheirX) {
+    PathTextRig rig;
+    rig.Build(owe::text::TextPathUnit::Characters, "I"_str,
+              [](auto, auto) { return Upright(100.0f, 50.0f); });
+    ASSERT_EQ(rig.Quads(), std::size_t(1));
+    const auto top_left = rig.Corner(0, 0), top_right = rig.Corner(0, 1);
+    const auto bottom_left = rig.Corner(0, 3);
+    // the letter stands on the origin's height and rises above it
+    EXPECT_NEAR(bottom_left[1], 50.0f, 2.0f);
+    EXPECT_GT(top_left[1], 50.0f + 20.0f);
+    EXPECT_GT(top_right[0], top_left[0]);
+    // its advance's centre is the origin's x
+    const auto& asked = rig.asked_records[usize(0)];
+    const float ink_centre = (top_left[0] + top_right[0]) / 2;
+    EXPECT_NEAR(ink_centre, 100.0f, (asked.end - asked.start) / 2);
+}
+
+TEST(TextLayouterPath, AHiddenUnitLeavesNoQuad) {
+    PathTextRig rig;
+    rig.Build(owe::text::TextPathUnit::Characters, "ABC"_str, [](std::size_t index, auto) {
+        auto placement    = Upright(0, 0);
+        placement.visible = index != 1;
+        return placement;
+    });
+    EXPECT_EQ(rig.Quads(), std::size_t(2));
+}
+
+TEST(TextLayouterPath, UnitsTurnWithTheirAxes) {
+    PathTextRig rig;
+    // turned a quarter: the advance axis runs up, the letter's up runs to -x
+    rig.Build(owe::text::TextPathUnit::Characters, "I"_str, [](auto, auto) {
+        owe::text::TextPathPlacement placement;
+        placement.x_axis = { 0.0f, 1.0f };
+        placement.y_axis = { -1.0f, 0.0f };
+        return placement;
+    });
+    const auto top_left = rig.Corner(0, 0), top_right = rig.Corner(0, 1), bottom_left = rig.Corner(0, 3);
+    // the top edge runs along the advance axis, up the page
+    EXPECT_NEAR(top_left[0], top_right[0], 1e-3f);
+    EXPECT_GT(top_right[1], top_left[1]);
+    // the letter's height is to the left
+    EXPECT_LT(top_left[0], bottom_left[0] - 20.0f);
+}
+
+TEST(TextLayouterPath, LinesBelowTheFirstAreAskedForAtANegativeOffsetAndKeepTheirHeight) {
+    PathTextRig rig;
+    rig.Build(owe::text::TextPathUnit::Characters, "I\nI"_str, [](auto, auto) { return Upright(0, 0); });
+    ASSERT_EQ(rig.asked_records.len(), usize(2));
+    EXPECT_FLOAT_EQ(rig.asked_records[usize(0)].offset, 0.0f);
+    EXPECT_LT(rig.asked_records[usize(1)].offset, -20.0f);
+    // the placer is to add the offset to its position, so with none the two share a height
+    EXPECT_NEAR(rig.Corner(0, 3)[1], rig.Corner(1, 3)[1], 0.5f);
+}
+
+TEST(TextLayouterPath, VerticalAlignmentMovesWhichPartOfTheTextIsOnThePath) {
+    float bottom_of[3] {};
+    int   which = 0;
+    for (auto valign : array<ref<str>, 3> { "bottom"_str, "center"_str, "top"_str }) {
+        PathTextRig rig;
+        rig.Build(owe::text::TextPathUnit::Characters, "I"_str,
+                  [](auto, auto) { return Upright(0, 0); }, valign);
+        bottom_of[which++] = rig.Corner(0, 3)[1];
+    }
+    // bottom: the baseline on the path; centre: half the letter's height below; top: all of it
+    EXPECT_NEAR(bottom_of[0], 0.0f, 2.0f);
+    EXPECT_LT(bottom_of[1], bottom_of[0] - 10.0f);
+    EXPECT_LT(bottom_of[2], bottom_of[1] - 10.0f);
+}
+
+TEST(TextLayouterPath, WithoutAPlacerTheTextIsLaidOutAsEver) {
+    PathTextRig rig;
+    rig.Build(owe::text::TextPathUnit::None, "ABC"_str, [](auto, auto) { return Upright(0, 0); });
+    EXPECT_EQ(rig.asked_records.len(), usize(0));
+    EXPECT_EQ(rig.Quads(), std::size_t(3));
+}
