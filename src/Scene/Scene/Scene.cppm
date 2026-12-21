@@ -2153,6 +2153,8 @@ struct SceneImageEffect {
     enum class CmdType
     {
         Copy,
+        // the two targets trade contents (2.9's fluid simulation, for the velocity and dye of the next frame)
+        Swap,
     };
     struct Command {
         CmdType           cmd { CmdType::Copy };

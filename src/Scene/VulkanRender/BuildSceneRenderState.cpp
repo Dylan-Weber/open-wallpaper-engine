@@ -339,6 +339,22 @@ static SceneNodeLayer* ToGraphPass(SceneNode* node, ref<str> output, ExtraInfo& 
                                    SceneRenderViewKind render_view  = SceneRenderViewKind::Primary,
                                    const SceneBatchRun* batch       = nullptr);
 
+// An effect's "copy" and "swap" commands, at the pass they come before. Wallpaper Engine's 2.9 fluid simulation ends its
+// passes with two swaps, so the commands after the last pass run too.
+static void RunEffectCommand(SceneNodeLayer& effs, const SceneImageEffect::Command& command,
+                             ExtraInfo& extra) {
+    auto source = ResolveEffectTarget(effs, command.src);
+    auto target = ResolveEffectTarget(effs, command.dst);
+    if (command.cmd == SceneImageEffect::CmdType::Swap) {
+        // through a scratch copy of the source: the source takes the target's content, the target the source's
+        auto held = AddTextureCopy(extra, SelectTexture(extra, MakeTextureDesc(extra, source)));
+        AddTextureCopy(extra, MakeTextureDesc(extra, target), MakeTextureDesc(extra, source));
+        (void)AddTextureCopy(extra, held, SelectTexture(extra, MakeTextureDesc(extra, target)));
+        return;
+    }
+    AddTextureCopy(extra, MakeTextureDesc(extra, source), MakeTextureDesc(extra, target));
+}
+
 static void LoadGraphEffects(SceneNodeLayer* effs, ExtraInfo& extra) {
     for (auto* eff : effs->ResolvedEffects()) {
         if (eff == nullptr) continue;
@@ -347,17 +363,16 @@ static void LoadGraphEffects(SceneNodeLayer* effs, ExtraInfo& extra) {
         for (auto& n : eff->Nodes()) {
             if (command_index < eff->commands.len() &&
                 nodePos == eff->commands[command_index].afterpos.to_primitive()) {
-                const auto& command = eff->commands[command_index];
-                auto        source  = ResolveEffectTarget(*effs, command.src);
-                auto        target  = ResolveEffectTarget(*effs, command.dst);
-                AddTextureCopy(
-                    extra, MakeTextureDesc(extra, source), MakeTextureDesc(extra, target));
+                RunEffectCommand(*effs, eff->commands[command_index], extra);
                 ++command_index;
             }
             auto target = effs->ResolvedTarget(*n);
             ToGraphPass(n->sceneNode.as_ptr(), ResolveEffectTarget(*effs, target), extra);
             nodePos++;
         }
+        for (; command_index < eff->commands.len(); ++command_index)
+            if (eff->commands[command_index].afterpos.to_primitive() >= nodePos)
+                RunEffectCommand(*effs, eff->commands[command_index], extra);
     }
 }
 
