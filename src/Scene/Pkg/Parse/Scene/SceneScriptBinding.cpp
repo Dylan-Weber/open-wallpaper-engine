@@ -722,6 +722,7 @@ void WireFieldScripts(SceneLayerBuildContext& context, const Arc<SceneNode>& nod
         bool                        is_color     = false;
         bool                        is_volume    = false;
         bool                        is_parallax  = false;
+        bool                        is_path_progress = false;
         if (field == "origin"_str) {
             tgt  = script::NodeTransformTarget::Translate;
             kind = script::FieldKind::Vec3;
@@ -745,6 +746,10 @@ void WireFieldScripts(SceneLayerBuildContext& context, const Arc<SceneNode>& nod
         } else if (field == "parallaxDepth"_str) {
             kind        = script::FieldKind::Vec2;
             is_parallax = true;
+        } else if (field == "pathprogress"_str) {
+            // 2.9: the layer's progress along its path
+            kind             = script::FieldKind::Scalar;
+            is_path_progress = true;
         } else {
             // text/rate/intensity/... are wired elsewhere or not yet supported.
             continue;
@@ -783,7 +788,12 @@ void WireFieldScripts(SceneLayerBuildContext& context, const Arc<SceneNode>& nod
                   } });
             continue;
         }
-        if (is_alpha)
+        if (is_path_progress)
+            ss.AddActuator({ fs, [node = node_sp.clone()](const script::ScriptValue& value) {
+                                auto progress = ScriptValueAsFloat(value);
+                                if (progress) node->SetPathProgress(*progress);
+                            } });
+        else if (is_alpha)
             ss.AddActuator({ fs, script::MakeNodeAlphaApply(node_sp.clone()) });
         else if (is_color)
             ss.AddActuator({ fs, script::MakeNodeColorApply(node_sp.clone()) });

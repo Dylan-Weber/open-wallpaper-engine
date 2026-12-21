@@ -4380,6 +4380,227 @@ TEST(ImagePathDeform, ALayerWhosePathIsMissingKeepsItsQuad) {
 
 // Wallpaper Engine 2.9's layers that follow a path (PATHS_2_9.md 5.1): the layer's origin is a place along
 // the path object, and it turns with the path when aligned.
+namespace
+{
+// A property animated linearly (no easing handles) from `from` at frame 0 to `to` at frame 30 (a second at
+// 30 fps), held after that
+std::string LinearAnimation(float from, float to) {
+    auto key = [](int frame, float value) {
+        return std::string(R"({"frame": )") + std::to_string(frame) + R"(, "value": )" +
+               std::to_string(value) +
+               R"(, "back": {"enabled": false, "x": 0, "y": 0}, "front": {"enabled": false, "x": 0, "y": 0}})";
+    };
+    return R"({"c0": [)" + key(0, from) + "," + key(30, to) +
+           R"(], "options": {"fps": 30, "length": 30, "mode": "single", "wraploop": null}, "relative": false})";
+}
+} // namespace
+
+TEST(ImagePathFollow, AnimatedProgressMovesTheLayerAlongThePath) {
+    using namespace rstd::prelude;
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    // the path object (id 1) at (100, 200), 400 along x; the runner's progress goes from 0 to 1 in a second
+    std::string json = R"JSON({
+        "camera": {},
+        "general": {"orthogonalprojection": {"width": 1920, "height": 1080}},
+        "objects": [
+          {"id": 1, "name": "Road", "origin": "100 200 0", "scale": "1 1 1", "angles": "0 0 0",
+           "path": {"closed": false, "points": [
+             {"id": 1, "position": "0 0 0", "mode": 3}, {"id": 2, "position": "400 0 0", "mode": 3}]}},
+          {"id": 10, "name": "Runner", "image": "models/util/solidlayer.json", "origin": "7 8 0",
+           "size": "10 10", "scale": "1 1 1", "angles": "0 0 0", "pathfollow": true, "pathsource": 1,
+           "pathprogress": {"value": 0, "animation": )JSON" + LinearAnimation(0.0f, 1.0f) + R"JSON(}}
+        ]})JSON";
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        rstd::cppstd::as_str(json).unwrap(), owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    wavsen::audio::SoundManager sound;
+    owe::SceneParser            parser;
+    auto                        parsed =
+        parser.Parse("path-follow-animated"_str,
+                     ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+                     mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+                     mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto  scene  = rstd::move(parsed).unwrap();
+    auto* runner = scene.scene->RootMut()->FindByName("Runner"_str);
+    ASSERT_NE(runner, nullptr);
+    auto frame = [&](double seconds) {
+        scene.scene->Runtime().Advance(rstd::f64(seconds));
+        scene.scene->TickNodeFieldAnimations();
+        scene.scene->TickTransformUpdaters();
+    };
+    EXPECT_TRUE(runner->Translate().isApprox(Eigen::Vector3f(100, 200, 0), 1e-3f));
+    frame(0.5);
+    EXPECT_NEAR(runner->PathProgress(), 0.5f, 1e-4f);
+    EXPECT_TRUE(runner->Translate().isApprox(Eigen::Vector3f(300, 200, 0), 1e-2f));
+    frame(0.25);
+    EXPECT_TRUE(runner->Translate().isApprox(Eigen::Vector3f(400, 200, 0), 1e-2f));
+    frame(5.0);
+    EXPECT_TRUE(runner->Translate().isApprox(Eigen::Vector3f(500, 200, 0), 1e-2f));
+}
+
+TEST(ImagePathFollow, ProgressSetByAScriptMovesTheLayerAndAlignTurnsIt) {
+    using namespace rstd::prelude;
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    // the path object turned a quarter turn: it runs up from (0, 1000)
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        R"JSON({
+        "camera": {},
+        "general": {"orthogonalprojection": {"width": 1920, "height": 1080}},
+        "objects": [
+          {"id": 1, "name": "Climb", "origin": "0 1000 0", "scale": "1 1 1", "angles": "0 0 1.5707964",
+           "path": {"closed": false, "points": [
+             {"id": 1, "position": "0 0 0", "mode": 3}, {"id": 2, "position": "400 0 0", "mode": 3}]}},
+          {"id": 10, "name": "Runner", "image": "models/util/solidlayer.json", "origin": "7 8 0",
+           "size": "10 10", "scale": "1 1 1", "angles": "0 0 0", "pathfollow": true, "pathsource": 1,
+           "pathprogress": 0}
+        ]})JSON"_str,
+        owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    wavsen::audio::SoundManager sound;
+    owe::SceneParser            parser;
+    auto                        parsed =
+        parser.Parse("path-follow-script"_str,
+                     ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+                     mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+                     mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto  scene  = rstd::move(parsed).unwrap();
+    auto* runner = scene.scene->RootMut()->FindByName("Runner"_str);
+    ASSERT_NE(runner, nullptr);
+    // what scene scripts set (layer.pathprogress, pathalign, pathfollow)
+    EXPECT_TRUE(runner->PathFollow());
+    EXPECT_FALSE(runner->PathAlign());
+    runner->SetPathProgress(0.5f);
+    scene.scene->TickTransformUpdaters();
+    EXPECT_TRUE(runner->Translate().isApprox(Eigen::Vector3f(0, 1200, 0), 1e-2f));
+    EXPECT_NEAR(runner->Rotation().z(), 0.0f, 1e-5f);
+    runner->SetPathAlign(true);
+    runner->SetPathProgress(0.25f);
+    scene.scene->TickTransformUpdaters();
+    EXPECT_TRUE(runner->Translate().isApprox(Eigen::Vector3f(0, 1100, 0), 1e-2f));
+    EXPECT_NEAR(runner->Rotation().z(), 1.5707964f, 1e-4f);
+    // not following: the layer is left where it is
+    runner->SetPathFollow(false);
+    runner->SetPathProgress(1.0f);
+    scene.scene->TickTransformUpdaters();
+    EXPECT_TRUE(runner->Translate().isApprox(Eigen::Vector3f(0, 1100, 0), 1e-2f));
+}
+
+TEST(ImagePathDeform, AnimatedProgressGrowsTheStrip) {
+    using namespace rstd::prelude;
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    // a straight run of 400 along x; the "stretch from start" strip goes from the start to the progress
+    std::string json = R"JSON({
+        "camera": {},
+        "general": {"orthogonalprojection": {"width": 1920, "height": 1080}},
+        "objects": [
+          {"id": 1, "name": "Road", "origin": "100 200 0", "scale": "1 1 1", "angles": "0 0 0",
+           "pathquality": 1, "path": {"closed": false, "points": [
+             {"id": 1, "position": "0 0 0", "mode": 3},
+             {"id": 2, "position": "400 0 0", "mode": 3}]}},
+          {"id": 2, "name": "Ribbon", "image": "models/util/solidlayer.json",
+           "origin": "500 300 0", "size": "100 50", "scale": "1 1 1", "angles": "0 0 0",
+           "alignment": "center", "pathdeform": true, "pathdeformsource": 1, "pathdeformmode": 1,
+           "pathdeformprogress": {"value": 0.25, "animation": )JSON" + LinearAnimation(0.25f, 1.0f) + R"JSON(}}
+        ]})JSON";
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        rstd::cppstd::as_str(json).unwrap(), owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    wavsen::audio::SoundManager sound;
+    owe::SceneParser            parser;
+    auto                        parsed =
+        parser.Parse("path-deform-animated"_str,
+                     ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+                     mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+                     mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto  scene  = rstd::move(parsed).unwrap();
+    auto* ribbon = scene.scene->RootMut()->FindByName("Ribbon"_str);
+    ASSERT_NE(ribbon, nullptr);
+    auto end_distance = [&] {
+        const auto distances = VertexAttribute(*ribbon->Mesh(), owe::VAttr::TexCoordC1.name, 2);
+        return distances.empty() ? -1.0f : distances.back()[0];
+    };
+    // progress 0.25 of 400: the strip ends 100 along
+    EXPECT_NEAR(end_distance(), 100.0f, 1e-3f);
+    // half a second later the progress is 0.625: 250
+    scene.scene->Runtime().Advance(rstd::f64(0.5));
+    scene.scene->TickNodeFieldAnimations();
+    scene.scene->TickTransformUpdaters();
+    EXPECT_NEAR(end_distance(), 250.0f, 1e-2f);
+    // the strip's far end moves with it in the layer's space (the path's start is at -400 in x)
+    const auto positions = VertexAttribute(*ribbon->Mesh(), owe::VAttr::Position.name, 3);
+    ASSERT_GE(positions.size(), std::size_t(4));
+    EXPECT_NEAR(positions.back()[0], -150.0f, 1e-2f);
+    // and at the end the whole path
+    scene.scene->Runtime().Advance(rstd::f64(2.0));
+    scene.scene->TickNodeFieldAnimations();
+    scene.scene->TickTransformUpdaters();
+    EXPECT_NEAR(end_distance(), 400.0f, 1e-2f);
+}
+
+TEST(ImagePathDeform, AStripThatStartsEmptyDrawsNothingAndGrows) {
+    using namespace rstd::prelude;
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    // a stretch strip at progress 0 is empty: the layer shows nothing (not its quad) until the animation lifts it
+    std::string json = R"JSON({
+        "camera": {},
+        "general": {"orthogonalprojection": {"width": 1920, "height": 1080}},
+        "objects": [
+          {"id": 1, "name": "Road", "origin": "100 200 0", "scale": "1 1 1", "angles": "0 0 0",
+           "path": {"closed": false, "points": [
+             {"id": 1, "position": "0 0 0", "mode": 3}, {"id": 2, "position": "400 0 0", "mode": 3}]}},
+          {"id": 2, "name": "Ribbon", "image": "models/util/solidlayer.json",
+           "origin": "500 300 0", "size": "100 50", "scale": "1 1 1", "angles": "0 0 0",
+           "alignment": "center", "pathdeform": true, "pathdeformsource": 1, "pathdeformmode": 1,
+           "pathdeformprogress": {"value": 0, "animation": )JSON" + LinearAnimation(0.0f, 0.5f) + R"JSON(}}
+        ]})JSON";
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        rstd::cppstd::as_str(json).unwrap(), owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    wavsen::audio::SoundManager sound;
+    owe::SceneParser            parser;
+    auto                        parsed =
+        parser.Parse("path-deform-empty"_str,
+                     ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+                     mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+                     mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto  scene  = rstd::move(parsed).unwrap();
+    auto* ribbon = scene.scene->RootMut()->FindByName("Ribbon"_str);
+    ASSERT_NE(ribbon, nullptr);
+    // not the quad (its corners are 100 and 50 apart): all vertices on one spot
+    auto positions = VertexAttribute(*ribbon->Mesh(), owe::VAttr::Position.name, 3);
+    ASSERT_FALSE(positions.empty());
+    for (const auto& position : positions) {
+        EXPECT_NEAR(position[0], positions[0][0], 1e-5f);
+        EXPECT_NEAR(position[1], positions[0][1], 1e-5f);
+    }
+    scene.scene->Runtime().Advance(rstd::f64(1.0));
+    scene.scene->TickNodeFieldAnimations();
+    scene.scene->TickTransformUpdaters();
+    const auto distances = VertexAttribute(*ribbon->Mesh(), owe::VAttr::TexCoordC1.name, 2);
+    ASSERT_EQ(distances.size(), std::size_t(4));
+    EXPECT_NEAR(distances.back()[0], 200.0f, 1e-2f);
+}
+
 TEST(ImagePathFollow, TheOriginIsAPlaceAlongThePathObject) {
     using namespace rstd::prelude;
     auto assets = owe::fs::make_physical_fs(
