@@ -1510,6 +1510,7 @@ class IModelData {
 	static UV = 'uv';
 	static TANGENT_SIGNED = 'tangentSigned';
 	static COLOR = 'color';
+	static UV_VEC4 = 'uvVec4';
 	toConfigString() { return this.__modelDataToken; }
 }
 IModelData.POSITION = 'position';
@@ -1517,6 +1518,7 @@ IModelData.NORMAL = 'normal';
 IModelData.UV = 'uv';
 IModelData.TANGENT_SIGNED = 'tangentSigned';
 IModelData.COLOR = 'color';
+IModelData.UV_VEC4 = 'uvVec4';
 
 const _Internal = {
 	updateScriptProperties(script, vars) {
@@ -1615,6 +1617,8 @@ globalThis.Vec4 = Vec4;
 globalThis.Mat3 = Mat3;
 globalThis.Mat4 = Mat4;
 globalThis.IModelData = IModelData;
+// where thisScene.createLayer puts a layer: beside thisLayer (or an index)
+globalThis.IScene = Object.freeze({ BEFORE: 'before', AFTER: 'after' });
 // a script's model data (thisScene.createModelData): applyData changes its shapes
 // A shape configuration may also be one shape's object or an array of shapes.
 globalThis.__wwNewModelData = function(id) {

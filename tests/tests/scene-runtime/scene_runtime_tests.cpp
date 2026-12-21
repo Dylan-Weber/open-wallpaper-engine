@@ -1550,6 +1550,63 @@ TEST(SceneParserScript, InitSeesTheScenesCanvasSize) {
     EXPECT_FLOAT_EQ(probe->Translate().y(), 2160.0f);
 }
 
+// thisScene.createLayer(configuration, where): where is a zero-based index, or IScene.BEFORE / IScene.AFTER to put the new
+// layer right beside thisLayer (the 2.9 weather controller keeps its particle copies in step with the layers they replace).
+TEST(SceneParserScript, CreateLayerTakesAnIndexOrBeforeAndAfterThisLayer) {
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        R"JSON({
+            "camera": {},
+            "general": {},
+            "objects": [
+                {
+                    "id": 1,
+                    "name": "Driver",
+                    "visible": {
+                        "value": true,
+                        "script": "export function init(value) { const make = name => ({image: 'models/util/solidlayer.json', name, size: new Vec2(2, 2)}); thisScene.createLayer(make('After'), IScene.AFTER); thisScene.createLayer(make('Before'), IScene.BEFORE); thisScene.createLayer(make('First'), 0); thisScene.createLayer(make('Last'), 99); return value; } export function update(value) { return value; }"
+                    }
+                },
+                {"id": 2, "name": "B", "image": "models/util/solidlayer.json"},
+                {"id": 3, "name": "C", "image": "models/util/solidlayer.json"}
+            ]
+        })JSON"_str,
+        owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap_unchecked()).is_ok());
+
+    wavsen::audio::SoundManager sound_manager;
+    owe::SceneParser            parser;
+    auto                        parsed = parser.Parse(
+        "create-layer-index"_str,
+        ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+        mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+        mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound_manager)));
+    ASSERT_TRUE(parsed.is_ok());
+
+    auto scene = rstd::move(parsed).unwrap();
+    // After goes right behind Driver, Before right in front of it, First to index 0 (the scene's own camera nodes are
+    // children of the root too, so only the order is compared) and Last, past the end, to the end
+    auto index_of = [&](const char* name) -> rstd::size_t {
+        auto node = scene.scene->RootMut()->FindByName(rstd::cppstd::as_str(name).unwrap());
+        EXPECT_NE(node, nullptr) << name;
+        if (node == nullptr) return 0;
+        auto index = scene.scene->LayerIndex(*node);
+        EXPECT_TRUE(index.is_some()) << name;
+        return index.is_some() ? index->to_primitive() : 0;
+    };
+    EXPECT_EQ(index_of("First"), 0u);
+    EXPECT_EQ(index_of("Before") + 1, index_of("Driver"));
+    EXPECT_EQ(index_of("Driver") + 1, index_of("After"));
+    EXPECT_EQ(index_of("After") + 1, index_of("B"));
+    EXPECT_EQ(index_of("B") + 1, index_of("C"));
+    EXPECT_EQ(index_of("C") + 1, index_of("Last"));
+}
+
 TEST(SceneParserScript, DynamicObjectsUseSceneIdentity) {
     auto document = owe::wpscene::ParseSceneDocumentJson(
         R"JSON({

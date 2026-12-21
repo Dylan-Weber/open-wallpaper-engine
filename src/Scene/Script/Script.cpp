@@ -3249,6 +3249,29 @@ JSValue CreateModelLayer(JSContext* ctx, JSValueConst config, JSValueConst model
     return WrapLayerNode(ctx, node);
 }
 
+// createLayer(configuration, where): `where` is a zero-based index (a number past the end appends) or 'before' / 'after'
+// (IScene.BEFORE / IScene.AFTER) for the place beside the layer the script is on. Without it the layer is appended.
+void PlaceCreatedLayer(JSContext* ctx, EngineHostState* host, owe::SceneNode* owner_layer,
+                       owe::SceneNode* node, int argc, JSValueConst* argv) {
+    if (host == nullptr || host->scene == nullptr || node == nullptr || argc < 2) return;
+    rstd::int64_t index = -1;
+    if (JS_IsNumber(argv[1])) {
+        if (JS_ToInt64(ctx, &index, argv[1]) != 0 || index < 0) return;
+    } else if (JS_IsString(argv[1])) {
+        const char* where = JS_ToCString(ctx, argv[1]);
+        if (where == nullptr) return;
+        const std::string text = where;
+        JS_FreeCString(ctx, where);
+        if ((text != "before" && text != "after") || owner_layer == nullptr) return;
+        auto own = host->scene->LayerIndex(*owner_layer);
+        if (own.is_none()) return;
+        index = static_cast<rstd::int64_t>(own->to_primitive()) + (text == "after" ? 1 : 0);
+    } else {
+        return;
+    }
+    (void)host->scene->SortLayer(*node, usize(static_cast<rstd::size_t>(index)));
+}
+
 JSValue NodeSceneCreateLayer(JSContext* ctx, JSValueConst /*this_val*/, int argc,
                              JSValueConst* argv) {
     auto* host = static_cast<EngineHostState*>(JS_GetContextOpaque(ctx));
@@ -3262,6 +3285,8 @@ JSValue NodeSceneCreateLayer(JSContext* ctx, JSValueConst /*this_val*/, int argc
         if (JS_IsObject(model)) {
             JSValue layer = CreateModelLayer(ctx, argv[0], model);
             JS_FreeValue(ctx, model);
+            if (! JS_IsException(layer))
+                PlaceCreatedLayer(ctx, host, fs->m_impl->node, GetLayerNode(layer), argc, argv);
             return layer;
         }
         JS_FreeValue(ctx, model);
@@ -3316,6 +3341,7 @@ JSValue NodeSceneCreateLayer(JSContext* ctx, JSValueConst /*this_val*/, int argc
     }
     if (! node) return JS_ThrowReferenceError(ctx, "createLayer asset is unavailable");
     (void)host->script_layers.insert(node);
+    PlaceCreatedLayer(ctx, host, fs->m_impl->node, node, argc, argv);
     if (argc == 0 || ! JS_IsObject(argv[0])) {
         if (host->scene)
             (void)host->scene->SetNodeVisible(*node, true);
