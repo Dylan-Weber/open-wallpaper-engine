@@ -82,6 +82,10 @@ Option<SceneObject> DecodeSceneObject(const owe::Json& authored, mut_ref<fs::VFS
         return DecodeObject<ModelObject>(authored, *vfs, version, [](ModelObject value) {
             return SceneObject::Model(rstd::move(value));
         });
+    case SceneObjectKind::Sprite:
+        return DecodeObject<SpriteObject>(authored, *vfs, version, [](SpriteObject value) {
+            return SceneObject::Sprite(rstd::move(value));
+        });
     case SceneObjectKind::Camera:
         return DecodeObject<CameraObject>(authored, *vfs, version, [](CameraObject value) {
             return SceneObject::Camera(rstd::move(value));

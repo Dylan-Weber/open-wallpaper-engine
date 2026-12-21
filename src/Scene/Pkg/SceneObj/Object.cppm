@@ -42,7 +42,7 @@ class SceneObject {
               (Shape, (ShapeObject value;)), (Particle, (ParticleObject value;)),
               (Sound, (SoundObject value;)), (Light, (LightObject value;)),
               (Text, (TextObject value;)), (Model, (ModelObject value;)),
-              (Camera, (CameraObject value;)))
+              (Sprite, (SpriteObject value;)), (Camera, (CameraObject value;)))
 };
 
 Option<SceneObject> DecodeSceneObject(const owe::Json&, mut_ref<fs::VFS>, SceneVersion);

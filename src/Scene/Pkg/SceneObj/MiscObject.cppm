@@ -216,6 +216,88 @@ struct ModelObject {
     }
 };
 
+// Sprite layer in a 3D scene (Wallpaper Engine 2.9). Discriminator: top-level `sprite` is a string, the
+// path of the material it draws (billboard4 with the SPRITE combo). The properties are those of the
+// script API's ISpriteLayer (wallpaper64.exe registers them by these names: size, color, alpha,
+// brightness, orientation, axis, worldspace, rotation, camerarelative, orienttowardsscreencenter,
+// occlusion, occlusiontestscale) and a pivot.
+struct SpriteObject {
+    i32                  id { 0 };
+    String               name;
+    array<float, 3>      origin { 0.0f, 0.0f, 0.0f };
+    array<float, 3>      scale { 1.0f, 1.0f, 1.0f };
+    array<float, 3>      angles { 0.0f, 0.0f, 0.0f };
+    ParallaxDepthBinding parallax;
+    bool                 visible { true };
+
+    bool          locktransforms { false };
+    bool          muteineditor { false };
+    bool          nointerpolation { false };
+    u32           parent { 0 };
+    String        attachment;
+    Vec<i32>      dependencies;
+    owe::Json     instance;
+    FieldBindings field_bindings;
+
+    String sprite;
+    // the width in the layer's world units (the height follows the image)
+    float           size { 1.0f };
+    array<float, 3> color { 1.0f, 1.0f, 1.0f };
+    float           alpha { 1.0f };
+    float           brightness { 1.0f };
+    // 0 screen aligned, 1 cylindrical, 2 fixed
+    i32             orientation { 0 };
+    array<float, 3> axis { 0.0f, 1.0f, 0.0f };
+    bool            worldspace { true };
+    float           rotation { 0.0f };
+    bool            camerarelative { false };
+    bool            orienttowardsscreencenter { false };
+    bool            occlusion { true };
+    float           occlusiontestscale { 2.0f };
+    array<float, 2> pivot { 0.5f, 0.5f };
+
+    VisibleUserBinding visible_user;
+    String             visible_user_key;
+
+    bool FromJson(const owe::Json& json, fs::VFS& vfs) {
+        return FromJson(json, vfs, kSceneVersionUnknown);
+    }
+    bool FromJson(const owe::Json& json, fs::VFS&, SceneVersion /*v*/) {
+        owe::GetJsonValue(json, "id"_str, id, false);
+        owe::GetJsonValue(json, "name"_str, name, false);
+        owe::GetJsonValue(json, "origin"_str, origin, false);
+        ReadLayerScale(json, scale, false);
+        owe::GetJsonValue(json, "angles"_str, angles, false);
+        ReadParallaxDepth(json, parallax);
+        ReadVisibleProperty(json, visible, visible_user);
+        visible_user_key = visible_user.name.clone();
+        owe::GetJsonValue(json, "locktransforms"_str, locktransforms, false);
+        owe::GetJsonValue(json, "muteineditor"_str, muteineditor, false);
+        owe::GetJsonValue(json, "nointerpolation"_str, nointerpolation, false);
+        owe::GetJsonValue(json, "parent"_str, parent, false);
+        owe::GetJsonValue(json, "attachment"_str, attachment, false);
+        owe::GetJsonValue(json, "dependencies"_str, dependencies, false);
+        if (auto value = json.get("instance"_str); value.is_some()) instance = (*value)->clone();
+
+        owe::GetJsonValue(json, "sprite"_str, sprite, false);
+        owe::GetJsonValue(json, "size"_str, size, false);
+        owe::GetJsonValue(json, "color"_str, color, false);
+        owe::GetJsonValue(json, "alpha"_str, alpha, false);
+        owe::GetJsonValue(json, "brightness"_str, brightness, false);
+        owe::GetJsonValue(json, "orientation"_str, orientation, false);
+        owe::GetJsonValue(json, "axis"_str, axis, false);
+        owe::GetJsonValue(json, "worldspace"_str, worldspace, false);
+        owe::GetJsonValue(json, "rotation"_str, rotation, false);
+        owe::GetJsonValue(json, "camerarelative"_str, camerarelative, false);
+        owe::GetJsonValue(json, "orienttowardsscreencenter"_str, orienttowardsscreencenter, false);
+        owe::GetJsonValue(json, "occlusion"_str, occlusion, false);
+        owe::GetJsonValue(json, "occlusiontestscale"_str, occlusiontestscale, false);
+        owe::GetJsonValue(json, "pivot"_str, pivot, false);
+        AbsorbAllFieldBindings(json, field_bindings);
+        return true;
+    }
+};
+
 // Editor camera marker (PKGV0020+). Discriminator: top-level `camera` is
 // a non-null string. Carries camera animation paths and per-camera
 // projection overrides.

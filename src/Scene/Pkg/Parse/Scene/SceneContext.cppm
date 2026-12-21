@@ -343,6 +343,7 @@ void ParseParticleObj(SceneParseContext&, wpscene::ParticleObject&);
 void ParseSoundObj(SceneParseContext&, wpscene::SoundObject&, wavsen::audio::SoundManager&);
 bool ParseSoundObj(SceneLayerBuildContext&, wpscene::SoundObject&);
 void ParseModelObj(SceneParseContext&, wpscene::ModelObject&);
+void ParseSpriteObj(SceneParseContext&, wpscene::SpriteObject&);
 void ParseModelObj(SceneLayerBuildContext&, wpscene::ModelObject&);
 bool RegisterRuntimePuppetUniformSources(Scene&, SceneLayerResources&, slice<Arc<SceneNode>>);
 // The layer of a mesh a script built (thisScene.createModelData + createLayer({model})).

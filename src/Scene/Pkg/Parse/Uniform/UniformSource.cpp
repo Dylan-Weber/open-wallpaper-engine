@@ -881,7 +881,34 @@ auto TransformUniformSource::Evaluate(ref<dyn<UniformUpdateContext>> context,
             }
             writer.Write(Output::NormalModel, ShaderValue::fromMatrix(normal_model));
         }
-        if (req_am) writer.Write(Output::AlternateModel, ShaderValue::fromMatrix(model));
+        if (req_am) {
+            if (m_node->sprite.is_some()) {
+                // a sprite layer: the world frame of its quad, not the layer's matrix
+                auto  params = *m_node->sprite;
+                auto* mesh   = node.Mesh();
+                if (mesh != nullptr && ! mesh->MaterialSlots().is_empty()) {
+                    const auto& metadata = mesh->MaterialSlots()[usize(0)]->texture_metadata;
+                    if (! metadata.is_empty() && metadata[usize(0)].has_extent) {
+                        const auto extent = metadata[usize(0)].source_extent;
+                        if (extent[usize(0)] > 0.0f && extent[usize(1)] > 0.0f)
+                            params.aspect = extent[usize(1)] / extent[usize(0)];
+                    }
+                }
+                const auto     snapshot = camera.CameraSnapshot(render_view);
+                const Matrix3d axes     = snapshot.view.block<3, 3>(0, 0);
+                SpriteLayerView sprite_view;
+                sprite_view.right        = axes.row(0).normalized();
+                sprite_view.up           = axes.row(1).normalized();
+                sprite_view.forward      = -axes.row(2).normalized();
+                sprite_view.eye          = camera.GetPosition(render_view);
+                sprite_view.view         = snapshot.view;
+                sprite_view.orthographic = ! camera.IsPerspective();
+                writer.Write(Output::AlternateModel,
+                             ShaderValue::fromMatrix(SpriteLayerFrame(params, model, sprite_view)));
+            } else {
+                writer.Write(Output::AlternateModel, ShaderValue::fromMatrix(model));
+            }
+        }
         if (req_mi) writer.Write(Output::ModelInverse, ShaderValue::fromMatrix(model.inverse()));
         if (req_mvp || req_mvpi) {
             const Matrix4d mvp = view_projection * model;

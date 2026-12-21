@@ -87,6 +87,7 @@ sources = [
   "src/Scene/Pkg/Parse/Uniform/Uniform.cpp",
   "src/Scene/Pkg/Parse/Uniform/UniformSource.cppm",
   "src/Scene/Pkg/Parse/Uniform/UniformSource.cpp",
+  "src/Scene/Pkg/Parse/Uniform/SpriteLayerFrame.cpp",
   "src/Scene/Pkg/Parse/mod.cppm",
   "src/Scene/Pkg/PkgFs.cppm",
   "src/Scene/Pkg/PkgFs.cpp",

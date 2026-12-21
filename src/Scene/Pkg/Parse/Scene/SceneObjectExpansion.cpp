@@ -144,6 +144,10 @@ HashSet<i32> CollectLinkedSourceIds(slice<SceneObjectVar> objects) {
                 CollectExternalDependencies(value.dependencies, i32(value.id), out);
                 CollectLinkedSourceIdsFromValue(value.instance, out);
             }
+            RSTD_CASE(Sprite, value) {
+                CollectExternalDependencies(value.dependencies, i32(value.id), out);
+                CollectLinkedSourceIdsFromValue(value.instance, out);
+            }
             RSTD_CASE(Camera, value) {
                 CollectExternalDependencies(value.dependencies, i32(value.id), out);
                 CollectLinkedSourceIdsFromValue(value.instance, out);

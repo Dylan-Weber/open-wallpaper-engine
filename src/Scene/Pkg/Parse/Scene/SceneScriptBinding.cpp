@@ -63,6 +63,7 @@ const wpscene::FieldBindings& SceneObjectFieldBindings(const SceneObjectVar& obj
         RSTD_CASE(Light, value) { return value.field_bindings; }
         RSTD_CASE(Text, value) { return value.field_bindings; }
         RSTD_CASE(Model, value) { return value.field_bindings; }
+        RSTD_CASE(Sprite, value) { return value.field_bindings; }
         RSTD_CASE(Camera, value) { return value.field_bindings; }
     }
     rstd::unreachable();
