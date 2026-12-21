@@ -1807,3 +1807,6 @@ if (! globalThis.shared) globalThis.shared = {};
     });
   }
 })();
+
+// Where thisScene.createLayer(configuration, index) puts a layer, next to the script's own layer.
+globalThis.IScene = Object.freeze({ BEFORE: 'before', AFTER: 'after' });

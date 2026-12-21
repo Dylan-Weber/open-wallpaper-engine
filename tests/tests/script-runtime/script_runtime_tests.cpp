@@ -6299,3 +6299,174 @@ TEST(ScriptEngine, UncaughtErrorInUpdateIsLoggedNotFatal) {
     rt.TickAll();
     rt.TickAll();
 }
+
+// --- createLayer(configuration, index) and duplicateLayer (Wallpaper Engine 2.9) -----------------------------
+
+namespace
+{
+struct IndexScene {
+    owe::Scene               scene;
+    static Arc<owe::SceneNode> Named(const char* name) {
+        return Arc<owe::SceneNode>::make(Eigen::Vector3f::Zero(), Eigen::Vector3f::Ones(),
+                                         Eigen::Vector3f::Zero(), rstd::cppstd::as_str(name).unwrap());
+    }
+    Arc<owe::SceneNode>      a = Named("a"), b = Named("b"), c = Named("c");
+    Vec<Arc<owe::SceneNode>> created;
+    Vec<owe::Json>           configs;
+    JsRuntime                rt;
+
+    IndexScene() {
+        scene.AttachRuntimeNode(*scene.RootMut(), a.clone());
+        scene.AttachRuntimeNode(*scene.RootMut(), b.clone());
+        scene.AttachRuntimeNode(*scene.RootMut(), c.clone());
+        rt.SetScene(&scene);
+        // the authored layers (what thisScene.getLayer(index) counts), each with its configuration
+        rt.RegisterInitialLayerConfig(a.as_ptr(), rstd::json::from_str(R"({"name":"a","id":1})"_str).unwrap());
+        rt.RegisterInitialLayerConfig(c.as_ptr(), rstd::json::from_str(R"({"name":"c","id":3})"_str).unwrap());
+        rt.RegisterInitialLayerConfig(
+            b.as_ptr(), rstd::json::from_str(R"({"name":"b","id":2})"_str).unwrap());
+        rt.SetLayerFactory(JsRuntime::LayerFactory::make(
+            [this](owe::SceneNode*, LayerAssetReference) -> Option<Arc<owe::SceneNode>> {
+                auto node = Named("made");
+                scene.AttachRuntimeNode(*scene.RootMut(), node.clone());
+                created.push(node.clone());
+                return Some(rstd::move(node));
+            }));
+        rt.SetLayerConfigFactory(JsRuntime::LayerConfigFactory::make(
+            [this](owe::SceneNode*, owe::Json config) -> Option<Arc<owe::SceneNode>> {
+                configs.push(rstd::move(config));
+                auto node = Named("copy");
+                scene.AttachRuntimeNode(*scene.RootMut(), node.clone());
+                created.push(node.clone());
+                return Some(rstd::move(node));
+            }));
+    }
+    // The root's children, by name, in order.
+    std::string Order() {
+        std::string out;
+        for (const auto& child : scene.Root()->GetChildren()) {
+            if (! out.empty()) out += ",";
+            const auto name = child->Name();
+            for (usize i {}; i < name.len(); ++i) out += char(name[i].to_primitive());
+        }
+        return out;
+    }
+};
+} // namespace
+
+namespace
+{
+// Runs a script (bound to layer b) in the three-layer scene; the script's init writes into `result`.
+std::string RunIndexScript(const char* sha, const char* body, double* result = nullptr, IndexScene* out = nullptr) {
+    IndexScene local;
+    IndexScene& s = out != nullptr ? *out : local;
+    // statements that end in `export function update(){}` run in init(), once the scene is there
+    std::string source(body);
+    const std::string empty_update = "export function update(){}";
+    if (const auto at = source.find(empty_update); at != std::string::npos)
+        source = "export function init() { " + source.substr(0, at) + " } " + empty_update;
+    auto* fs = s.rt.MakeFieldScript(rstd::cppstd::as_str(source.c_str()).unwrap(), rstd::cppstd::as_str(sha).unwrap(),
+                                    FieldKind::Scalar, owe::MakeObject(), owe::IntoJson(0), s.b.as_ptr());
+    EXPECT_NE(fs, nullptr);
+    s.rt.SetSceneRoot(s.scene.RootMut().as_raw_ptr());
+    s.rt.TickAll();
+    if (result != nullptr && fs != nullptr) *result = LastScalar(fs);
+    return s.Order();
+}
+} // namespace
+
+TEST(ScriptScene, CreateLayerWithANumberInsertsAtThatIndex) {
+    EXPECT_EQ(RunIndexScript("test/create_index_1", "thisScene.createLayer('models/bar.json', 1); export function update(){}"),
+              "a,made,b,c");
+    EXPECT_EQ(RunIndexScript("test/create_index_0", "thisScene.createLayer('models/bar.json', 0); export function update(){}"),
+              "made,a,b,c");
+    EXPECT_EQ(RunIndexScript("test/create_index_3", "thisScene.createLayer('models/bar.json', 3); export function update(){}"),
+              "a,b,c,made");
+}
+
+TEST(ScriptScene, CreateLayerIndexAtOrPastTheEndOrNegativeAppends) {
+    EXPECT_EQ(RunIndexScript("test/create_index_past", "thisScene.createLayer('models/bar.json', 99); export function update(){}"),
+              "a,b,c,made");
+    EXPECT_EQ(RunIndexScript("test/create_index_neg", "thisScene.createLayer('models/bar.json', -1); export function update(){}"),
+              "a,b,c,made");
+    EXPECT_EQ(RunIndexScript("test/create_index_default", "thisScene.createLayer('models/bar.json'); export function update(){}"),
+              "a,b,c,made");
+}
+
+TEST(ScriptScene, CreateLayerIndexAppliesToConfigurationsToo) {
+    EXPECT_EQ(RunIndexScript("test/create_index_config",
+                             "thisScene.createLayer({color: new Vec3(1, 0, 0)}, 2); export function update(){}"),
+              "a,b,copy,c");
+    EXPECT_EQ(RunIndexScript("test/create_index_undefined_config",
+                             "thisScene.createLayer(undefined, 1); export function update(){}"),
+              "a,copy,b,c");
+}
+
+TEST(ScriptScene, CreateLayerBeforeAndAfterTheScriptsOwnLayer) {
+    EXPECT_EQ(RunIndexScript("test/create_before",
+                             "thisScene.createLayer('models/bar.json', IScene.BEFORE); export function update(){}"),
+              "a,made,b,c");
+    EXPECT_EQ(RunIndexScript("test/create_after",
+                             "thisScene.createLayer('models/bar.json', IScene.AFTER); export function update(){}"),
+              "a,b,made,c");
+}
+
+TEST(ScriptScene, CreateLayerWithAnyOtherIndexReturnsNullAndCreatesNothing) {
+    IndexScene s;
+    double     result = 0;
+    const auto order  = RunIndexScript("test/create_bad_index",
+                                       "let r; export function init() { r = thisScene.createLayer('models/bar.json', 'sideways'); }"
+                                       "export function update(){ return r === null ? 1 : 0; }",
+                                       &result, &s);
+    EXPECT_EQ(order, "a,b,c");
+    EXPECT_EQ(s.created.len(), usize(0));
+    EXPECT_EQ(result, 1.0);
+}
+
+TEST(ScriptScene, CreateLayerIndexIsInPlaceInInit) {
+    double result = 0;
+    RunIndexScript("test/create_index_in_init",
+                   "let r = -1; export function init() { const l = thisScene.createLayer('models/bar.json', 1);"
+                   " r = thisScene.getLayerIndex(l); } export function update(){ return r; }",
+                   &result);
+    EXPECT_EQ(result, 1.0);
+}
+
+TEST(ScriptScene, DuplicateLayerPlacesTheCopyRightAfterTheOriginal) {
+    IndexScene s;
+    double     result = 0;
+    const auto order  = RunIndexScript("test/duplicate_layer",
+                                       "let r = -1; export function init() { const copy = thisScene.duplicateLayer(thisLayer);"
+                                       " r = copy ? thisScene.getLayerIndex(copy) : -2; } export function update(){ return r; }",
+                                       &result, &s);
+    EXPECT_EQ(order, "a,b,copy,c");
+    EXPECT_EQ(result, 2.0);
+    ASSERT_EQ(s.configs.len(), usize(1));
+    String name;
+    EXPECT_TRUE(owe::GetJsonValue(s.configs[usize()], "name"_str, name, false));
+    EXPECT_EQ(name, "b"_str);
+}
+
+TEST(ScriptScene, DuplicateLayerTakesANameOrAnIndexAndTheCopyCanBeDuplicated) {
+    EXPECT_EQ(RunIndexScript("test/duplicate_by_name",
+                             "thisScene.duplicateLayer('b'); export function update(){}"),
+              "a,b,copy,c");
+    EXPECT_EQ(RunIndexScript("test/duplicate_by_index",
+                             "thisScene.duplicateLayer(1); export function update(){}"),
+              "a,b,copy,c");
+    // a copy keeps its original's configuration, so it can be duplicated again, right after itself
+    EXPECT_EQ(RunIndexScript("test/duplicate_twice",
+                             "const c = thisScene.duplicateLayer(thisLayer); thisScene.duplicateLayer(c); export function update(){}"),
+              "a,b,copy,copy,c");
+}
+
+TEST(ScriptScene, DuplicateLayerReturnsNullWhenThereIsNoSuchLayer) {
+    IndexScene s;
+    double     result = 0;
+    const auto order  = RunIndexScript("test/duplicate_missing",
+                                       "let r, q; export function init() { r = thisScene.duplicateLayer('nope'); q = thisScene.duplicateLayer(99); }"
+                                       "export function update(){ return r === null && q === null ? 1 : 0; }",
+                                       &result, &s);
+    EXPECT_EQ(order, "a,b,c");
+    EXPECT_EQ(result, 1.0);
+}
