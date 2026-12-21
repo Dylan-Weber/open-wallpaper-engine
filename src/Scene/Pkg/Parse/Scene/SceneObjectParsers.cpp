@@ -659,7 +659,7 @@ void ParseModelObjImpl(SceneLayerBuildContext& context, wpscene::ModelObject& mo
                     mesh->MaterialSlots()[rstd::as_cast<usize>(submesh.material_slot)]
                         ->Pipeline()
                         .blend_mode;
-                return u8(blend == BlendMode::Translucent || blend == BlendMode::Additive);
+                return u8(IsBlended(blend));
             });
         node->AddMesh(mesh.clone());
         SetUniformConfig(context, node, rstd::move(svData));

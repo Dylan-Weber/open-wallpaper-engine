@@ -39,6 +39,26 @@ BlendMode ParseBlendMode(ref<str> str) {
         bm = BlendMode::Normal;
     } else if (str == "disabled"_str) {
         bm = BlendMode::Disable;
+    } else if (str == "screen"_str) {
+        bm = BlendMode::Screen;
+    } else if (str == "multiply"_str) {
+        bm = BlendMode::Multiply;
+    } else if (str == "subtractive"_str) {
+        bm = BlendMode::Subtractive;
+    } else if (str == "exclusion"_str) {
+        bm = BlendMode::Exclusion;
+    } else if (str == "lighten"_str) {
+        bm = BlendMode::Lighten;
+    } else if (str == "darken"_str) {
+        bm = BlendMode::Darken;
+    } else if (str == "modulate2x"_str) {
+        bm = BlendMode::Modulate2x;
+    } else if (str == "negativetint"_str) {
+        bm = BlendMode::NegativeTint;
+    } else if (str == "inversemultiply"_str) {
+        bm = BlendMode::InverseMultiply;
+    } else if (str == "modulatedadditive"_str) {
+        bm = BlendMode::ModulatedAdditive;
     } else {
         bm = BlendMode::Normal;
         rstd_error("unknown blending: {}", str);
@@ -351,6 +371,9 @@ auto BuildMaterial(fs::VFS& vfs, ShaderCache& shader_cache,
     for (auto [key, value] : wpmat.combos.iter()) {
         (void)shader_info_ref.combos.insert(key->clone(), rstd::format("{}", *value));
     }
+    // WE's NATIVEBLENDPREP: 3 and 4 are the values PrepareNativeBlending reads (the others reach no shader)
+    if (const auto prep = NativeBlendPrep(blend_mode); prep >= i32(3))
+        (void)shader_info_ref.combos.insert("NATIVEBLENDPREP"_Str, rstd::format("{}", prep));
     if (blend_mode == BlendMode::AlphaToCoverage) {
         (void)shader_info_ref.combos.insert("ALPHATOCOVERAGE"_Str, "1"_Str);
         if (environment.alpha_to_coverage_discard)
@@ -542,9 +565,7 @@ auto BuildMaterial(fs::VFS& vfs, ShaderCache& shader_cache,
     pipeline.alpha_write = ParseAlphaWrite(wpmat.alphawriting.as_str());
     pipeline.depth_test  = ParseEnabled(wpmat.depthtest.as_str());
     // WE disables depth writes for blended materials, including fully transparent texels.
-    pipeline.depth_write = ParseEnabled(wpmat.depthwrite.as_str()) &&
-                           blend_mode != BlendMode::Translucent &&
-                           blend_mode != BlendMode::Additive;
+    pipeline.depth_write = ParseEnabled(wpmat.depthwrite.as_str()) && ! IsBlended(blend_mode);
     pipeline.cull_mode   = ParseCullMode(wpmat.cullmode.as_str());
     material.SetPipeline(rstd::move(pipeline));
 

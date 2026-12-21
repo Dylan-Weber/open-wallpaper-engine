@@ -1,0 +1,14 @@
+{
+  "passes": [
+    {
+      "shader": "genericparticle",
+      "blending": "inversemultiply",
+      "cullmode": "nocull",
+      "depthtest": "disabled",
+      "depthwrite": "disabled",
+      "textures": [
+        "particle/halo"
+      ]
+    }
+  ]
+}

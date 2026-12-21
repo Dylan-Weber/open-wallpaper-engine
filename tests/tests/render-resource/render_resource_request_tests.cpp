@@ -283,7 +283,10 @@ TEST(SceneDrawPolicy, PreservesExplicitDepthWriteForEveryBlendMode) {
                        owe::BlendMode::Normal,
                        owe::BlendMode::AlphaToCoverage,
                        owe::BlendMode::Translucent,
-                       owe::BlendMode::Additive }) {
+                       owe::BlendMode::Additive,
+                       owe::BlendMode::Screen,
+                       owe::BlendMode::Modulate2x,
+                       owe::BlendMode::ModulatedAdditive }) {
         owe::SceneMaterial material;
         material.SetBlendMode(mode);
         for (bool write : { false, true }) {
@@ -298,6 +301,109 @@ TEST(SceneDrawPolicy, PreservesExplicitDepthWriteForEveryBlendMode) {
                 EXPECT_EQ(owe::vulkan::UsesDepthAttachment(material.Pipeline()), test || write);
             }
         }
+    }
+}
+
+namespace
+{
+
+struct BlendExpectation {
+    owe::BlendMode mode;
+    bool           enabled;
+    VkBlendFactor  src_color;
+    VkBlendFactor  dst_color;
+    VkBlendOp      color_op;
+    VkBlendFactor  src_alpha;
+    VkBlendFactor  dst_alpha;
+    int            prep;
+    bool           blended;
+};
+
+// Wallpaper Engine 2.9.74's D3D11 blend states (the table FUN_140328aa0 builds, keyed by the
+// material's blending enum) and the NATIVEBLENDPREP it sets (the switch in the pass setup at
+// 1401f7ad3). Its alpha factors default to SRC_ALPHA / INV_SRC_ALPHA, additive's to
+// SRC_ALPHA / ONE.
+const BlendExpectation kWallpaperEngine29Blends[] = {
+    { owe::BlendMode::Translucent, true, VK_BLEND_FACTOR_SRC_ALPHA,
+      VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_SRC_ALPHA,
+      VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, 0, true },
+    { owe::BlendMode::Additive, true, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE,
+      VK_BLEND_OP_ADD, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE, 1, true },
+    { owe::BlendMode::Screen, true, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR,
+      VK_BLEND_OP_ADD, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, 3, true },
+    { owe::BlendMode::Multiply, true, VK_BLEND_FACTOR_DST_COLOR,
+      VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_SRC_ALPHA,
+      VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, 3, true },
+    { owe::BlendMode::Subtractive, true, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE,
+      VK_BLEND_OP_REVERSE_SUBTRACT, VK_BLEND_FACTOR_SRC_ALPHA,
+      VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, 0, true },
+    { owe::BlendMode::Exclusion, true, VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
+      VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_SRC_ALPHA,
+      VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, 3, true },
+    { owe::BlendMode::Lighten, true, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MAX,
+      VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, 0, true },
+    { owe::BlendMode::Darken, true, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN,
+      VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, 0, true },
+    { owe::BlendMode::Modulate2x, true, VK_BLEND_FACTOR_DST_COLOR, VK_BLEND_FACTOR_SRC_COLOR,
+      VK_BLEND_OP_ADD, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, 4, true },
+    { owe::BlendMode::NegativeTint, true, VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
+      VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_SRC_ALPHA,
+      VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, 3, true },
+    { owe::BlendMode::InverseMultiply, true, VK_BLEND_FACTOR_ZERO,
+      VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_SRC_ALPHA,
+      VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, 3, true },
+    { owe::BlendMode::ModulatedAdditive, true, VK_BLEND_FACTOR_DST_COLOR, VK_BLEND_FACTOR_ONE,
+      VK_BLEND_OP_ADD, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, 3, true },
+};
+
+} // namespace
+
+TEST(SceneDrawPolicy, BlendStatesFollowWallpaperEngine29) {
+    for (const auto& expected : kWallpaperEngine29Blends) {
+        VkPipelineColorBlendAttachmentState blend {};
+        owe::vulkan::SetBlend(expected.mode, blend);
+        const auto index = static_cast<int>(expected.mode);
+        EXPECT_EQ(blend.blendEnable != 0, expected.enabled) << index;
+        EXPECT_EQ(blend.srcColorBlendFactor, expected.src_color) << index;
+        EXPECT_EQ(blend.dstColorBlendFactor, expected.dst_color) << index;
+        EXPECT_EQ(blend.colorBlendOp, expected.color_op) << index;
+        EXPECT_EQ(blend.srcAlphaBlendFactor, expected.src_alpha) << index;
+        EXPECT_EQ(blend.dstAlphaBlendFactor, expected.dst_alpha) << index;
+        EXPECT_EQ(blend.alphaBlendOp, VK_BLEND_OP_ADD) << index;
+
+        VkAttachmentLoadOp load_op = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        owe::vulkan::SetAttachmentLoadOp(expected.mode, load_op);
+        EXPECT_EQ(load_op, VK_ATTACHMENT_LOAD_OP_LOAD) << index;
+        VkPipelineMultisampleStateCreateInfo multisample {};
+        owe::vulkan::SetAlphaToCoverage(expected.mode, multisample);
+        EXPECT_FALSE(multisample.alphaToCoverageEnable) << index;
+    }
+}
+
+TEST(SceneDrawPolicy, UnblendedModesWriteWithoutBlending) {
+    for (auto mode : { owe::BlendMode::Disable, owe::BlendMode::Normal }) {
+        VkPipelineColorBlendAttachmentState blend {};
+        owe::vulkan::SetBlend(mode, blend);
+        EXPECT_FALSE(blend.blendEnable);
+        VkAttachmentLoadOp load_op = VK_ATTACHMENT_LOAD_OP_LOAD;
+        owe::vulkan::SetAttachmentLoadOp(mode, load_op);
+        EXPECT_EQ(load_op, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+    }
+}
+
+TEST(BlendMode, NativeBlendPrepAndSortingFollowWallpaperEngine29) {
+    for (const auto& expected : kWallpaperEngine29Blends) {
+        EXPECT_EQ(owe::NativeBlendPrep(expected.mode), rstd::i32(expected.prep))
+            << static_cast<int>(expected.mode);
+        EXPECT_EQ(owe::IsBlended(expected.mode), expected.blended)
+            << static_cast<int>(expected.mode);
+    }
+    // alpha to coverage is WE's prep 2, which no shader reads; owe keeps its ALPHATOCOVERAGE combo
+    EXPECT_EQ(owe::NativeBlendPrep(owe::BlendMode::AlphaToCoverage), rstd::i32(2));
+    EXPECT_EQ(owe::NativeBlendPrep(owe::BlendMode::Normal), rstd::i32(0));
+    for (auto mode : { owe::BlendMode::Disable, owe::BlendMode::Normal,
+                       owe::BlendMode::AlphaToCoverage }) {
+        EXPECT_FALSE(owe::IsBlended(mode)) << static_cast<int>(mode);
     }
 }
 

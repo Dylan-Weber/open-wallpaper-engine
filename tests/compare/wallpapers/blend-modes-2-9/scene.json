@@ -1,0 +1,403 @@
+{
+  "camera": {
+    "center": "0 0 0",
+    "eye": "0 0 1",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0.5 0.5 0.5",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "camerashake": false,
+    "bloom": false,
+    "hdr": false,
+    "zoom": 1.0,
+    "ambientcolor": "0.3 0.3 0.3",
+    "skylightcolor": "0.3 0.3 0.3"
+  },
+  "objects": [
+    {
+      "name": "dark translucent",
+      "image": "models/util/solidlayer.json",
+      "origin": "140 700 0",
+      "size": "200 300",
+      "color": "0.15 0.3 0.6",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 1,
+      "visible": true
+    },
+    {
+      "name": "light translucent",
+      "image": "models/util/solidlayer.json",
+      "origin": "140 380 0",
+      "size": "200 300",
+      "color": "0.9 0.8 0.5",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 2,
+      "visible": true
+    },
+    {
+      "name": "layer translucent",
+      "image": "models/rainbow_translucent.json",
+      "origin": "140 540 0",
+      "size": "64 2",
+      "color": "1 1 1",
+      "alpha": 0.6,
+      "angles": "0 0 0",
+      "scale": "3 280 1",
+      "alignment": "center",
+      "id": 3,
+      "visible": true
+    },
+    {
+      "name": "dark additive",
+      "image": "models/util/solidlayer.json",
+      "origin": "375 700 0",
+      "size": "200 300",
+      "color": "0.15 0.3 0.6",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 4,
+      "visible": true
+    },
+    {
+      "name": "light additive",
+      "image": "models/util/solidlayer.json",
+      "origin": "375 380 0",
+      "size": "200 300",
+      "color": "0.9 0.8 0.5",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 5,
+      "visible": true
+    },
+    {
+      "name": "layer additive",
+      "image": "models/rainbow_additive.json",
+      "origin": "375 540 0",
+      "size": "64 2",
+      "color": "1 1 1",
+      "alpha": 0.6,
+      "angles": "0 0 0",
+      "scale": "3 280 1",
+      "alignment": "center",
+      "id": 6,
+      "visible": true
+    },
+    {
+      "name": "dark subtractive",
+      "image": "models/util/solidlayer.json",
+      "origin": "610 700 0",
+      "size": "200 300",
+      "color": "0.15 0.3 0.6",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 7,
+      "visible": true
+    },
+    {
+      "name": "light subtractive",
+      "image": "models/util/solidlayer.json",
+      "origin": "610 380 0",
+      "size": "200 300",
+      "color": "0.9 0.8 0.5",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 8,
+      "visible": true
+    },
+    {
+      "name": "layer subtractive",
+      "image": "models/rainbow_subtractive.json",
+      "origin": "610 540 0",
+      "size": "64 2",
+      "color": "1 1 1",
+      "alpha": 0.6,
+      "angles": "0 0 0",
+      "scale": "3 280 1",
+      "alignment": "center",
+      "id": 9,
+      "visible": true
+    },
+    {
+      "name": "dark modulate2x",
+      "image": "models/util/solidlayer.json",
+      "origin": "845 700 0",
+      "size": "200 300",
+      "color": "0.15 0.3 0.6",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 10,
+      "visible": true
+    },
+    {
+      "name": "light modulate2x",
+      "image": "models/util/solidlayer.json",
+      "origin": "845 380 0",
+      "size": "200 300",
+      "color": "0.9 0.8 0.5",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 11,
+      "visible": true
+    },
+    {
+      "name": "layer modulate2x",
+      "image": "models/rainbow_modulate2x.json",
+      "origin": "845 540 0",
+      "size": "64 2",
+      "color": "1 1 1",
+      "alpha": 0.6,
+      "angles": "0 0 0",
+      "scale": "3 280 1",
+      "alignment": "center",
+      "id": 12,
+      "visible": true
+    },
+    {
+      "name": "dark negativetint",
+      "image": "models/util/solidlayer.json",
+      "origin": "1080 700 0",
+      "size": "200 300",
+      "color": "0.15 0.3 0.6",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 13,
+      "visible": true
+    },
+    {
+      "name": "light negativetint",
+      "image": "models/util/solidlayer.json",
+      "origin": "1080 380 0",
+      "size": "200 300",
+      "color": "0.9 0.8 0.5",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 14,
+      "visible": true
+    },
+    {
+      "name": "layer negativetint",
+      "image": "models/rainbow_negativetint.json",
+      "origin": "1080 540 0",
+      "size": "64 2",
+      "color": "1 1 1",
+      "alpha": 0.6,
+      "angles": "0 0 0",
+      "scale": "3 280 1",
+      "alignment": "center",
+      "id": 15,
+      "visible": true
+    },
+    {
+      "name": "dark inversemultiply",
+      "image": "models/util/solidlayer.json",
+      "origin": "1315 700 0",
+      "size": "200 300",
+      "color": "0.15 0.3 0.6",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 16,
+      "visible": true
+    },
+    {
+      "name": "light inversemultiply",
+      "image": "models/util/solidlayer.json",
+      "origin": "1315 380 0",
+      "size": "200 300",
+      "color": "0.9 0.8 0.5",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 17,
+      "visible": true
+    },
+    {
+      "name": "layer inversemultiply",
+      "image": "models/rainbow_inversemultiply.json",
+      "origin": "1315 540 0",
+      "size": "64 2",
+      "color": "1 1 1",
+      "alpha": 0.6,
+      "angles": "0 0 0",
+      "scale": "3 280 1",
+      "alignment": "center",
+      "id": 18,
+      "visible": true
+    },
+    {
+      "name": "dark modulatedadditive",
+      "image": "models/util/solidlayer.json",
+      "origin": "1550 700 0",
+      "size": "200 300",
+      "color": "0.15 0.3 0.6",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 19,
+      "visible": true
+    },
+    {
+      "name": "light modulatedadditive",
+      "image": "models/util/solidlayer.json",
+      "origin": "1550 380 0",
+      "size": "200 300",
+      "color": "0.9 0.8 0.5",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 20,
+      "visible": true
+    },
+    {
+      "name": "layer modulatedadditive",
+      "image": "models/rainbow_modulatedadditive.json",
+      "origin": "1550 540 0",
+      "size": "64 2",
+      "color": "1 1 1",
+      "alpha": 0.6,
+      "angles": "0 0 0",
+      "scale": "3 280 1",
+      "alignment": "center",
+      "id": 21,
+      "visible": true
+    },
+    {
+      "name": "dark normal",
+      "image": "models/util/solidlayer.json",
+      "origin": "1785 700 0",
+      "size": "200 300",
+      "color": "0.15 0.3 0.6",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 22,
+      "visible": true
+    },
+    {
+      "name": "light normal",
+      "image": "models/util/solidlayer.json",
+      "origin": "1785 380 0",
+      "size": "200 300",
+      "color": "0.9 0.8 0.5",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "id": 23,
+      "visible": true
+    },
+    {
+      "name": "layer normal",
+      "image": "models/rainbow_normal.json",
+      "origin": "1785 540 0",
+      "size": "64 2",
+      "color": "1 1 1",
+      "alpha": 0.6,
+      "angles": "0 0 0",
+      "scale": "3 280 1",
+      "alignment": "center",
+      "id": 24,
+      "visible": true
+    },
+    {
+      "id": 25,
+      "name": "owe clock probe",
+      "image": "models/util/fullscreenlayer.json",
+      "origin": "0 0 0",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "color": "1 1 1",
+      "alpha": 1,
+      "visible": true,
+      "effects": [
+        {
+          "file": "effects/oweclock/effect.json",
+          "id": 26,
+          "name": "oweclock",
+          "visible": true,
+          "passes": [
+            {
+              "id": 27,
+              "constantshadervalues": {
+                "scriptframe": {
+                  "script": "'use strict';\n\nexport function update(value) {\n\treturn Math.floor(engine.runtime * 30 + 0.5);\n}\n",
+                  "value": -1
+                },
+                "press": {
+                  "script": "'use strict';\n\nlet last = 0;\nlet wasDown = false;\n\nexport function update(value) {\n\ttry {\n\t\tconst down = !!input.cursorLeftDown;\n\t\tif (down && !wasDown) last = Math.min(Math.floor(engine.runtime * 30 + 0.5) + 1, 4094);\n\t\twasDown = down;\n\t\treturn last;\n\t} catch (e) {\n\t\treturn 4095;\n\t}\n}\n",
+                  "value": -1
+                },
+                "updates_mark": {
+                  "script": "'use strict';\n\nexport function update(value) {\n\treturn 7;\n}\n",
+                  "value": -1
+                },
+                "updates": {
+                  "script": "'use strict';\n\nlet n = 0;\n\nexport function update(value) {\n\tn = (n + 1) % 65536;\n\treturn n;\n}\n",
+                  "value": -1
+                },
+                "date_day": {
+                  "script": "'use strict';\n\nexport function update(value) {\n\treturn Math.floor(Date.now() / 86400000) - 18262;\n}\n",
+                  "value": -1
+                },
+                "date_centis": {
+                  "script": "'use strict';\n\nexport function update(value) {\n\treturn Math.floor((Date.now() % 86400000) / 10);\n}\n",
+                  "value": -1
+                },
+                "timezone": {
+                  "script": "'use strict';\n\nexport function update(value) {\n\treturn new Date().getTimezoneOffset() + 1024;\n}\n",
+                  "value": -1
+                },
+                "camerax": {
+                  "script": "'use strict';\n\nfunction quantise(value, offset, scale, bits) {\n\tconst most = Math.pow(2, bits) - 1;\n\treturn Math.min(Math.max(Math.floor((value + offset) * scale + 0.5), 0), most);\n}\n\nexport function update(value) {\n\ttry {\n\t\treturn quantise(thisScene.getCameraTransforms().eye.x, 32768, 256, 24);\n\t} catch (e) {\n\t\treturn 16777215;\n\t}\n}\n",
+                  "value": -1
+                },
+                "cameray": {
+                  "script": "'use strict';\n\nfunction quantise(value, offset, scale, bits) {\n\tconst most = Math.pow(2, bits) - 1;\n\treturn Math.min(Math.max(Math.floor((value + offset) * scale + 0.5), 0), most);\n}\n\nexport function update(value) {\n\ttry {\n\t\treturn quantise(thisScene.getCameraTransforms().eye.y, 32768, 256, 24);\n\t} catch (e) {\n\t\treturn 16777215;\n\t}\n}\n",
+                  "value": -1
+                },
+                "cameraz": {
+                  "script": "'use strict';\n\nfunction quantise(value, offset, scale, bits) {\n\tconst most = Math.pow(2, bits) - 1;\n\treturn Math.min(Math.max(Math.floor((value + offset) * scale + 0.5), 0), most);\n}\n\nexport function update(value) {\n\ttry {\n\t\treturn quantise(thisScene.getCameraTransforms().eye.z, 32768, 256, 24);\n\t} catch (e) {\n\t\treturn 16777215;\n\t}\n}\n",
+                  "value": -1
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "version": 1
+}

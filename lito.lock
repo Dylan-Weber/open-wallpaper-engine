@@ -430,7 +430,7 @@ dependencies = [
 [[packages]]
 name = "vrento"
 version = "0.1.0"
-source = "git+https://github.com/Dylan-Weber/vrento.git#f7d7c1328fd20ba3fc21123fb4d02d689d58d50d"
+source = "git+https://github.com/Dylan-Weber/vrento.git#f27323b796b64a21790e7b75deab56f0ed3c5674"
 dependencies = [
   "lito-spirv",
   "rstd-log",

@@ -68,6 +68,38 @@ ref<str> ToString(const TextureFormat&);
 
 using vrento::BlendMode;
 
+// Wallpaper Engine's NATIVEBLENDPREP combo for a blending mode (the value its renderer hands to
+// PrepareNativeBlending in common_fragment.h): 3 premultiplies the colour by alpha, 4 also adds
+// the neutral grey a modulate-2x blend needs where alpha is 0.
+constexpr i32 NativeBlendPrep(BlendMode mode) {
+    switch (mode) {
+    case BlendMode::Additive: return i32(1);
+    case BlendMode::AlphaToCoverage: return i32(2);
+    case BlendMode::Screen:
+    case BlendMode::Multiply:
+    case BlendMode::Exclusion:
+    case BlendMode::NegativeTint:
+    case BlendMode::InverseMultiply:
+    case BlendMode::ModulatedAdditive: return i32(3);
+    case BlendMode::Modulate2x: return i32(4);
+    case BlendMode::Disable:
+    case BlendMode::Translucent:
+    case BlendMode::Normal:
+    case BlendMode::Subtractive:
+    case BlendMode::Lighten:
+    case BlendMode::Darken: break;
+    }
+    return i32(0);
+}
+
+// Whether a blending mode lays the material over what is already drawn, so WE sorts it after
+// opaque geometry and leaves its depth unwritten. Normal, disabled and alpha to coverage are the
+// opaque ones.
+constexpr bool IsBlended(BlendMode mode) {
+    return mode != BlendMode::Disable && mode != BlendMode::Normal &&
+           mode != BlendMode::AlphaToCoverage;
+}
+
 using vrento::CullMode;
 
 using vrento::ShaderCode;
