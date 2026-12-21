@@ -1010,6 +1010,15 @@ public:
         m_controlpoints[index].angle_track = Some(rstd::move(track));
     }
     void SetOwnerNode(SceneNode* node) noexcept { m_owner_node = node; }
+    // The layers whose meshes the collisionmodelstatic operators hit (the particle object's dependencies of that type,
+    // by index); an operator takes the next one when it is made.
+    void SetCollisionModelLayers(Vec<i32> layers) { m_collision_model_layers = rstd::move(layers); }
+    auto TakeCollisionModelSlot() -> usize { return m_collision_model_slots_taken++; }
+    auto CollisionModelLayer(usize slot) const -> Option<i32> {
+        if (slot >= m_collision_model_layers.len()) return None();
+        const i32 layer = m_collision_model_layers[slot];
+        return layer < i32(0) ? None<i32>() : Some(i32(layer));
+    }
     auto OwnerNode() const noexcept -> const SceneNode* { return m_owner_node; }
     void SetPlaybackState(Arc<ParticlePlaybackState> state) {
         m_playback_state = Some(rstd::move(state));
@@ -1068,6 +1077,8 @@ private:
     bool                            m_has_controlpoint_previous { false };
     Arc<SceneMesh>                  m_mesh;
     SceneNode*                      m_owner_node { nullptr };
+    Vec<i32>                        m_collision_model_layers;
+    usize                           m_collision_model_slots_taken {};
     particle::ParticleSchemaBuilder m_schema_builder;
     ParticleAttributes              m_attributes;
     ParticleSpawnPipeline           m_spawn_pipeline;

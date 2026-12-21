@@ -383,6 +383,7 @@ ParticleObject ParticleObject::Clone() const {
     out.parent           = parent;
     out.attachment       = attachment.clone();
     out.dependencies     = dependencies.clone();
+    out.collision_model_layers = collision_model_layers.clone();
     out.instance         = instance.clone();
     out.particlesrc      = particlesrc.clone();
     out.controlpoint     = controlpoint;
@@ -423,6 +424,13 @@ bool ParticleObject::FromJson(const owe::Json& json, fs::VFS& vfs, SceneVersion 
                 owe::GetJsonValue(item, "type"_str, kind, false);
                 owe::GetJsonValue(item, "id"_str, id, false);
                 if (kind == "emitterimage"_str) emitterimage_layer = Some(id);
+                if (kind == "collisionmodelstatic"_str) {
+                    i32 slot { 0 };
+                    owe::GetJsonValue(item, "index"_str, slot, false);
+                    const auto at = rstd::as_cast<usize>(slot < i32(0) ? i32(0) : slot);
+                    if (collision_model_layers.len() <= at) collision_model_layers.resize(at + usize(1), i32(-1));
+                    collision_model_layers[at] = id;
+                }
             }
         }
     }
