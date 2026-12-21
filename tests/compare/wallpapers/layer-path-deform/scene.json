@@ -1,0 +1,258 @@
+{
+  "camera": {
+    "center": "0 0 0",
+    "eye": "0 0 1",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0.08 0.08 0.1",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "camerashake": false,
+    "bloom": false,
+    "hdr": false,
+    "zoom": 1.0,
+    "ambientcolor": "0.3 0.3 0.3",
+    "skylightcolor": "0.3 0.3 0.3"
+  },
+  "objects": [
+    {
+      "name": "S 0",
+      "origin": "200 540 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-120 -330 0",
+            "mode": 2,
+            "outgoing": "0 330 0"
+          },
+          {
+            "id": 2,
+            "position": "120 330 0",
+            "mode": 2,
+            "incoming": "0 -330 0"
+          }
+        ]
+      },
+      "id": 1,
+      "visible": true
+    },
+    {
+      "name": "S 1",
+      "origin": "580 540 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-120 -330 0",
+            "mode": 2,
+            "outgoing": "0 330 0"
+          },
+          {
+            "id": 2,
+            "position": "120 330 0",
+            "mode": 2,
+            "incoming": "0 -330 0"
+          }
+        ]
+      },
+      "id": 2,
+      "visible": true
+    },
+    {
+      "name": "S 2",
+      "origin": "960 540 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-120 -330 0",
+            "mode": 2,
+            "outgoing": "0 330 0"
+          },
+          {
+            "id": 2,
+            "position": "120 330 0",
+            "mode": 2,
+            "incoming": "0 -330 0"
+          }
+        ]
+      },
+      "id": 3,
+      "visible": true
+    },
+    {
+      "name": "S 3",
+      "origin": "1340 540 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-120 -330 0",
+            "mode": 2,
+            "outgoing": "0 330 0"
+          },
+          {
+            "id": 2,
+            "position": "120 330 0",
+            "mode": 2,
+            "incoming": "0 -330 0"
+          }
+        ]
+      },
+      "id": 4,
+      "visible": true
+    },
+    {
+      "name": "loop",
+      "origin": "1720 540 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": true,
+        "points": [
+          {
+            "id": 1,
+            "position": "-130 -130 0",
+            "mode": 0
+          },
+          {
+            "id": 2,
+            "position": "130 -130 0",
+            "mode": 0
+          },
+          {
+            "id": 3,
+            "position": "130 130 0",
+            "mode": 0
+          },
+          {
+            "id": 4,
+            "position": "-130 130 0",
+            "mode": 0
+          }
+        ]
+      },
+      "id": 5,
+      "visible": true
+    },
+    {
+      "name": "fixed half way",
+      "image": "models/strip.json",
+      "origin": "100 100 0",
+      "size": "128 32",
+      "color": "1 1 1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathdeform": true,
+      "pathdeformsource": 1,
+      "pathdeformwidth": 90,
+      "pathdeformmode": 0,
+      "pathdeformlength": 350,
+      "pathdeformprogress": 0.5,
+      "id": 6,
+      "visible": true
+    },
+    {
+      "name": "fixed entering",
+      "image": "models/strip.json",
+      "origin": "100 100 0",
+      "size": "128 32",
+      "color": "1 1 1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathdeform": true,
+      "pathdeformsource": 2,
+      "pathdeformwidth": 90,
+      "pathdeformmode": 0,
+      "pathdeformlength": 350,
+      "pathdeformprogress": 0.2,
+      "pathdeformalignstart": false,
+      "id": 7,
+      "visible": true
+    },
+    {
+      "name": "stretch",
+      "image": "models/strip.json",
+      "origin": "100 100 0",
+      "size": "128 32",
+      "color": "1 1 1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathdeform": true,
+      "pathdeformsource": 3,
+      "pathdeformwidth": 90,
+      "pathdeformmode": 1,
+      "pathdeformprogress": 0.6,
+      "id": 8,
+      "visible": true
+    },
+    {
+      "name": "reveal",
+      "image": "models/strip.json",
+      "origin": "100 100 0",
+      "size": "128 32",
+      "color": "1 1 1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathdeform": true,
+      "pathdeformsource": 4,
+      "pathdeformwidth": 90,
+      "pathdeformmode": 2,
+      "pathdeformprogress": 0.5,
+      "pathdeformfeather": 80,
+      "id": 9,
+      "visible": true
+    },
+    {
+      "name": "closed wrap",
+      "image": "models/strip.json",
+      "origin": "100 100 0",
+      "size": "128 32",
+      "color": "1 1 1",
+      "alpha": 1,
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "alignment": "center",
+      "pathdeform": true,
+      "pathdeformsource": 5,
+      "pathdeformwidth": 90,
+      "pathdeformmode": 0,
+      "pathdeformlength": 400,
+      "pathdeformprogress": 0.9,
+      "id": 10,
+      "visible": true
+    }
+  ],
+  "version": 1
+}
