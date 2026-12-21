@@ -65,14 +65,16 @@ def tex_mips(levels):
         data += struct.pack('<IIII', w, h, 0, len(pixels)) + struct.pack('<I', len(pixels)) + bytes(pixels)
     return data
 
-def puppet_mdl(material, vertices, indices, bones, animations=(), shading=False, sim_type=0):
+def puppet_mdl(material, vertices, indices, bones, animations=(), shading=False, sim_type=0, graph=None):
     """A skinned mesh with its skeleton (MDLV0013, MDLS0001) and animations (MDLA0001).
 
     vertices: (x, y, z, u, v, [4 bone numbers], [4 weights]) each; indices: triangles' vertex numbers;
     bones: (name, parent bone number or None, (x, y, z[, angle about z in radians]) the bone's place in its parent[, the bone's physics as
     Wallpaper Engine writes it, a JSON string]) each;
     animations: (name, fps, [per bone: [per frame: (position, angle in radians, scale)]]) each, every bone with the
-    same number of frames."""
+    same number of frames;
+    graph: the bytes of Wallpaper Engine 2.9's animation graph (animation_graph()): the animations are then saved as
+    MDLA0007 and the graph ends the block."""
     flags = 0x1 | 0x8 | 0x800000 | 0x1000000  # positions, texture coordinates, bone numbers and weights
     if shading:
         flags |= 0x2 | 0x4  # and a normal and a tangent
@@ -114,8 +116,16 @@ def puppet_mdl(material, vertices, indices, bones, animations=(), shading=False,
                 values = b''.join(struct.pack('<9f', *position, *angle, *scale)
                                   for position, angle, scale in frames_of_bone)
                 track += struct.pack('<iI', 0, len(values)) + values
+            if graph is not None:
+                # MDLA0007: no texture channels, no curves, no morph events, the bounding box, no scalar
+                # curves; then the events and the record's padding
+                track += struct.pack('<I', 0) + b'\0' + b'\0' + struct.pack('<6f', 0, 0, 0, 0, 0, 0) + b'\0'
             track += struct.pack('<I', 0)  # no events
-        head = b'MDLA0001\0'
+            if graph is not None:
+                track += struct.pack('<I', 0)
+        head = b'MDLA0007\0' if graph is not None else b'MDLA0001\0'
+        if graph is not None:
+            track += graph
         data += head + struct.pack('<II', len(data) + len(head) + 8 + len(track), len(animations)) + track
     return data
 
@@ -156,4 +166,44 @@ def quads_mdl(parts, normal=(0, 0, 1), tangent=(1, 0, 0)):
         data += struct.pack('<6f', cx - size, cy - size, 0, cx + size, cy + size, 0)
         data += struct.pack('<I', 15) + struct.pack('<I', len(vertices)) + vertices
         data += struct.pack('<I', len(indices)) + indices
+    return data
+
+
+def animation_graph(parameters=(), blends=(), machines=()):
+    """The animation graph that ends a MDLA0007 block (wpe-parity-comparer/compare/ANIMATION_2_9.md).
+
+    parameters: (id, name, default, min, max) each;
+    blends: (id, name, parameter x, parameter y or None, [(animation, x, y)], [(a, b, c) triangles], [(a, b) edges]) each,
+    two-dimensional when parameter y is given;
+    machines: (id, name, default target, [(id, name, entry state)], [state], [transition], [event names]) each, a
+    state being (id, name, source, rate, reps min, reps max, flags, first transition, transition count, event start,
+    enter events, exit events) and a transition (id, trigger or None, destination, blend, weight, flags, a, b, name)."""
+    data = struct.pack('<I', len(machines))
+    for ident, name, default_target, targets, states, transitions, events in machines:
+        data += struct.pack('<Q', ident) + name.encode() + b'\0'
+        data += struct.pack('<IIIH', default_target, len(targets), len(states), len(transitions))
+        for target_id, target_name, entry in targets:
+            data += struct.pack('<Q', target_id) + target_name.encode() + b'\0' + struct.pack('<I', entry)
+        for state_id, state_name, source, rate, reps_min, reps_max, flags, first, count, event_start, enter, leave in states:
+            data += struct.pack('<Q', state_id) + state_name.encode() + b'\0'
+            data += struct.pack('<IfIIIHHHBB', source, rate, reps_min, reps_max, flags, first, count, event_start, enter, leave)
+        for tid, trigger, destination, blend, weight, flags, a, b, tname in transitions:
+            data += struct.pack('<QIIffIff', tid, 0xFFFFFFFF if trigger is None else trigger, destination, blend, weight,
+                                flags, a, b) + tname.encode() + b'\0'
+        for event in events:
+            data += event.encode() + b'\0'
+    data += struct.pack('<I', len(parameters))
+    for ident, name, default, low, high in parameters:
+        data += struct.pack('<Q', ident) + name.encode() + b'\0' + struct.pack('<fff', default, low, high)
+    data += struct.pack('<I', len(blends))
+    for ident, name, x, y, samples, triangles, edges in blends:
+        data += struct.pack('<Q', ident) + name.encode() + b'\0'
+        data += struct.pack('<IIIIIII', 0 if y is None else 1, x, 0xFFFFFFFF if y is None else y, len(samples), 0,
+                            len(triangles), len(edges))
+        for animation, sx, sy in samples:
+            data += struct.pack('<Iff', animation, sx, sy)
+        for triangle in triangles:
+            data += struct.pack('<3I', *triangle)
+        for edge in edges:
+            data += struct.pack('<2I', *edge)
     return data

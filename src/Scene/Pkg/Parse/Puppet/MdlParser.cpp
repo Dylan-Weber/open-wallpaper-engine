@@ -200,7 +200,137 @@ bool is_animation_header_at(fs::BinaryReader& f, rstd::ptrdiff_t off, uint32_t e
     return valid;
 }
 
-bool is_animation_tail_boundary(fs::BinaryReader& f, bool has_next_animation, uint32_t end_offset) {
+
+// The animation graph after a MDLA0007 block's animations: state machines, blend parameters and
+// blend animations (see wpe-parity-comparer/compare/ANIMATION_2_9.md). `end` is the block's end.
+bool ParseAnimationGraphBlock(fs::BinaryReader& f, AnimationGraph& graph, rstd::ptrdiff_t end) {
+    auto room = [&](uint64_t bytes) {
+        return f.Tell() <= end && bytes <= static_cast<uint64_t>(end - f.Tell());
+    };
+    if (! room(12)) return false;
+
+    uint32_t machine_count = f.ReadUint32();
+    if (! room(static_cast<uint64_t>(machine_count) * 17)) return false;
+    ResetDefault(graph.state_machines, usize(machine_count));
+    for (auto& machine : graph.state_machines) {
+        if (! room(23)) return false;
+        machine.id             = f.ReadUint64();
+        machine.name           = f.ReadStr();
+        machine.default_target = f.ReadUint32();
+        uint32_t target_count  = f.ReadUint32();
+        uint32_t state_count   = f.ReadUint32();
+        uint32_t transitions   = f.ReadUint16();
+        if (! room(static_cast<uint64_t>(target_count) * 13 + static_cast<uint64_t>(state_count) * 29 +
+                   static_cast<uint64_t>(transitions) * 33))
+            return false;
+        ResetDefault(machine.targets, usize(target_count));
+        for (auto& target : machine.targets) {
+            target.id          = f.ReadUint64();
+            target.name        = f.ReadStr();
+            target.entry_state = f.ReadUint32();
+        }
+        ResetDefault(machine.states, usize(state_count));
+        uint64_t event_names = 0;
+        for (auto& state : machine.states) {
+            state.id               = f.ReadUint64();
+            state.name             = f.ReadStr();
+            state.source           = f.ReadUint32();
+            state.rate             = f.ReadFloat();
+            state.reps_min         = f.ReadUint32();
+            state.reps_max         = f.ReadUint32();
+            state.flags            = f.ReadUint32();
+            state.first_transition = f.ReadUint16();
+            state.transition_count = f.ReadUint16();
+            state.event_start      = f.ReadUint16();
+            state.enter_events     = f.ReadUint8();
+            state.exit_events      = f.ReadUint8();
+            event_names += static_cast<uint64_t>(state.enter_events) + state.exit_events;
+        }
+        ResetDefault(machine.transitions, usize(transitions));
+        for (auto& tr : machine.transitions) {
+            tr.id          = f.ReadUint64();
+            tr.trigger     = f.ReadUint32();
+            tr.destination = f.ReadUint32();
+            tr.blend       = f.ReadFloat();
+            tr.weight      = f.ReadFloat();
+            tr.flags       = f.ReadUint32();
+            tr.time_a      = f.ReadFloat();
+            tr.time_b      = f.ReadFloat();
+            tr.name        = f.ReadStr();
+        }
+        if (! room(event_names)) return false;
+        for (uint64_t i = 0; i < event_names; ++i) machine.events.push(f.ReadStr());
+        if (f.Tell() > end) return false;
+    }
+
+    if (! room(8)) return false;
+    uint32_t parameter_count = f.ReadUint32();
+    if (! room(static_cast<uint64_t>(parameter_count) * 21)) return false;
+    ResetDefault(graph.parameters, usize(parameter_count));
+    for (auto& parameter : graph.parameters) {
+        parameter.id    = f.ReadUint64();
+        parameter.name  = f.ReadStr();
+        parameter.value = f.ReadFloat();
+        parameter.min   = f.ReadFloat();
+        parameter.max   = f.ReadFloat();
+    }
+
+    if (! room(4)) return false;
+    uint32_t blend_count = f.ReadUint32();
+    if (! room(static_cast<uint64_t>(blend_count) * 37)) return false;
+    ResetDefault(graph.blend_animations, usize(blend_count));
+    for (auto& blend : graph.blend_animations) {
+        blend.id              = f.ReadUint64();
+        blend.name            = f.ReadStr();
+        blend.two_dimensional = f.ReadUint32() != 0;
+        blend.param_x         = f.ReadUint32();
+        blend.param_y         = f.ReadUint32();
+        uint32_t samples      = f.ReadUint32();
+        blend.extra           = f.ReadUint32();
+        uint32_t triangles    = f.ReadUint32();
+        uint32_t edges        = f.ReadUint32();
+        if (! room(static_cast<uint64_t>(samples) * 12 + static_cast<uint64_t>(triangles) * 12 +
+                   static_cast<uint64_t>(edges) * 8))
+            return false;
+        ResetDefault(blend.samples, usize(samples));
+        for (auto& sample : blend.samples) {
+            sample.animation = f.ReadUint32();
+            sample.x         = f.ReadFloat();
+            sample.y         = f.ReadFloat();
+        }
+        ResetDefault(blend.triangles, usize(triangles));
+        for (auto& triangle : blend.triangles) {
+            for (auto& index : triangle) index = f.ReadUint32();
+        }
+        ResetDefault(blend.edges, usize(edges));
+        for (auto& edge : blend.edges) {
+            for (auto& index : edge) index = f.ReadUint32();
+        }
+    }
+    return f.Tell() <= end;
+}
+
+// Whether a graph starts at `off` and ends exactly at `end`.
+bool GraphEndsAt(fs::BinaryReader& f, rstd::ptrdiff_t off, uint32_t end_offset) {
+    auto save = f.Tell();
+    f.SeekSet(off);
+    AnimationGraph graph;
+    auto           end = static_cast<rstd::ptrdiff_t>(end_offset);
+    bool           ok  = ParseAnimationGraphBlock(f, graph, end) && f.Tell() == end;
+    f.SeekSet(save);
+    return ok;
+}
+
+// Where the animations of an MDLA0007 block end and its graph (possibly empty) begins.
+bool next_is_animation_graph(fs::BinaryReader& f, uint32_t end_offset) {
+    auto     off = f.Tell();
+    uint32_t padding = 0;
+    if (GraphEndsAt(f, off, end_offset)) return true;
+    return peek_uint32_at(f, off, padding) && padding == 0 && GraphEndsAt(f, off + 4, end_offset);
+}
+
+bool is_animation_tail_boundary(fs::BinaryReader& f, bool has_next_animation, uint32_t end_offset,
+                                bool graph_follows = false) {
     auto off = f.Tell();
     if (has_next_animation) {
         if (is_animation_header_at(f, off, end_offset)) return true;
@@ -210,13 +340,14 @@ bool is_animation_tail_boundary(fs::BinaryReader& f, bool has_next_animation, ui
     }
 
     auto end = static_cast<rstd::ptrdiff_t>(end_offset);
+    if (graph_follows) return next_is_animation_graph(f, end_offset);
     if (off == end) return true;
     uint32_t padding = 0;
     return off + 4 == end && peek_uint32_at(f, off, padding) && padding == 0;
 }
 
 bool ParseAnimEvents(fs::BinaryReader& f, Vec<Puppet::AnimEvent>& out, bool has_next_animation,
-                     uint32_t end_offset) {
+                     uint32_t end_offset, bool graph_follows) {
     auto end = static_cast<rstd::ptrdiff_t>(end_offset);
     if (f.Tell() + 4 > end) return false;
 
@@ -233,7 +364,8 @@ bool ParseAnimEvents(fs::BinaryReader& f, Vec<Puppet::AnimEvent>& out, bool has_
         if (json.is_none()) return false;
         event.event_json = rstd::move(*json);
     }
-    if (! is_animation_tail_boundary(f, has_next_animation, end_offset)) return false;
+    if (! is_animation_tail_boundary(f, has_next_animation, end_offset, graph_follows && ! has_next_animation))
+        return false;
 
     out = rstd::move(events);
     return true;
@@ -802,7 +934,7 @@ bool ParseAnimation(fs::BinaryReader& f, Puppet::Animation& anim, int mdla_ver,
     }
 
     auto events_offset = f.Tell();
-    if (! ParseAnimEvents(f, anim.events, has_next_animation, mdla_end_offset)) {
+    if (! ParseAnimEvents(f, anim.events, has_next_animation, mdla_end_offset, mdla_ver >= 7)) {
         anim.events.clear();
         f.SeekSet(events_offset);
         rstd_error("Animation {} has an invalid event list at 0x{:X} in {}",
@@ -841,10 +973,10 @@ bool ParseMDLA(fs::BinaryReader& f, Mdl& mdl, int version, ref<str> path) {
     if (mdl.mdla == 0) return true;
 
     uint32_t end_offset = f.ReadUint32();
-    // MDLA0007 (Wallpaper Engine's December 2026 editor) ends with twelve more bytes, zero in
-    // every model seen, after the last animation's final padding.
-    const uint32_t trailer_size = mdl.mdla >= 7 && end_offset >= 12 ? 12 : 0;
-    const uint32_t anims_end    = end_offset - trailer_size;
+    // MDLA0007 (Wallpaper Engine's December 2026 editor) ends with the animation graph after the
+    // last animation's padding: state machines, blend parameters and blend animations, as three
+    // counts (twelve zero bytes) when a model has none.
+    const uint32_t anims_end = end_offset;
 
     uint32_t anim_num = f.ReadUint32();
     auto&    anims    = (*mdl.puppet)->anims;
@@ -860,21 +992,21 @@ bool ParseMDLA(fs::BinaryReader& f, Mdl& mdl, int version, ref<str> path) {
         ++animation_index;
     }
 
-    if (anims_end > 0 && static_cast<uint32_t>(f.Tell()) + 4 == anims_end) {
+    if (ok && mdl.mdla >= 7 && end_offset > 0) {
+        // the last animation's padding, then the graph up to the end of the block
+        uint32_t pad = 0;
+        if (! GraphEndsAt(f, f.Tell(), end_offset) && peek_uint32_at(f, f.Tell(), pad) && pad == 0) {
+            f.ReadUint32();
+        }
+        auto end = static_cast<rstd::ptrdiff_t>(end_offset);
+        if (! ParseAnimationGraphBlock(f, (*mdl.puppet)->graph, end)) {
+            rstd_info("MDLA{} animation graph is invalid in {}", mdl.mdla, path);
+            (*mdl.puppet)->graph = AnimationGraph {};
+        }
+    } else if (anims_end > 0 && static_cast<uint32_t>(f.Tell()) + 4 == anims_end) {
         uint32_t final_padding_zero = f.ReadUint32();
         if (final_padding_zero != 0) {
             rstd_info("MDLA final_padding_zero expected 0, got {} ({})", final_padding_zero, path);
-        }
-    }
-    if (trailer_size > 0 && static_cast<uint32_t>(f.Tell()) == anims_end) {
-        for (int word = 0; word < 3; ++word) {
-            uint32_t trailer_zero = f.ReadUint32();
-            if (trailer_zero != 0)
-                rstd_info("MDLA{} trailer word {} expected 0, got {} ({})",
-                          mdl.mdla,
-                          word,
-                          trailer_zero,
-                          path);
         }
     }
     if (end_offset > 0 && static_cast<uint32_t>(f.Tell()) != end_offset) {
@@ -1111,6 +1243,10 @@ bool MdlParser::ParseHeader(ref<str> path, fs::VFS& vfs, MdlHeader& h) {
     if (pfile.is_err()) return false;
     auto f = rstd::move(pfile).unwrap_unchecked();
     return ReadHeaderFromStream(f, h, path);
+}
+
+bool MdlParser::ParseAnimationGraph(fs::BinaryReader& f, AnimationGraph& graph, rstd::int64_t end) {
+    return ParseAnimationGraphBlock(f, graph, static_cast<rstd::ptrdiff_t>(end));
 }
 
 bool MdlParser::Parse(ref<str> path, fs::VFS& vfs, Mdl& mdl) {

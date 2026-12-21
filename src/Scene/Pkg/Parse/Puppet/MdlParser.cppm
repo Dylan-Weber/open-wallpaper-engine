@@ -126,6 +126,8 @@ public:
     static bool ParseHeader(ref<str> path, fs::VFS&, MdlHeader&);
 
     static bool                      Parse(ref<str> path, fs::VFS&, Mdl&);
+    // The animation graph that ends a MDLA0007 block (`end`: the reader's offset where the block ends).
+    static bool ParseAnimationGraph(fs::BinaryReader&, AnimationGraph&, rstd::int64_t end);
     static Option<wpscene::Material> ParseMaterial(ref<str> material_ref, fs::VFS&);
     static Option<usize>             FindMeshByMaterial(const Mdl&, ref<str> material_ref);
 
