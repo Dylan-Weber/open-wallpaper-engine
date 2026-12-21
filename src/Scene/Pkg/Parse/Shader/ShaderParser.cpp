@@ -712,6 +712,15 @@ inline String StartCasterViewsAtTheirLight(ref<str> src) {
                       "vec4(localPos, 1.0), OWE_SHADOW_MODEL)"_str);
     out = replace_all(rstd::move(out), "vec4(a_Position, 1.0), g_ModelMatrix)"_str,
                       "vec4(a_Position, 1.0), OWE_SHADOW_MODEL)"_str);
+    // Since Wallpaper Engine 2.9 the casters read the matrix through the model include's
+    // ApplyPosition(), whose body this cannot patch: a batch declares no single g_ModelMatrix,
+    // the name is the object's element of the batch's matrices wherever it is read.
+    out = replace_all(rstd::move(out), "uniform mat4 g_ModelMatrix;"_str,
+                      "#if OWE_SHADOW_BATCH > 1\n"
+                      "#define g_ModelMatrix OWE_SHADOW_MODEL\n"
+                      "#else\n"
+                      "uniform mat4 g_ModelMatrix;\n"
+                      "#endif"_str);
     return out;
 }
 

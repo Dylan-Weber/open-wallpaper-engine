@@ -1692,6 +1692,60 @@ void main() {
     EXPECT_EQ((**views).num, rstd::usize(24));
 }
 
+// Wallpaper Engine 2.9's shadow casters no longer multiply by g_ModelMatrix themselves: the include
+// declares it and ApplyPosition() reads it. A batch of casters must still pick each object's own matrix.
+TEST(ShaderParser, BatchedCastersReplaceTheModelMatrixAnIncludeReads) {
+    owe::SceneShaderVariantDesc desc;
+    desc.scene_id    = "shadow-batch-include-test"_Str;
+    desc.shader_name = "shadow-batch-include-test"_Str;
+    (void)desc.resolved_combos.insert("OWE_SHADOW_BATCH"_Str, "4"_Str);
+    desc.stages.push(owe::SceneShaderVariantStage {
+        .stage      = owe::ShaderType::VERTEX,
+        .source_key = "/assets/shaders/shadow-batch-include-test.vert"_Str,
+        .source     = R"(
+attribute vec3 a_Position;
+in uint gl_InstanceID;
+varying uint gl_ViewportIndex;
+uniform mat4 g_ModelMatrix;
+uniform mat4 g_ViewportViewProjectionMatrices[6];
+void ApplyPosition(in vec3 position, out vec4 worldPosition)
+{
+	worldPosition = mul(vec4(position, 1.0), g_ModelMatrix);
+}
+void main() {
+    vec4 worldPos;
+    ApplyPosition(a_Position, worldPos);
+    gl_Position = mul(worldPos, g_ViewportViewProjectionMatrices[gl_InstanceID]);
+    gl_ViewportIndex = gl_InstanceID;
+}
+)"_Str,
+    });
+    desc.stages.push(owe::SceneShaderVariantStage {
+        .stage      = owe::ShaderType::FRAGMENT,
+        .source_key = "/assets/shaders/shadow-batch-include-test.frag"_Str,
+        .source     = "void main() { gl_FragColor = vec4(1.0); }"_Str,
+    });
+
+    owe::fs::VFS vfs;
+    auto         compile = owe::ShaderParser::CompileSceneShaderVariant(desc, vfs);
+    ASSERT_TRUE(compile.ok) << compile.error;
+
+    Vec<owe::vulkan::Uni_ShaderSpv> spvs;
+    owe::vulkan::ShaderReflected    reflection;
+    ASSERT_TRUE(owe::vulkan::GenReflect((*compile.shader)->codes.as_slice(), spvs, reflection));
+    bool batch_matrices = false;
+    bool single_matrix  = false;
+    for (const auto& block : reflection.blocks) {
+        if (const auto m = block.member_map.get("g_OweModelMatrices"_str); m.is_some()) {
+            batch_matrices = true;
+            EXPECT_EQ((**m).num, rstd::usize(4));
+        }
+        if (block.member_map.get("g_ModelMatrix"_str).is_some()) single_matrix = true;
+    }
+    EXPECT_TRUE(batch_matrices);
+    EXPECT_FALSE(single_matrix);
+}
+
 TEST(ShaderParser, FallsBackAsOneLegacyInterfaceOnGlobalTypeConflict) {
     owe::SceneShaderVariantDesc desc;
     desc.scene_id    = "global-uniform-conflict-test"_Str;
