@@ -8,6 +8,7 @@ module;
 #include <chrono>
 #include <cmath>
 #include <mutex>
+#include <string>
 #include <functional>
 #include <optional>
 #include <type_traits>
@@ -1221,12 +1222,50 @@ constexpr const char* kSceneDateJs = R"JS(
 })();
 )JS";
 
+// --- audit-only script coverage (OWE_SCRIPT_COV_DIR) -------------------------
+JSValue OweCovHit(JSContext* ctx, JSValueConst, int, JSValueConst* argv) {
+    int32_t id = 0;
+    JS_ToInt32(ctx, &id, argv[1]);
+    JS_SetPropertyUint32(ctx, argv[0], uint32_t(id), JS_NewInt32(ctx, 1));
+    const char* sha = JS_ToCString(ctx, argv[2]);
+    std::fprintf(stderr, "@@COV %s %d\n", sha ? sha : "?", int(id));
+    if (sha) JS_FreeCString(ctx, sha);
+    return JS_UNDEFINED;
+}
+
+std::string InstrumentForCoverage(const char* src, size_t len, const std::string& sha) {
+    const char* dir = std::getenv("OWE_SCRIPT_COV_DIR");
+    const char* tool = std::getenv("OWE_SCRIPT_COV_TOOL");
+    const char* acorn = std::getenv("ACORN_DIR");
+    if (! dir || ! tool || ! acorn) return std::string(src, len);
+    std::string in = std::string(dir) + "/." + sha + ".in";
+    std::string out = std::string(dir) + "/." + sha + ".out";
+    std::string mk = std::string("mkdir -p '") + dir + "'";
+    (void)std::system(mk.c_str());
+    if (FILE* f = std::fopen(in.c_str(), "wb")) { std::fwrite(src, 1, len, f); std::fclose(f); }
+    else return std::string(src, len);
+    std::string cmd = std::string("ACORN_DIR='") + acorn + "' node '" + tool + "' " + sha + " '" + dir + "' < '" + in + "' > '" + out + "'";
+    int rc = std::system(cmd.c_str());
+    std::string result;
+    if (rc == 0) {
+        if (FILE* f = std::fopen(out.c_str(), "rb")) {
+            char buf[65536]; size_t n;
+            while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) result.append(buf, n);
+            std::fclose(f);
+        }
+    }
+    std::remove(in.c_str()); std::remove(out.c_str());
+    if (result.empty()) return std::string(src, len);
+    return result;
+}
+
 void InstallSceneDate(JSContext* ctx) {
     JSValue global = JS_GetGlobalObject(ctx);
     JS_SetPropertyStr(ctx,
                       global,
                       "__oweScriptClock",
                       JS_NewCFunction(ctx, EngineScriptClock, "__oweScriptClock", 0));
+    JS_SetPropertyStr(ctx, global, "__oweCovHit", JS_NewCFunction(ctx, OweCovHit, "__oweCovHit", 3));
     JS_FreeValue(ctx, global);
     JSValue r = JS_Eval(ctx,
                         kSceneDateJs,
@@ -5348,11 +5387,21 @@ FieldScript* JsRuntime::MakeFieldScript(ref<str> source, ref<str> script_sha,
     auto filename = rstd::format("scripts/{}-{}.js", I->sha.as_str(), m_impl->next_module_serial++);
     auto fname    = CString::make(Vec<u8>::from(filename.as_str().as_bytes())).unwrap();
     auto bytes    = Vec<u8>::from(source.as_bytes());
+    if (std::getenv("OWE_SCRIPT_COV_DIR")) {
+        auto sha_bytes = Vec<u8>::from(script_sha.as_bytes());
+        std::string sha_text(reinterpret_cast<const char*>(rstd::as_bytes(sha_bytes.as_slice()).as_raw_ptr()),
+                             sha_bytes.len().to_primitive());
+        std::string cov_source = InstrumentForCoverage(
+            reinterpret_cast<const char*>(rstd::as_bytes(bytes.as_slice()).as_raw_ptr()),
+            bytes.len().to_primitive(), sha_text);
+        bytes = Vec<u8>::make();
+        for (char c : cov_source) bytes.push(u8(static_cast<unsigned char>(c)));
+    }
     bytes.push(u8());
     JSValue compiled =
         JS_Eval(ctx,
                 reinterpret_cast<const char*>(rstd::as_bytes(bytes.as_slice()).as_raw_ptr()),
-                source.len().to_primitive(),
+                bytes.len().to_primitive() - 1,
                 fname.as_ptr(),
                 JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
     if (JS_IsException(compiled)) {
