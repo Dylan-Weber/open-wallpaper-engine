@@ -194,6 +194,40 @@ static Quaterniond WeRebuiltRotation(const Matrix3f& linear) {
     }
 }
 
+// The pose of one bone with several animations' samples mixed by their shares (a blend animation).
+// False when none of them animates the bone.
+template<typename Contributions>
+static bool MixSamples(const Contributions& contributions, usize bone, Puppet::BoneFrame& out) {
+    Vector3f    position = Vector3f::Zero();
+    Vector3f    scale    = Vector3f::Zero();
+    Quaterniond turn(0.0, 0.0, 0.0, 0.0);
+    bool        have_turn = false;
+    double      total     = 0.0;
+    for (const auto& c : contributions) {
+        if (bone >= c.anim->bone_tracks.len()) continue;
+        const auto& track = c.anim->bone_tracks[bone];
+        if (! track.HasTransformSamples()) continue;
+        if (c.info.frame_a >= track.frames.len() || c.info.frame_b >= track.frames.len()) continue;
+        const auto&  a = track.frames[c.info.frame_a];
+        const auto&  b = track.frames[c.info.frame_b];
+        const double t = c.info.t;
+        const double w = c.weight;
+        position += static_cast<float>(w) * Vector3f(a.position * (1.0 - t) + b.position * t);
+        scale += static_cast<float>(w) * Vector3f(a.scale * (1.0 - t) + b.scale * t);
+        Quaterniond q = NlerpShortest(a.quaternion, b.quaternion, t);
+        if (have_turn && turn.coeffs().dot(q.coeffs()) < 0.0) q.coeffs() = -q.coeffs();
+        turn.coeffs() += w * q.coeffs();
+        have_turn = true;
+        total += w;
+    }
+    if (total <= 0.0) return false;
+    out.position   = position / static_cast<float>(total);
+    out.scale      = scale / static_cast<float>(total);
+    out.angle      = Vector3f::Zero();
+    out.quaternion = turn.normalized();
+    return true;
+}
+
 slice<Eigen::Affine3f> PuppetLayer::genFrame(double time) noexcept {
     updateInterpolation(time);
     const auto& bones                     = m_puppet->bones;
@@ -288,13 +322,20 @@ slice<Eigen::Affine3f> PuppetLayer::genFrame(double time) noexcept {
             if (! track.HasTransformSamples() ||
                 (additive_uses_first_frame && ! HasAuthoredTrack(track)))
                 continue;
-            if (info.frame_a >= track.frames.len() || info.frame_b >= track.frames.len()) continue;
+            // a blend animation poses with its samples mixed by their shares
+            const bool         mixed_pose = ! layer.contributions.is_empty();
+            Puppet::BoneFrame  mixed;
+            if (mixed_pose) {
+                if (! MixSamples(layer.contributions, i, mixed)) continue;
+            } else if (info.frame_a >= track.frames.len() || info.frame_b >= track.frames.len()) {
+                continue;
+            }
             auto& frame_base = track.frames.first().unwrap().get();
-            auto& frame_a    = track.frames[info.frame_a];
-            auto& frame_b    = track.frames[info.frame_b];
+            auto& frame_a    = mixed_pose ? mixed : track.frames[info.frame_a];
+            auto& frame_b    = mixed_pose ? mixed : track.frames[info.frame_b];
 
-            double t     = info.t;
-            double one_t = 1.0 - info.t;
+            double t     = mixed_pose ? 0.0 : info.t;
+            double one_t = 1.0 - t;
             // Per-bone scalar curves do not mask TRS, including zero-scale eyelid poses.
             double blend = rstd::cmp::max(layer.Blend(), 0.0);
             if (blend <= 0.0) continue;
@@ -507,6 +548,9 @@ auto PuppetLayer::AnimationLayer::Clone() const -> AnimationLayer {
         .blendout  = blendout,
         .blendtime = blendtime,
         .single    = single,
+        .blend_animation    = blend_animation,
+        .blend_animation_id = blend_animation_id,
+        .parameters         = parameters.clone(),
     };
 }
 
@@ -539,12 +583,26 @@ void PuppetLayer::prepared(slice<AnimationLayer> alayers) {
     const auto&           anims         = m_puppet->anims;
     const AnimationLayer* additive_base = nullptr;
     bool                  has_replace   = false;
-    auto                  exists        = [&](const auto& layer) {
-        for (const auto& anim : anims) {
-            if (anim.id == layer.id) return true;
+    // The animation a layer plays: its own, or for a blend animation the first sample's.
+    auto resolve = [&](const AnimationLayer& layer, Option<usize>* blend) -> const Puppet::Animation* {
+        if (layer.blend_animation) {
+            const auto& blends = m_puppet->graph.blend_animations;
+            for (usize b {}; b < blends.len(); ++b) {
+                if (static_cast<double>(blends[b].id) != layer.blend_animation_id) continue;
+                if (blends[b].samples.is_empty()) return nullptr;
+                const auto first = usize(static_cast<size_t>(blends[b].samples[usize()].animation));
+                if (first >= anims.len()) return nullptr;
+                if (blend != nullptr) *blend = Some(b);
+                return rstd::addressof(anims[first]);
+            }
+            return nullptr;
         }
-        return false;
+        for (const auto& anim : anims) {
+            if (layer.id == anim.id) return rstd::addressof(anim);
+        }
+        return nullptr;
     };
+    auto exists = [&](const auto& layer) { return resolve(layer, nullptr) != nullptr; };
     for (usize i {}; i < alayers.len(); ++i) {
         const auto& layer = alayers[i];
         if (! layer.visible || ! exists(layer)) continue;
@@ -562,14 +620,9 @@ void PuppetLayer::prepared(slice<AnimationLayer> alayers) {
         --i;
         const auto&              layer     = alayers[i];
         auto                     out_layer = layer.Clone();
-        const Puppet::Animation* matched   = nullptr;
-        for (const auto& anim : anims) {
-            if (layer.id == anim.id) {
-                matched = rstd::addressof(anim);
-                break;
-            }
-        }
-        const bool ok = matched != nullptr;
+        Option<usize>            blend_index;
+        const Puppet::Animation* matched = resolve(layer, &blend_index);
+        const bool               ok      = matched != nullptr;
 
         Option<Arc<SceneAnimationPlayback>> playback;
         if (ok) {
@@ -586,12 +639,27 @@ void PuppetLayer::prepared(slice<AnimationLayer> alayers) {
             playback = Some(rstd::move(value));
         }
 
+        Vec<float> parameter_values;
+        if (blend_index.is_some()) {
+            for (const auto& parameter : m_puppet->graph.parameters)
+                parameter_values.push(float(parameter.value));
+            for (const auto& given : layer.parameters) {
+                const auto& parameters = m_puppet->graph.parameters;
+                for (usize p {}; p < parameters.len(); ++p) {
+                    if (static_cast<double>(parameters[p].id) == given.id)
+                        parameter_values[p] = parameters[p].Clamp(given.value);
+                }
+            }
+        }
+
         m_layers[i] = Layer {
             .anim_layer           = rstd::move(out_layer),
             .anim                 = ok ? matched : nullptr,
             .playback             = rstd::move(playback),
             .legacy_absolute_base = m_puppet->additive_uses_first_frame && ok &&
                                     rstd::addressof(layer) == additive_base,
+            .blend_index          = rstd::move(blend_index),
+            .parameter_values     = rstd::move(parameter_values),
         };
     }
     for (const auto& layer : m_layers) {
@@ -863,8 +931,97 @@ void PuppetLayer::updateInterpolation(double) noexcept {
             double position   = layer.playback.is_some() ? (*layer.playback)->PositionSeconds()
                                                          : layer.anim_layer.cur_time;
             layer.interp_info = layer.anim->getInterpolationInfo(&position);
+            layer.contributions.clear();
+            if (layer.blend_index.is_none()) continue;
+            // a blend animation: its first sample sets the clock, the others play at the same
+            // fraction of their own length
+            const auto& graph = m_puppet->graph;
+            const auto& blend = graph.blend_animations[*layer.blend_index];
+            auto        value = [&](rstd::uint32_t parameter) {
+                if (parameter >= layer.parameter_values.len().to_primitive()) return 0.0f;
+                return graph.parameters[usize(static_cast<size_t>(parameter))].Normalised(
+                    layer.parameter_values[usize(static_cast<size_t>(parameter))]);
+            };
+            const auto weights = ComputeBlendWeights(
+                blend, value(blend.param_x), blend.two_dimensional ? value(blend.param_y) : 0.0f);
+            const double length = layer.anim->max_time;
+            const double phase  = length > 0.0 ? position / length : 0.0;
+            for (const auto& share : weights) {
+                const auto index = usize(static_cast<size_t>(
+                    blend.samples[usize(static_cast<size_t>(share.sample))].animation));
+                if (index >= m_puppet->anims.len() || share.weight <= 0.0f) continue;
+                const auto& anim = m_puppet->anims[index];
+                double      at   = phase * anim.max_time;
+                layer.contributions.push(Layer::Contribution {
+                    .anim            = rstd::addressof(anim),
+                    .info            = anim.getInterpolationInfo(&at),
+                    .weight          = share.weight,
+                    .animation_index = index,
+                });
+            }
         }
     }
+}
+
+bool PuppetLayer::SetBlendParameter(usize index, ref<str> name, float value) {
+    if (index >= m_layers.len() || m_layers[index].blend_index.is_none()) return false;
+    const auto& graph = m_puppet->graph;
+    const auto& blend = graph.blend_animations[*m_layers[index].blend_index];
+    auto        slot  = graph.ParameterNamed(name);
+    if (slot.is_none()) return false;
+    // only the parameters the blend animation reads
+    const auto number = *slot;
+    if (number != blend.param_x && ! (blend.two_dimensional && number == blend.param_y)) return false;
+    const auto at                     = usize(static_cast<size_t>(number));
+    m_layers[index].parameter_values[at] = graph.parameters[at].Clamp(value);
+    m_pose_valid                         = false;
+    return true;
+}
+
+auto PuppetLayer::GetBlendParameter(usize index, ref<str> name) const -> Option<float> {
+    if (index >= m_layers.len() || m_layers[index].blend_index.is_none()) return None();
+    const auto& graph = m_puppet->graph;
+    const auto& blend = graph.blend_animations[*m_layers[index].blend_index];
+    auto        slot  = graph.ParameterNamed(name);
+    if (slot.is_none()) return None();
+    const auto number = *slot;
+    if (number != blend.param_x && ! (blend.two_dimensional && number == blend.param_y)) return None();
+    return Some(float(m_layers[index].parameter_values[usize(static_cast<size_t>(number))]));
+}
+
+bool PuppetLayer::ResetBlendParameter(usize index, ref<str> name) {
+    auto current = GetBlendParameter(index, name);
+    if (current.is_none()) return false;
+    const auto& graph = m_puppet->graph;
+    const auto  at    = usize(static_cast<size_t>(*graph.ParameterNamed(name)));
+    m_layers[index].parameter_values[at] = graph.parameters[at].value;
+    m_pose_valid                         = false;
+    return true;
+}
+
+bool PuppetLayer::ResetBlendParameters(usize index) {
+    if (index >= m_layers.len() || m_layers[index].blend_index.is_none()) return false;
+    const auto& parameters = m_puppet->graph.parameters;
+    for (usize p {}; p < parameters.len(); ++p)
+        m_layers[index].parameter_values[p] = parameters[p].value;
+    m_pose_valid = false;
+    return true;
+}
+
+auto PuppetLayer::PlayingSamples(usize index) const -> Vec<SampleShare> {
+    Vec<SampleShare> out;
+    if (index >= m_layers.len() || ! m_layers[index]) return out;
+    const auto& layer = m_layers[index];
+    if (layer.blend_index.is_some()) {
+        for (const auto& c : layer.contributions)
+            out.push(SampleShare { .animation = c.animation_index, .weight = c.weight });
+        return out;
+    }
+    for (usize a {}; a < m_puppet->anims.len(); ++a) {
+        if (rstd::addressof(m_puppet->anims[a]) == layer.anim)
+            out.push(SampleShare { .animation = a, .weight = 1.0f });
+    }
+    return out;
 }
 
 bool PuppetLayer::HasDrawOrderAnimation() const {

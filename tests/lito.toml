@@ -57,6 +57,7 @@ sources = [
   "tests/parser/material_parse_tests.cpp",
   "tests/parser/mdl_mesh_tests.cpp",
   "tests/parser/bone_physics_tests.cpp",
+  "tests/parser/animation_graph_tests.cpp",
   "tests/parser/shader_lex_tests.cpp",
 ]
 

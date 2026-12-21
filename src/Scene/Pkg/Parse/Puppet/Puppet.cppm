@@ -2,6 +2,7 @@ module;
 
 export module wescene.pkg.puppet;
 export import :bone_physics;
+export import :animation_graph;
 import eigen;
 import wescene.core;
 import wescene.scene;
@@ -237,6 +238,8 @@ public:
 public:
     Vec<Bone>        bones;
     Vec<Animation>   anims;
+    // MDLA0007: blend parameters, blend animations and state machines
+    AnimationGraph   graph;
     Vec<Attachment>  attachments;
     Option<IkConfig> ik_config;
 
@@ -275,10 +278,34 @@ public:
         // A single play (playSingleAnimation), whatever the animation's own mode.
         bool single { false };
 
+        // A blend animation of the puppet's graph (its id, animationlayers[].blendanimation) in
+        // place of the animation `id` names, and the values its parameters start with.
+        bool   blend_animation { false };
+        double blend_animation_id { 0.0 };
+        struct ParameterValue {
+            double id { 0.0 };
+            float  value { 0.0f };
+        };
+        Vec<ParameterValue> parameters;
+
         auto Clone() const -> AnimationLayer;
     };
 
     void prepared(slice<AnimationLayer>);
+    // The blend parameters of the animation layer at `index` (a blend animation's): the value
+    // clamped to the parameter's range; false for a parameter the layer doesn't use.
+    bool SetBlendParameter(usize index, ref<str> name, float value);
+    auto GetBlendParameter(usize index, ref<str> name) const -> Option<float>;
+    bool ResetBlendParameter(usize index, ref<str> name);
+    bool ResetBlendParameters(usize index);
+    // The samples the layer at `index` poses with, as animation numbers (into the puppet's
+    // animations) and shares; one sample of share 1 for an ordinary animation, none for a layer
+    // that doesn't play.
+    struct SampleShare {
+        usize animation;
+        float weight;
+    };
+    auto PlayingSamples(usize index) const -> Vec<SampleShare>;
     // Scripts' createAnimationLayer / destroyAnimationLayer. The other layers keep their playbacks
     // and their runtime states.
     auto AnimationIdNamed(ref<str> name) const -> Option<rstd::int32_t>;
@@ -343,6 +370,17 @@ private:
         Option<Arc<SceneAnimationLayer>>     state;
         bool                                 legacy_absolute_base { false };
         Puppet::Animation::InterpolationInfo interp_info {};
+        // A blend animation: its index in the puppet's graph, the parameters' values (one per
+        // graph parameter), and the samples it poses with at the moment.
+        Option<usize> blend_index;
+        Vec<float>    parameter_values;
+        struct Contribution {
+            const Puppet::Animation*             anim { nullptr };
+            Puppet::Animation::InterpolationInfo info {};
+            float                                weight { 0.0f };
+            usize                                animation_index {};
+        };
+        Vec<Contribution> contributions;
 
         bool IsAdditiveTransform() const { return anim_layer.additive && ! legacy_absolute_base; }
         bool Visible() const { return state.is_some() ? (*state)->Visible() : anim_layer.visible; }
