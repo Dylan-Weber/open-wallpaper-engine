@@ -1,4 +1,6 @@
 module;
+#include <cstdio>
+#include <cstdlib>
 #include <rstd/macro.hpp>
 
 module wescene.pkg.parse;
@@ -1118,6 +1120,13 @@ bool MdlParser::Parse(ref<str> path, fs::VFS& vfs, Mdl& mdl) {
         return buf;
     };
 
+    if (std::getenv("OWE_MDL_DUMP")) {
+        fprintf(stderr, "MDLDUMP mdlv %d meshes %d\n", int(mdl.header.mdlv), int(mdl.meshes.len().to_primitive()));
+        for (auto& m : mdl.meshes) {
+            fprintf(stderr, "MDLDUMP mesh flag_a 0x%x flag 0x%x verts %d parts %d masks %d mats %d\n", unsigned(m.flag_a), unsigned(m.flag), int(m.positions.len().to_primitive()), int(m.parts.len().to_primitive()), int(m.masks.len().to_primitive()), int(m.mat_json_files.len().to_primitive()));
+            for (auto& p : m.parts) fprintf(stderr, "MDLDUMP part id %u start %u size %u dorder %d\n", unsigned(p.id), unsigned(p.start), unsigned(p.size), int(p.draw_order_offset));
+        }
+    }
     if (peek_block_magic(f, "MDLS"_str)) {
         if (! ParseMDLS(f, mdl, path)) return false;
     }
