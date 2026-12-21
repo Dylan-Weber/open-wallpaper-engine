@@ -8,6 +8,7 @@ import wescene.fs;
 import wescene.json;
 import wescene.load_bench;
 import wescene.scene;
+import wescene.path;
 import wescene.script;
 import wescene.text;
 import wescene.pkg.scene_obj;
@@ -164,6 +165,8 @@ struct SceneLayerResources {
     Arc<UniformSceneState>            uniform_state;
     Arc<PuppetLayerRegistry>          puppet_layers { Arc<PuppetLayerRegistry>::make() };
     HashMap<i32, u32>                 object_parent_ids;
+    // the authored scene objects that are paths (a "path" key), by object id
+    HashMap<i32, Json>                path_object_configs;
     HashSet<i32>                      solid_layer_ids;
     HashMap<i32, String>              system_media_image_fallbacks;
     HashSet<i32>                      linked_source_ids;

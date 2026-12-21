@@ -15,6 +15,7 @@ import wescene.utils;
 import wescene.scene;
 import wescene.text;
 import wescene.script;
+import wescene.path;
 
 using rstd::collections::BTreeSet;
 
@@ -32,6 +33,31 @@ struct ImageParseGeometry {
     bool                   requires_source_draw { true };
     Option<ref<SceneMesh>> final_mesh { None() };
 };
+
+// A path object as a layer finds it: its curve, and where the path object sits. [I] only the path
+// object's own transform is used (its parents are not followed).
+struct LayerPath {
+    path::PathCurve curve;
+    Matrix4d        placement;
+};
+
+auto ResolveLayerPath(const SceneLayerBuildContext& context, i32 id) -> Option<LayerPath> {
+    auto config = context.layer_resources->path_object_configs.get(id);
+    if (config.is_none()) return None();
+    const Json&     json = **config;
+    array<float, 3> origin { 0.0f, 0.0f, 0.0f };
+    array<float, 3> scale { 1.0f, 1.0f, 1.0f };
+    array<float, 3> angles { 0.0f, 0.0f, 0.0f };
+    owe::GetJsonValue(json, "origin"_str, origin, false);
+    owe::GetJsonValue(json, "angles"_str, angles, false);
+    wpscene::ReadLayerScale(json, scale, false);
+    const auto node = Arc<SceneNode>::make(Vector3f(origin.data()),
+                                           Vector3f(scale.data()),
+                                           Vector3f(angles.data()),
+                                           "path"_str);
+    return Some(LayerPath { .curve     = path::PathCurve::Build(path::PathDefinition::FromJson(json)),
+                            .placement = node->GetLocalTrans() });
+}
 
 // TODO: Confirm WE's exact semantics for zero-height audio-buffer layers.
 i32 NonZeroRenderTargetDimension(float value) {
@@ -55,6 +81,24 @@ array<float, 2> ImageEffectTargetSize(const SceneLayerBuildContext& context,
 void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& img_obj,
                        ImageParseGeometry parse_geometry = {}) {
     auto& wpimgobj = img_obj;
+    // 2.9's "Follow path": the layer's origin is a place along the path object, and aligned it turns
+    // with the path (PATHS_2_9.md 5.1). [I] the path's place replaces the authored origin, the path's
+    // turn is added to the layer's own angle, and both are the place in the scene at the scene's
+    // progress (animating it is not wired); a layer with a parent follows in its parent's space.
+    if (wpimgobj.path_follow.enabled) {
+        auto layer_path = ResolveLayerPath(context, i32(wpimgobj.path_follow.source));
+        if (layer_path.is_none()) {
+            rstd_warn("image '{}': follow path object {} is not a path",
+                      wpimgobj.name,
+                      wpimgobj.path_follow.source);
+        } else if (auto pose = path::EvaluatePathFollow(layer_path->curve,
+                                                        layer_path->placement.cast<float>(),
+                                                        wpimgobj.path_follow);
+                   pose.is_some()) {
+            wpimgobj.origin = { pose->position.x(), pose->position.y(), pose->position.z() };
+            wpimgobj.angles[usize(2)] += pose->angle;
+        }
+    }
     // Invisible image layers are kept in the scene tree because their composite
     // may be sampled by other layers via `_rt_imageLayerComposite_<id>`. The
     // render-graph builder decides whether to actually emit passes for them.
