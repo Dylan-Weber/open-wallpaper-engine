@@ -145,6 +145,31 @@ def particle_system(initializers, count, lifetime=100000, size=40, color='1 1 1'
         "renderer": [{"id": 90, "name": "sprite"}],
     }
 
+# Wallpaper Engine 2.9's path objects: a curve through points with handles (modes 0 auto, 1 mirror, 2 independent,
+# 3 corner), which particle systems follow through a dependency
+def path_point(x, y, mode=0, incoming=None, outgoing=None):
+    point = {"id": 0, "position": vec(x, y, 0), "mode": mode}
+    if incoming is not None:
+        point["incoming"] = vec(*incoming, 0)
+    if outgoing is not None:
+        point["outgoing"] = vec(*outgoing, 0)
+    return point
+
+
+def path_object(w, name, x, y, points, closed=False, angle=0, scale='1 1 1', quality=1):
+    """A path object at (x, y) (turned by `angle` degrees); returns its id for path_particle."""
+    for n, point in enumerate(points):
+        point["id"] = n + 1
+    return w.add({"name": name, "origin": vec(x, y, 0), "angles": vec(0, 0, math.radians(angle)), "scale": scale,
+                  "pathquality": quality, "path": {"closed": closed, "points": points}})
+
+
+def path_particle(w, name, x, y, particle, path_id):
+    """A particle system that follows the path object `path_id` (its dependency, index 0)."""
+    return w.add({"name": name, "particle": particle, "origin": vec(x, y, 0), "scale": "1 1 1", "angles": "0 0 0",
+                  "dependencies": [{"type": "path", "id": path_id, "index": 0}], "visible": True})
+
+
 # 16. animation-final: timeline animations that have finished (single mode) by the time of the picture
 def animation(channels, length=6, mode='single', relative=False):
     names = ['c0', 'c1', 'c2', 'c3']

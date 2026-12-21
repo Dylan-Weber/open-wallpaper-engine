@@ -1,3 +1,7 @@
+module;
+
+#include <cmath>
+
 module wescene.pkg.parse;
 
 import eigen;
@@ -6,6 +10,7 @@ import rstd.cppstd;
 import wescene.core;
 import wescene.particle;
 import wescene.particle.program;
+import wescene.path;
 import wescene.utils;
 
 using namespace rstd::prelude;
@@ -365,6 +370,139 @@ void LayerImageEmitterProgram::Emit(particle::ParticleEmitterContext& context) {
     }
     auto emitted       = rstd::as_cast<u32>(requests.len());
     auto timed_emitted = emitted.saturating_sub(pending_count);
+    CommitEmitCount(
+        emitter.timer, emit_speed, timed_emit_count, timed_emitted, m_args.one_per_frame);
+}
+
+void LayerPathEmitterProgram::Compile(particle::ParticleViewCompiler& compiler) {
+    m_pipeline->Compile(compiler);
+    m_motion = compiler.Write(m_args.motion);
+}
+
+void LayerPathEmitterProgram::Emit(particle::ParticleEmitterContext& context) {
+    auto frame = ParticleFrameFrom(context.Frame());
+    if (! InstanceCanEmit(frame)) return;
+
+    auto pending_count = m_index == usize() ? frame->subsystem->TakePendingEmitCount() : u32();
+
+    auto& emitter = frame->subsystem->InstanceStateMut(frame->instance_index).Emitter(m_index);
+    emitter.elapsed += frame->emitter_delta;
+    if (m_args.duration > 0.0f && emitter.elapsed > f64(m_args.duration) && pending_count == u32())
+        return;
+    const bool was_running = emitter.timing_started && emitter.timing_on;
+    const bool restarting  = emitter.timing_started && ! emitter.timing_on;
+    const bool timing_on =
+        AdvanceEmitterTiming(emitter, m_args.timing, frame->emitter_delta.to_primitive());
+    const bool new_period = m_args.timing.periodic && restarting && timing_on && ! was_running;
+    if (new_period) frame->subsystem->RestartStaticChildren();
+    const bool restart =
+        new_period || frame->subsystem->InstanceStateMut(frame->instance_index).restart_pending;
+    if (! timing_on) emitter.timer = f64();
+    const bool timed_emission = timing_on && TimedEmissionEnabled(frame, m_args.controlpoint);
+
+    float emit_speed = m_args.emit_speed *
+                       AudioResponseScale(frame->audio_average.as_slice(), m_args.audio_response);
+    if (timed_emission)
+        emitter.timer = AccumulateEmission(emitter.timer, emit_speed, frame->emitter_delta);
+    auto  timed_emit_count = timed_emission ? ResolveEmitCount(emitter.timer,
+                                                               emit_speed,
+                                                               m_args.instantaneous,
+                                                               m_args.one_per_frame,
+                                                               context.Empty() || restart)
+                                            : u32();
+    timed_emit_count = EmitterTimingAllowance(emitter, m_args.timing, timed_emit_count);
+    auto emit_count  = timed_emit_count.saturating_add(pending_count);
+    // a path that is not there, or too short to follow (1e-6), gives nothing to emit along
+    const bool usable = m_args.source.is_some() && (*m_args.source)->curve->Valid();
+    auto requests = context.Acquire(rstd::as_cast<usize>(usable ? emit_count : u32()),
+                                    EmitDuration(emit_speed));
+    auto columns  = m_pipeline->Bind(context.View());
+    if (usable && requests.len() > usize()) {
+        auto&       source = **m_args.source;
+        const auto& curve  = *source.curve;
+        auto        motion = context.View().Write(m_motion);
+        const Eigen::Matrix4f space = source.SpawnMatrix(*frame);
+
+        // the number of places in a sequence
+        double places = std::ceil(static_cast<double>(m_args.sequence_count));
+        if (! std::isfinite(places) || places < 1.0) places = 1.0;
+        // a closed path walked all the way round does not end where it began
+        const bool wrap = ! m_args.mirror && curve.Closed() &&
+                          std::fabs(m_args.end - m_args.start) >= 0.999999f;
+        Eigen::Vector3f direction { m_args.direction[usize()],
+                                    m_args.direction[usize(1)],
+                                    m_args.direction[usize(2)] };
+        if (direction.squaredNorm() > 1.19e-7f) direction.normalize();
+        else direction = Eigen::Vector3f::UnitX();
+
+        for (auto request : requests) {
+            const double cursor = rstd::cmp::min(rstd::cmp::max(emitter.path_cursor, 0.0), places - 1.0);
+            double       along {};
+            if (m_args.sequential) {
+                const double divisor = places - (wrap ? 0.0 : 1.0);
+                along                = divisor > 1.0 ? cursor / divisor : cursor;
+            } else {
+                // an exponent over 1 crowds the start, under 1 the end
+                along = std::pow(Random::get(0.0, 1.0), static_cast<double>(m_args.exponent));
+            }
+            along = rstd::cmp::min(rstd::cmp::max(along, 0.0), 1.0);
+            const float progress = static_cast<float>((1.0 - along) * m_args.start + along * m_args.end);
+
+            Eigen::Vector3f position = Eigen::Vector3f::Zero();
+            Eigen::Vector3f tangent  = Eigen::Vector3f::UnitX();
+            if (auto at = curve.Evaluate(progress, false); at.is_some()) {
+                // [G] a tangent the path's matrix squashes away leaves the particle's place on the
+                // path with the path's own direction
+                if (auto placed = path::TransformEvaluation(space, *at); placed.is_some()) {
+                    position = (*placed).position;
+                    tangent  = (*placed).tangent;
+                } else {
+                    position = (space * Eigen::Vector4f((*at).position.x(),
+                                                        (*at).position.y(),
+                                                        (*at).position.z(),
+                                                        1.0f)).head<3>();
+                    tangent  = (*at).tangent;
+                }
+            }
+            // the particle's frame: the side is across the path's z axis (the x axis if that is
+            // along the path), and the depth across both
+            Eigen::Vector3f side = tangent.cross(Eigen::Vector3f(space.block<3, 1>(0, 2)));
+            if (side.squaredNorm() <= 1e-12f)
+                side = Eigen::Vector3f(space.block<3, 1>(0, 0)).cross(tangent);
+            side = side.squaredNorm() > 1e-12f ? Eigen::Vector3f(side.normalized())
+                                               : Eigen::Vector3f(Eigen::Vector3f::UnitY());
+            const Eigen::Vector3f up = tangent.cross(side);
+
+            const float speed = static_cast<float>(Random::get(0.0, 1.0)) *
+                                    (m_args.max_speed - m_args.min_speed) +
+                                m_args.min_speed;
+            Eigen::Vector3f velocity =
+                speed * (direction.x() * tangent + direction.y() * side + direction.z() * up);
+            if (! velocity.allFinite()) velocity = Eigen::Vector3f::Zero();
+
+            columns.positions[request.slot.index]  = position;
+            columns.velocities[request.slot.index] = velocity;
+            // a movementpath operator starts the particle where it was born
+            motion[request.slot.index].progress = progress;
+            m_pipeline->Initialize(columns, request, context.Frame());
+
+            if (m_args.sequential && places > 1.0) {
+                emitter.path_cursor += static_cast<double>(emitter.path_step);
+                if (m_args.mirror) {
+                    if (emitter.path_cursor < places - 1.0) {
+                        if (emitter.path_cursor <= 0.0) emitter.path_step = 1.0f;
+                    } else {
+                        emitter.path_step = -1.0f;
+                    }
+                } else if (emitter.path_cursor >= places) {
+                    emitter.path_cursor = 0.0;
+                }
+            }
+        }
+    }
+    auto emitted       = rstd::as_cast<u32>(requests.len());
+    auto timed_emitted = emitted.saturating_sub(pending_count);
+    emitter.period_emitted = emitter.period_emitted.saturating_add(timed_emitted);
     CommitEmitCount(
         emitter.timer, emit_speed, timed_emit_count, timed_emitted, m_args.one_per_frame);
 }

@@ -42,6 +42,8 @@ sources = [
   "src/Scene/LoadBench.cppm",
   "src/Scene/Particle/Particle.cppm",
   "src/Scene/Particle/ParticleProgram.cppm",
+  "src/Scene/Path/Path.cppm",
+  "src/Scene/Path/Path.cpp",
   "src/Scene/Pkg/AssetVersion.cppm",
   "src/Scene/Pkg/Parse/Compat.cppm",
   "src/Scene/Pkg/Parse/Image/SceneImageObjectParser.cpp",

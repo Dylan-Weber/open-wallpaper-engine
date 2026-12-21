@@ -13,6 +13,7 @@ import rstd;
 import rstd.log;
 import rstd.cppstd;
 import wescene.utils;
+import wescene.path;
 import wescene.scene;
 import wescene.text;
 import wescene.script;
@@ -481,6 +482,20 @@ Option<Arc<LayerImageSource>> BuildLayerImageSource(SceneParseContext& context, 
     return Some(Arc<LayerImageSource>::make(rstd::move(source)));
 }
 
+// The path object a particle object's path dependency names: its curve from the scene file's
+// "path" and its node, which takes the curve into the particles' space (the path objects are
+// nodes by the time particles are built).
+Option<Arc<ParticlePathSource>> BuildPathSource(SceneParseContext& context, i32 id) {
+    auto node_ref = context.layer_build.node_id_map.get(id);
+    auto config   = context.initial_layer_configs.get(id);
+    if (node_ref.is_none() || (*node_ref)->node.is_none() || config.is_none()) return None();
+    auto definition = path::PathDefinition::FromJson(**config);
+    return Some(Arc<ParticlePathSource>::make(ParticlePathSource {
+        .curve = Arc<path::PathCurve>::make(path::PathCurve::Build(definition)),
+        .node  = Some((*(*node_ref)->node).clone()),
+    }));
+}
+
 ParticleSubSystem::SpawnType ParseSpawnType(ref<str> str) {
     using ST = ParticleSubSystem::SpawnType;
     ST type { ST::STATIC };
@@ -817,6 +832,10 @@ void BuildParticleObjectNode(ParticleObjectParseServices& services,
         layer_image =
             BuildLayerImageSource(static_cast<SceneParseContext&>(services.construction_context),
                                   *wppartobj.emitterimage_layer);
+    if (! is_child && wppartobj.path_layer.is_some() && ! services.construction_context.runtime_created)
+        particleSub->SetPathSource(
+            BuildPathSource(static_cast<SceneParseContext&>(services.construction_context),
+                            *wppartobj.path_layer));
     LoadEmitter(*particleSub, particle_obj, modifiers, layer_image);
     LoadInitializer(*particleSub, particle_obj, modifiers.Clone());
     LoadOperator(*particleSub, particle_obj, modifiers.Clone());

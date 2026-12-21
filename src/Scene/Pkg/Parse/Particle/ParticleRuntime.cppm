@@ -10,6 +10,7 @@ import wescene.core;
 import wescene.json;
 import wescene.particle;
 import wescene.particle.program;
+import wescene.path;
 import wescene.scene;
 
 export import wescene.pkg.scene_obj;
@@ -549,6 +550,73 @@ struct ParticleFrame {
 
 auto ParticleFrameFrom(ref<dyn<rstd::any::Any>>) -> ref<ParticleFrame>;
 
+// A path object a particle system follows (PATHS_2_9.md): its flattened curve, and the node of the
+// path object, whose place in the scene takes the curve into the particles' space. A path with no
+// node stays where it is drawn.
+struct ParticlePathSource {
+    Arc<path::PathCurve>   curve;
+    Option<Arc<SceneNode>> node;
+
+    // path-local -> the space the particle object spawns in (its own, whether or not the particles
+    // are then moved to world space: the spawn pipeline does that): the path object's world matrix,
+    // then the inverse of the particle object's
+    auto SpawnMatrix(const ParticleFrame& frame) const -> Eigen::Matrix4f {
+        return Eigen::Matrix4d(frame.local_from_world * World()).cast<float>();
+    }
+    // path-local -> the space the particles live in as they move: the same, unless the system
+    // simulates in world space, where it is the path object's world matrix (FUN_140200e80)
+    auto SimulationMatrix(const ParticleFrame& frame) const -> Eigen::Matrix4f {
+        return frame.world_space ? World().cast<float>() : SpawnMatrix(frame);
+    }
+
+private:
+    auto World() const -> Eigen::Matrix4d {
+        if (node.is_none()) return Eigen::Matrix4d::Identity();
+        (*node)->UpdateTrans();
+        return (*node)->ModelTrans();
+    }
+};
+
+// What a particle following a path keeps (movementpath): its progress along the path (-1 until
+// it has one; a layerpath emitter seeds it with the progress it was born at), its speed in
+// progress a second, where it was on the path last frame, its speed off the path, and which
+// phase it is in.
+struct PathMotionState {
+    float           progress { -1.0f };
+    float           speed {};
+    Eigen::Vector3f previous { Eigen::Vector3f::Zero() };
+    Eigen::Vector3f velocity { Eigen::Vector3f::Zero() };
+    rstd::uint32_t  flags {};
+};
+
+class PathMotionAttribute {
+public:
+    using Value = PathMotionState;
+
+    PathMotionAttribute(particle::ParticleAttributeDescriptor descriptor, Value default_value)
+        : m_storage(rstd::move(descriptor), rstd::move(default_value)) {}
+
+    auto Descriptor() const -> ref<particle::ParticleAttributeDescriptor> {
+        return m_storage.Descriptor();
+    }
+    auto ConcreteType() const noexcept -> rstd::any::TypeId { return m_storage.ConcreteType(); }
+    auto ValueType() const noexcept -> rstd::any::TypeId { return m_storage.ValueTypeId(); }
+    auto Len() const noexcept -> usize { return m_storage.Len(); }
+    auto Capacity() const noexcept -> usize { return m_storage.Capacity(); }
+    void Reserve(usize total_slots) { m_storage.Reserve(total_slots); }
+    void AppendDefaults(usize count) { m_storage.AppendDefaults(count); }
+    void ResetSlots(slice<particle::ParticleSlot> slots) { m_storage.ResetSlots(slots); }
+    void Clear() { m_storage.Clear(); }
+    auto Values() const noexcept -> slice<Value> { return m_storage.Values(); }
+    auto ValuesMut() noexcept -> mut_ref<Value[]> { return m_storage.ValuesMut(); }
+    auto CloneEmpty() const -> PathMotionAttribute {
+        return PathMotionAttribute(m_storage.CloneDescriptor(), m_storage.DefaultValue());
+    }
+
+private:
+    particle::ParticleValueAttributeStorage<Value> m_storage;
+};
+
 // Wallpaper Engine's operator steps for a frame (FUN_140236cd0): dt2 = dt x min(0.025 / dt, 1)^0.7, dt being the
 // frame's own time (particles-frametime-f15/-f30/-f60), and at 1..20 target frames a second two operator passes.
 auto ParticleOperatorStepsFor(u32 target_fps, f64 delta) -> particle::ParticleOperatorSteps;
@@ -844,6 +912,47 @@ private:
     usize                     m_index {};
 };
 
+// The layerpath emitter (PATHS_2_9.md section 2): particles born along the path object.
+struct ParticleLayerPathEmitterArgs {
+    float                 emit_speed {};
+    bool                  one_per_frame { false };
+    u32                   instantaneous {};
+    float                 duration {};
+    i32                   controlpoint {};
+    ParticleEmitterTiming timing;
+    ParticleAudioResponse audio_response;
+    // the stretch of the path (fractions of its length; start after end runs it backwards), the
+    // random placement's bias, and the sequence: how many places and whether it turns back
+    float                 start { 0.0f };
+    float                 end { 1.0f };
+    float                 exponent { 1.0f };
+    float                 sequence_count { 32.0f };
+    bool                  sequential { false };
+    bool                  mirror { false };
+    // how fast particles leave: speedmin..speedmax along `direction` (tangent, side, depth)
+    float                 min_speed {};
+    float                 max_speed {};
+    array<float, 3>       direction { 1.0f, 0.0f, 0.0f };
+    Option<Arc<ParticlePathSource>>                     source;
+    particle::ParticleAttributeKey<PathMotionAttribute> motion;
+};
+
+class LayerPathEmitterProgram {
+public:
+    LayerPathEmitterProgram(ParticleSpawnPipeline& pipeline, ParticleLayerPathEmitterArgs args,
+                            usize index)
+        : m_pipeline(rstd::addressof(pipeline)), m_args(rstd::move(args)), m_index(index) {}
+
+    void Compile(particle::ParticleViewCompiler&);
+    void Emit(particle::ParticleEmitterContext&);
+
+private:
+    ParticleSpawnPipeline*                           m_pipeline;
+    ParticleLayerPathEmitterArgs                     m_args;
+    usize                                            m_index {};
+    particle::ParticleWriteIndex<PathMotionAttribute> m_motion;
+};
+
 struct ParticleAnimationSpec {
     ParticleAnimationMode mode { ParticleAnimationMode::SEQUENCE };
     float                 sequence_multiplier { 1.0f };
@@ -868,6 +977,9 @@ struct ParticleInstanceState {
         f64  phase {};
         f64  phase_length {};
         u32  period_emitted {};
+        // a sequential layerpath emitter: the place it spawns at next, and which way it moves on
+        double path_cursor {};
+        float  path_step { 1.0f };
     };
 
     struct BoundedData {
@@ -1010,6 +1122,13 @@ public:
         m_controlpoints[index].angle_track = Some(rstd::move(track));
     }
     void SetOwnerNode(SceneNode* node) noexcept { m_owner_node = node; }
+    // the path object the particle object's dependencies name (type path, index 0)
+    void SetPathSource(Option<Arc<ParticlePathSource>> source) { m_path_source = rstd::move(source); }
+    auto PathSource() const noexcept -> const Option<Arc<ParticlePathSource>>& {
+        return m_path_source;
+    }
+    // the attribute a particle following a path keeps, registered by the first element to need it
+    auto PathMotionKey() -> particle::ParticleAttributeKey<PathMotionAttribute>;
     auto OwnerNode() const noexcept -> const SceneNode* { return m_owner_node; }
     void SetPlaybackState(Arc<ParticlePlaybackState> state) {
         m_playback_state = Some(rstd::move(state));
@@ -1095,6 +1214,8 @@ private:
     f64                                                      m_trail_sample_interval {};
     TrailSampleTimer                                         m_trail_sample_timer {};
     Option<Arc<ParticleTrailUniformState>>                   m_trail_uniform_state;
+    Option<Arc<ParticlePathSource>>                          m_path_source;
+    Option<particle::ParticleAttributeKey<PathMotionAttribute>> m_path_motion_key;
     Option<Arc<ParticlePlaybackState>>                       m_playback_state;
     u32                                                      m_seen_reset_sequence {};
     Vec<particle::ParticleSlot>                              m_pending_child_deaths;
