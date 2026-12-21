@@ -1464,7 +1464,7 @@ void VulkanRender::Impl::drawFrameOffscreen(Scene& scene) {
     if (! m_output) {
         reapInFlight(depth() - usize(1));
         (*m_ex_swapchain)->AsSwapchain().poll();
-        if (! (*m_ex_swapchain)->AsSwapchain().ready() || ! sceneRenderReady()) return;
+        if (! (*m_ex_swapchain)->AsSwapchain().ready() || ! sceneRenderReady()) { perf::Input('R', 12, 0, 0); return; }
         // The mailbox must rebuild extent-dependent targets before using the new pool.
         if ((*m_ex_swapchain)->AsSwapchain().width() != m_extent.width ||
             (*m_ex_swapchain)->AsSwapchain().height() != m_extent.height)
@@ -1477,6 +1477,7 @@ void VulkanRender::Impl::drawFrameOffscreen(Scene& scene) {
         perf::Add(perf::Stage::Acquire, perf_acquire);
         if (! acquired.acquired()) {
             if (acquired.error) rstd_error("output acquire failed: {}", *acquired.error);
+            perf::Input('R', acquired.error ? 15 : 11, 0, 0);
             return;
         }
         auto owner  = synchronization.take().unwrap();
@@ -1486,8 +1487,8 @@ void VulkanRender::Impl::drawFrameOffscreen(Scene& scene) {
         m_output = Some(HostOutputFrame {
             target.unwrap(), rstd::move(owner), Some(rstd::move(acquired.completion)), None() });
     }
-    if (! prepareOutputFrame(scene)) return;
-    if (! executeFrame()) return;
+    if (! prepareOutputFrame(scene)) { perf::Input('R', 16, 0, 0); return; }
+    if (! executeFrame()) { perf::Input('R', 17, 0, 0); return; }
     const auto perf_present = perf::Now();
     int sync_fd = -1;
     if (m_device->handle().Dispatch().vkGetSemaphoreFdKHR) {

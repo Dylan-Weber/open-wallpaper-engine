@@ -22,6 +22,7 @@ import wescene.cli;
 import wescene.fs;
 import wescene.json;
 import wescene.scene_wallpaper;
+import wescene.timer;
 import wescene.vulkan_render;
 import wescene.pkg.parse;
 import waywallen.bridge;
@@ -704,6 +705,7 @@ void apply_control(HostState& s, ww_bridge_control_t& msg) {
         auto position = session && session->getExtent(extent.width, extent.height) == 0
                             ? extent.normalizePointer(pm.x, pm.y)
                             : None<array<double, 2>>();
+        owe::perf::Input('M', int64_t(pm.timestamp_us), pm.x, pm.y);
         if (position) s.wp->mouseInput((*position)[usize()], (*position)[usize(1)]);
         s.wp->mouseEnter(position.is_some());
         break;
@@ -720,6 +722,7 @@ void apply_control(HostState& s, ww_bridge_control_t& msg) {
             case 0x112: idx = 2; break; // BTN_MIDDLE
             default: break;
             }
+            owe::perf::Input('B', int64_t(pb.timestamp_us), pb.state, double(pb.button));
             if (idx >= 0) s.wp->mouseButton(idx, pb.state != 0);
         }
         break;

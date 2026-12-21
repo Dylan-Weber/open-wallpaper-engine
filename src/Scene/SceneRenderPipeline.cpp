@@ -106,6 +106,7 @@ void SceneRenderPipeline::captureChanges() {
     auto targets = m_scene.ConsumePreparedRenderTargetDirtyEvents();
     m_textures_dirty |= ! targets.is_empty();
     m_graph_dirty |= ! targets.is_empty();
+    if (! targets.is_empty()) perf::Input('G', 21, 0, 0);
     for (auto event : m_scene.ConsumePreparedMeshDirtyEvents()) {
         bool merged {};
         for (auto& pending : m_meshes) {
@@ -116,6 +117,7 @@ void SceneRenderPipeline::captureChanges() {
         }
         if (! merged) m_meshes.push(SceneMeshDirtyEvent(event));
         m_graph_dirty |= (event.flags & ~SceneMeshDirtyData) != 0;
+        if ((event.flags & ~SceneMeshDirtyData) != 0) perf::Input('G', 22, 0, 0);
     }
     for (auto event : m_scene.ConsumePreparedMaterialDirtyEvents()) {
         bool merged {};
@@ -129,6 +131,9 @@ void SceneRenderPipeline::captureChanges() {
         m_graph_dirty |=
             (event.flags & (SceneMaterialDirtyGraph | SceneMaterialDirtyResources |
                             SceneMaterialDirtyPipeline | SceneMaterialDirtyTextureBindings)) != 0;
+        if ((event.flags & (SceneMaterialDirtyGraph | SceneMaterialDirtyResources | SceneMaterialDirtyPipeline |
+                            SceneMaterialDirtyTextureBindings)) != 0)
+            perf::Input('G', 30, int64_t(event.flags), 0);
     }
 }
 
@@ -154,19 +159,25 @@ auto SceneRenderPipeline::flushChanges(SceneLoadBenchRecorderView bench)
     if (m_graph_dirty) {
         perf::Scope rebuild_timer(perf::Stage::Rebuild);
         [[maybe_unused]] auto reconciliation = m_scene.AudioDemandMut()->BeginReconciliation();
+        auto pt = perf::Now();
+        auto lap = [&](int code) { const auto n = perf::Now(); perf::Input('S', code, int64_t(n - pt), 0); pt = n; };
         auto cleared = ScenePreparation(m_render.tryClearLastRenderGraph(m_retention));
+        lap(1);
         if (cleared.is_err() || *cleared != PrepareOutcome::Ready) return cleared;
         if (m_evict_meshes) m_render.evictUnusedMeshes();
         m_render.configureRenderTargets(m_scene);
+        lap(2);
         {
             auto span  = SceneLoadSpan(bench, &SceneLoadProbeIds::render_snapshot);
             m_snapshot = ExtractRenderSceneSnapshot(m_scene);
         }
         m_scene.ReleaseRetiredLayers();
+        lap(3);
         auto input = [&] {
             auto build_span = SceneLoadSpan(bench, &SceneLoadProbeIds::render_graph_build);
             return BuildSceneRenderState(m_scene, m_snapshot, &m_stats.graph_analysis);
         }();
+        lap(4);
         if (input.is_err()) return Err(ScenePrepareError::GraphBuild(input.unwrap_err()));
         if (m_options.graphviz) {
             auto dot = vrento::fg::graphviz(input->graph);
@@ -175,6 +186,7 @@ auto SceneRenderPipeline::flushChanges(SceneLoadBenchRecorderView bench)
         auto compiled = ScenePreparation(m_render.tryInstallSceneRenderState(
             m_scene, rstd::move(input).unwrap(), m_snapshot, bench));
         if (compiled.is_err()) return compiled;
+        lap(5);
         (void)m_scene.ConsumePreparedMaterialDirtyEvents();
         (void)m_scene.ConsumePreparedMeshDirtyEvents();
         (void)m_scene.ConsumePreparedRenderTargetDirtyEvents();
