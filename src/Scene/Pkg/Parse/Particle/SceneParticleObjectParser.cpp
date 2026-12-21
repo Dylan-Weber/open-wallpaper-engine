@@ -507,6 +507,19 @@ struct ParticleChildPtr {
     Eigen::Vector3f world_scale { 1.f, 1.f, 1.f };
 };
 
+// The plane Wallpaper Engine 2.9's particle shaders (GS_ENABLED) dot with the clip position to get
+// each particle's near fade (smoothstep(0, 1, nearFade) scales its alpha). All zero hides every
+// particle.
+// PROVISIONAL until measured against Wallpaper Engine 2.9: vec4(0, 0, 0, 1) makes the fade clip.w,
+// which is 1 in an orthographic scene (no fade) and the view depth in a perspective one (a fade
+// only within one unit of the eye). `perspective` and `camera_near` are what a camera-based
+// formula would need; change the value here only.
+array<float, 4> ParticleNearFadePlane(bool perspective, float camera_near) {
+    (void)perspective;
+    (void)camera_near;
+    return { 0.0f, 0.0f, 0.0f, 1.0f };
+}
+
 void SetParticleUniformConfig(ParticleObjectParseOutput& output, const Arc<SceneNode>& node,
                               UniformNodeConfigDraft config) {
     config.configured = true;
@@ -628,6 +641,10 @@ void BuildParticleObjectNode(ParticleObjectParseServices& services,
 
     ShaderInfo shaderInfo;
     shaderInfo.baseConstSvs = services.global_base_uniforms.clone();
+    (void)shaderInfo.baseConstSvs.insert(
+        rstd::into(G_PARTICLENEARFADEPLANE),
+        ShaderValue(ParticleNearFadePlane(
+            particle_obj.flags[wpscene::Particle::FlagEnum::perspective], 0.0f)));
     (void)shaderInfo.baseConstSvs.insert(rstd::into(G_ORIENTATIONUP),
                                          ShaderValue(array<float, 3> { 0.0f, 1.0f, 0.0f }));
     (void)shaderInfo.baseConstSvs.insert(rstd::into(G_ORIENTATIONRIGHT),

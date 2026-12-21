@@ -133,6 +133,7 @@ inline constexpr ref<str> G_COLOR                     = "g_Color"_str;
 inline constexpr ref<str> G_ALPHA                     = "g_Alpha"_str;
 inline constexpr ref<str> G_USERALPHA                 = "g_UserAlpha"_str;
 inline constexpr ref<str> G_BRIGHTNESS                = "g_Brightness"_str;
+inline constexpr ref<str> G_PARTICLENEARFADEPLANE     = "g_ParticleNearFadePlane"_str;
 inline constexpr ref<str> G_RENDERVAR0                = "g_RenderVar0"_str;
 inline constexpr ref<str> G_RENDERVAR1                = "g_RenderVar1"_str;
 inline constexpr ref<str> G_RENDERVAR2                = "g_RenderVar2"_str;

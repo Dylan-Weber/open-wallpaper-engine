@@ -1427,6 +1427,77 @@ TEST(SceneDynamicLayer, CreatesUnregisteredParticleWithoutInitialParticles) {
     EXPECT_GE(scene.scene->NodeSources(*id).len(), usize(3));
 }
 
+// Wallpaper Engine 2.9's particle shaders fade each particle by dot(clip, g_ParticleNearFadePlane);
+// a plane left at zero hides every particle. The value is provisional (vec4(0, 0, 0, 1): clip.w)
+// until it is measured against Wallpaper Engine 2.9.
+TEST(SceneParticleParsing, ParticleDrawsCarryTheNearFadePlane) {
+    using namespace rstd::prelude;
+    auto document = owe::wpscene::ParseSceneDocumentJson(R"JSON({
+        "camera": {},
+        "general": {"orthogonalprojection": {"width": 1920, "height": 1080}},
+        "objects": [{"id": 1, "name": "sprites", "particle": "particles/fade.json"},
+                    {"id": 2, "name": "ropes", "particle": "particles/fade-rope.json"}]
+    })JSON"_str,
+                                                         owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    auto temporary = rstd::fs::TempDir::make("owe-near-fade"_str).unwrap();
+    auto root      = rstd::path::PathBuf::from(temporary.path().as_os_str().to_os_string());
+    ASSERT_TRUE(rstd::fs::create_dir(root.join("particles"_str).as_path()).is_ok());
+    ASSERT_TRUE(rstd::fs::create_dir(root.join("materials"_str).as_path()).is_ok());
+    ASSERT_TRUE(
+        rstd::fs::write(
+            root.join("particles/fade.json"_str).as_path(),
+            R"({"material":"materials/fade-sprite.json","maxcount":16,"emitter":[{"name":"sphererandom","rate":1}],"initializer":[{"name":"lifetimerandom","min":1,"max":2}]})"_bytes)
+            .is_ok());
+    ASSERT_TRUE(
+        rstd::fs::write(
+            root.join("particles/fade-rope.json"_str).as_path(),
+            R"({"material":"materials/fade-rope.json","maxcount":16,"emitter":[{"name":"sphererandom","rate":1}],"initializer":[{"name":"lifetimerandom","min":1,"max":2}],"renderer":[{"name":"rope","subdivision":1}]})"_bytes)
+            .is_ok());
+    ASSERT_TRUE(
+        rstd::fs::write(
+            root.join("materials/fade-sprite.json"_str).as_path(),
+            R"({"passes":[{"shader":"genericparticle","depthtest":"disabled","depthwrite":"disabled","blending":"additive","cullmode":"nocull","textures":["particle/halo"]}]})"_bytes)
+            .is_ok());
+    ASSERT_TRUE(
+        rstd::fs::write(
+            root.join("materials/fade-rope.json"_str).as_path(),
+            R"({"passes":[{"shader":"genericropeparticle","depthtest":"disabled","depthwrite":"disabled","blending":"additive","cullmode":"nocull","textures":["particle/halo"]}]})"_bytes)
+            .is_ok());
+    auto local = owe::fs::make_physical_fs(temporary.path());
+    ASSERT_TRUE(local.is_ok());
+    auto vfs = Box<owe::fs::VFS>::make();
+    ASSERT_TRUE(vfs->mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    ASSERT_TRUE(vfs->mount("/assets"_str, rstd::move(local).unwrap()).is_ok());
+    wavsen::audio::SoundManager sound;
+    owe::SceneParser            parser;
+    auto                        parsed =
+        parser.Parse("particle-near-fade"_str,
+                     ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+                     mut_ref<owe::fs::VFS>::from_raw_parts(vfs.get()),
+                     mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto scene = rstd::move(parsed).unwrap();
+    scene.scene->InstallExtension(rstd::move(vfs));
+    for (ref<str> name : { "sprites"_str, "ropes"_str }) {
+        auto* node = scene.scene->RootMut()->FindByName(name);
+        ASSERT_NE(node, nullptr) << name.data();
+        ASSERT_NE(node->Mesh(), nullptr);
+        ASSERT_NE(node->Mesh()->Material(), nullptr);
+        auto plane =
+            node->Mesh()->Material()->customShader.constValues.get("g_ParticleNearFadePlane"_str);
+        ASSERT_TRUE(plane.is_some()) << name.data();
+        ASSERT_EQ((*plane)->size(), rstd::usize(4));
+        EXPECT_FLOAT_EQ((*plane)->data()[0], 0.0f);
+        EXPECT_FLOAT_EQ((*plane)->data()[1], 0.0f);
+        EXPECT_FLOAT_EQ((*plane)->data()[2], 0.0f);
+        EXPECT_FLOAT_EQ((*plane)->data()[3], 1.0f);
+    }
+}
+
 TEST(SceneDynamicLayer, CreatesRegisteredImageAndParticleDuringUpdate) {
     using namespace rstd::prelude;
     auto document = owe::wpscene::ParseSceneDocumentJson(R"JSON({

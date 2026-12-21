@@ -1,0 +1,9 @@
+{
+  "title": "wpe-test particles under the 2.9 near fade, 3D, camera fade off",
+  "type": "scene",
+  "file": "scene.json",
+  "version": 1,
+  "general": {
+    "properties": {}
+  }
+}
