@@ -2,6 +2,7 @@ export module wescene.pkg.scene_obj:image_object;
 import wescene.core;
 import rstd;
 import wescene.fs;
+import wescene.path;
 
 export import :animation_layer;
 export import :field_binding;
@@ -151,6 +152,9 @@ public:
 
     String                    puppet;
     Vec<PuppetAnimationLayer> puppet_layers;
+
+    // Wallpaper Engine 2.9: the layer drawn as a ribbon along a path object ("pathdeform*")
+    path::PathDeformSettings path_deform;
 
     // PKGV0019+ named anchor on the parent's puppet (MDAT attachment). The
     // owning image renders at the parent puppet's bone[attachment.bone_index]

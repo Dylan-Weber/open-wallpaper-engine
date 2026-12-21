@@ -101,4 +101,76 @@ private:
     Vec<PathSample>  m_samples;
 };
 
+// ---------------------------------------------------------------------------------------------------------------
+// Layers deformed along a path (PATHS_2_9.md section 5.2): an image layer's quad becomes a ribbon of quads along
+// the curve, which genericimage4's PATHDEFORMATION combo draws.
+// ---------------------------------------------------------------------------------------------------------------
+
+enum class PathDeformMode : rstd::uint8_t
+{
+    FixedLength = 0, // a strip of the layer's length sliding along the path with the progress
+    Stretch     = 1, // from the start to the progress
+    Reveal      = 2, // the whole path, uncovered by the progress in the shader
+    Characters  = 3, // text only: each character on the path
+    Words       = 4, // text only: each word on the path
+};
+
+enum class PathDeformOrientation : rstd::uint8_t
+{
+    PathPlane    = 0, // the ribbon lies in the path's plane
+    CameraFacing = 1, // the ribbon turns to the camera
+};
+
+// A layer's "pathdeform*" keys.
+struct PathDeformSettings {
+    bool                  enabled { false };
+    int                   source { 0 }; // the path object's id
+    PathDeformMode        mode { PathDeformMode::FixedLength };
+    PathDeformOrientation orientation { PathDeformOrientation::PathPlane };
+    float                 progress { 1.0f };
+    bool                  align_start { true }; // "Start fully in view"
+    bool                  align_end { true };   // "Finish fully in view"
+    float                 width { 0.0f };       // <= 0: the layer's height
+    float                 length { 0.0f };      // <= 0: the layer's width
+    float                 feather { 0.0f };     // the reveal's soft edge
+
+    static auto FromJson(const owe::Json& object) -> PathDeformSettings;
+
+    // the ribbon's width and strip's length, each at most 1e8
+    auto ResolvedWidth(float layer_height) const -> float;
+    auto ResolvedLength(float layer_width) const -> float;
+};
+
+// One vertex of the ribbon, in WE's layout (0x38 bytes): a_Position, a_Normal, a_Tangent4, a_TexCoord (u along
+// the strip, v across: 0 on the +side, 1 on the -side) and a_TexCoordC1 (x: the path distance, negative before
+// the path's start, which the shader cuts).
+struct PathDeformVertex {
+    Eigen::Vector3f position { Eigen::Vector3f::Zero() };
+    Eigen::Vector3f normal { Eigen::Vector3f::UnitZ() };
+    Eigen::Vector4f tangent { 1.0f, 0.0f, 0.0f, 1.0f };
+    Eigen::Vector2f uv { Eigen::Vector2f::Zero() };
+    Eigen::Vector2f distance { Eigen::Vector2f::Zero() };
+};
+
+// Two vertices (+side first) for each point along the strip, in the path's own space.
+struct PathDeformStrip {
+    Vec<PathDeformVertex>     vertices;
+    Vec<rstd::uint32_t>       indices;
+    // the strip's length along the path (U covers it)
+    float                     length {};
+};
+
+// The ribbon of `settings.mode`'s interval (None when it is empty, or the path or sizes are not usable). The
+// camera-facing orientation is not built (it needs the camera): it is drawn in the path's plane.
+auto BuildPathDeformStrip(const PathCurve&, const PathDeformSettings&, float width, float length)
+    -> Option<PathDeformStrip>;
+
+// g_PathDeformationReveal: (the distance up to which the strip shows, the feather width), (-1, 0) when the
+// reveal is off; `strip_length` is the strip's length.
+struct PathDeformReveal {
+    float x { -1.0f };
+    float y { 0.0f };
+};
+auto PathDeformRevealFor(const PathDeformSettings&, float strip_length) -> PathDeformReveal;
+
 } // namespace owe::path

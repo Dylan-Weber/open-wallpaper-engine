@@ -15,6 +15,7 @@ import wescene.utils;
 import wescene.scene;
 import wescene.text;
 import wescene.script;
+import wescene.path;
 
 using rstd::collections::BTreeSet;
 
@@ -32,6 +33,31 @@ struct ImageParseGeometry {
     bool                   requires_source_draw { true };
     Option<ref<SceneMesh>> final_mesh { None() };
 };
+
+// A path object as a layer finds it: its curve, and where the path object sits. [I] only the path
+// object's own transform is used (its parents are not followed).
+struct LayerPath {
+    path::PathCurve curve;
+    Matrix4d        placement;
+};
+
+auto ResolveLayerPath(const SceneLayerBuildContext& context, i32 id) -> Option<LayerPath> {
+    auto config = context.layer_resources->path_object_configs.get(id);
+    if (config.is_none()) return None();
+    const Json&     json = **config;
+    array<float, 3> origin { 0.0f, 0.0f, 0.0f };
+    array<float, 3> scale { 1.0f, 1.0f, 1.0f };
+    array<float, 3> angles { 0.0f, 0.0f, 0.0f };
+    owe::GetJsonValue(json, "origin"_str, origin, false);
+    owe::GetJsonValue(json, "angles"_str, angles, false);
+    wpscene::ReadLayerScale(json, scale, false);
+    const auto node = Arc<SceneNode>::make(Vector3f(origin.data()),
+                                           Vector3f(scale.data()),
+                                           Vector3f(angles.data()),
+                                           "path"_str);
+    return Some(LayerPath { .curve     = path::PathCurve::Build(path::PathDefinition::FromJson(json)),
+                            .placement = node->GetLocalTrans() });
+}
 
 // TODO: Confirm WE's exact semantics for zero-height audio-buffer layers.
 i32 NonZeroRenderTargetDimension(float value) {
@@ -185,6 +211,40 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
         wpimgobj.fullscreen ? Vector3f::Zero()
                             : AlignmentOffset(wpimgobj.alignment.as_str(),
                                               { geometry_size[usize(0)], geometry_size[usize(1)] });
+    // 2.9's "Deform along path": the layer's quad becomes a ribbon along the path object (PATHS_2_9.md
+    // 5.2). [I] drawn without effects or a puppet only, and built once, at the progress the scene
+    // gives (animating it is not wired); text layers, which have their own mesh, are not deformed.
+    Option<path::PathDeformStrip> deform_strip;
+    path::PathDeformReveal        deform_reveal;
+    Matrix4f                      deform_to_layer = Matrix4f::Identity();
+    if (wpimgobj.path_deform.enabled) {
+        const auto& deform = wpimgobj.path_deform;
+        auto        layer_path = ResolveLayerPath(context, i32(deform.source));
+        if (hasEffect || puppet.is_some()) {
+            rstd_warn("image '{}': deforming along a path is not supported with effects or a puppet",
+                      wpimgobj.name);
+        } else if (layer_path.is_none()) {
+            rstd_warn("image '{}': deform path object {} is not a path", wpimgobj.name, deform.source);
+        } else if (deform.mode == path::PathDeformMode::Characters ||
+                   deform.mode == path::PathDeformMode::Words) {
+            // TODO: characters and words along a path are for text layers (PATHS_2_9.md 5.3)
+            rstd_warn("image '{}': per character or word path deformation is for text",
+                      wpimgobj.name);
+        } else {
+            auto strip = path::BuildPathDeformStrip(layer_path->curve,
+                                                    deform,
+                                                    deform.ResolvedWidth(geometry_size[usize(1)]),
+                                                    deform.ResolvedLength(geometry_size[usize(0)]));
+            if (strip.is_some()) {
+                deform_reveal = path::PathDeformRevealFor(deform, strip->length);
+                // path space -> the layer's: the ribbon lies on the path wherever the layer is
+                deform_to_layer = Matrix4d(spImgNode->GetLocalTrans().inverse() * layer_path->placement)
+                                      .cast<float>();
+                deform_strip = rstd::move(strip);
+                (void)image_wpmat.combos.insert(rstd::into("PATHDEFORMATION"_str), i32(1));
+            }
+        }
+    }
     spImgNode->SetSize({ geometry_size[usize(0)], geometry_size[usize(1)] });
     spImgNode->SetPerspective(wpimgobj.perspective);
     spImgNode->SetReflected(wpimgobj.reflected);
@@ -416,15 +476,25 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
             mesh.SetGeometryTransform(
                 Affine3d(Translation3d(alignment_offset.cast<double>())).matrix());
         }
-        // Wallpaper Engine samples the texture of the quad it draws on screen 0.15 texel in from
-        // its edges: the layer's own quad without effects, else the effects' final quad (in the
-        // effect target's texels)
-        GenCardMesh(mesh,
-                    { geometry_size[usize(0)], geometry_size[usize(1)] },
-                    mapRate,
-                    source_alignment_offset,
-                    hasEffect ? array<float, 2> { 0.0f, 0.0f }
-                              : Texture0TexCoordInset(material, wpimgobj.nopadding));
+        if (deform_strip.is_some()) {
+            // the ribbon replaces the quad: genericimage4 scales its texture coordinates by the
+            // texture's share of its padded size, and cuts or reveals it by the path distance
+            GenPathDeformMesh(mesh, *deform_strip, deform_to_layer);
+            material.SetShaderValue("g_PathDeformationUVScale"_str,
+                                    ShaderValue(array<float, 2> { mapRate[usize(0)], mapRate[usize(1)] }));
+            material.SetShaderValue("g_PathDeformationReveal"_str,
+                                    ShaderValue(array<float, 2> { deform_reveal.x, deform_reveal.y }));
+        } else {
+            // Wallpaper Engine samples the texture of the quad it draws on screen 0.15 texel in
+            // from its edges: the layer's own quad without effects, else the effects' final quad
+            // (in the effect target's texels)
+            GenCardMesh(mesh,
+                        { geometry_size[usize(0)], geometry_size[usize(1)] },
+                        mapRate,
+                        source_alignment_offset,
+                        hasEffect ? array<float, 2> { 0.0f, 0.0f }
+                                  : Texture0TexCoordInset(material, wpimgobj.nopadding));
+        }
         if (parse_geometry.final_mesh.is_some()) {
             effct_final_mesh.ChangeMeshDataFrom(**parse_geometry.final_mesh);
         } else {

@@ -39,6 +39,7 @@ inline constexpr ref<str> WE_IN_TEXCOORDVEC4C1 = "a_TexCoordVec4C1"_str;
 inline constexpr ref<str> WE_IN_TEXCOORDVEC4C2 = "a_TexCoordVec4C2"_str;
 inline constexpr ref<str> WE_IN_TEXCOORDVEC4C3 = "a_TexCoordVec4C3"_str;
 inline constexpr ref<str> WE_IN_TEXCOORDVEC3C2 = "a_TexCoordVec3C2"_str;
+inline constexpr ref<str> WE_IN_TEXCOORDC1     = "a_TexCoordC1"_str;
 inline constexpr ref<str> WE_IN_TEXCOORDC2     = "a_TexCoordC2"_str;
 inline constexpr ref<str> WE_IN_TEXCOORDC3     = "a_TexCoordC3"_str;
 inline constexpr ref<str> WE_IN_TEXCOORDC4     = "a_TexCoordC4"_str;
@@ -62,6 +63,7 @@ inline constexpr VertexAttrSpec TexCoordVec4C1 { WE_IN_TEXCOORDVEC4C1, VertexTyp
 inline constexpr VertexAttrSpec TexCoordVec4C2 { WE_IN_TEXCOORDVEC4C2, VertexType::FLOAT4 };
 inline constexpr VertexAttrSpec TexCoordVec4C3 { WE_IN_TEXCOORDVEC4C3, VertexType::FLOAT4 };
 inline constexpr VertexAttrSpec TexCoordVec3C2 { WE_IN_TEXCOORDVEC3C2, VertexType::FLOAT3, false };
+inline constexpr VertexAttrSpec TexCoordC1 { WE_IN_TEXCOORDC1, VertexType::FLOAT2, false };
 inline constexpr VertexAttrSpec TexCoordC2 { WE_IN_TEXCOORDC2, VertexType::FLOAT2 };
 inline constexpr VertexAttrSpec TexCoordC3 { WE_IN_TEXCOORDC3, VertexType::FLOAT2, false };
 inline constexpr VertexAttrSpec TexCoordC4 { WE_IN_TEXCOORDC4, VertexType::FLOAT2, false };

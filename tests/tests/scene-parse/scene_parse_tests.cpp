@@ -4241,3 +4241,139 @@ TEST(ImageObjectJson, ALayersSizeIsInWholeUnits) {
     EXPECT_EQ(whole[rstd::usize(1)], 128.0f);
     std::filesystem::remove_all(dir);
 }
+
+// Wallpaper Engine 2.9's layers deformed along a path (PATHS_2_9.md 5.2): the layer's quad becomes a
+// ribbon along the path object.
+namespace
+{
+
+// the vertices of the node's first vertex array: (attribute) of each vertex
+std::vector<std::vector<float>> VertexAttribute(const owe::SceneMesh& mesh, rstd::ref<rstd::str> name,
+                                                int floats) {
+    const auto& vertices = mesh.GetVertexArray(rstd::usize());
+    auto        offset   = vertices.AttributeOffset(name);
+    std::vector<std::vector<float>> out;
+    if (offset.is_none()) return out;
+    const auto first  = (*offset / rstd::usize(sizeof(float))).to_primitive();
+    const auto stride = vertices.OneSize().to_primitive();
+    for (std::size_t vertex = 0; vertex < vertices.VertexCount().to_primitive(); ++vertex) {
+        const float* data = vertices.Data() + vertex * stride + first;
+        out.emplace_back(data, data + floats);
+    }
+    return out;
+}
+
+} // namespace
+
+TEST(ImagePathDeform, FixedLengthStripLiesOnThePathInTheLayersSpace) {
+    using namespace rstd::prelude;
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    // the path object (id 1) sits at (100, 200); a straight run of 400 along x
+    // the layer (id 2) is at (500, 300), 100 x 50: the strip is 100 long and 50 wide
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        R"JSON({
+            "camera": {},
+            "general": {"orthogonalprojection": {"width": 1920, "height": 1080}},
+            "objects": [
+              {"id": 1, "name": "Road", "origin": "100 200 0", "scale": "1 1 1", "angles": "0 0 0",
+               "pathquality": 1, "path": {"closed": false, "points": [
+                 {"id": 1, "position": "0 0 0", "mode": 3},
+                 {"id": 2, "position": "400 0 0", "mode": 3}]}},
+              {"id": 2, "name": "Ribbon", "image": "models/util/solidlayer.json",
+               "origin": "500 300 0", "size": "100 50", "scale": "1 1 1", "angles": "0 0 0",
+               "alignment": "center", "pathdeform": true, "pathdeformsource": 1,
+               "pathdeformmode": 0, "pathdeformprogress": 0.5},
+              {"id": 3, "name": "Plain", "image": "models/util/solidlayer.json",
+               "origin": "500 300 0", "size": "100 50", "scale": "1 1 1", "angles": "0 0 0",
+               "alignment": "center"}
+            ]
+        })JSON"_str,
+        owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    wavsen::audio::SoundManager sound;
+    owe::SceneParser            parser;
+    auto                        parsed =
+        parser.Parse("path-deform"_str,
+                     ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+                     mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+                     mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto  scene  = rstd::move(parsed).unwrap();
+    auto* ribbon = scene.scene->RootMut()->FindByName("Ribbon"_str);
+    auto* plain  = scene.scene->RootMut()->FindByName("Plain"_str);
+    ASSERT_NE(ribbon, nullptr);
+    ASSERT_NE(plain, nullptr);
+
+    // an ordinary layer is still its quad
+    EXPECT_EQ(plain->Mesh()->GetVertexArray(usize()).VertexCount(), usize(4));
+    EXPECT_EQ(plain->Mesh()->IndexCount(), usize());
+
+    // progress 0.5 of 400 - 100: the strip is 150 to 250 along the path, the path object's origin
+    // (100, 200) minus the layer's (500, 300) puts the path's start at (-400, -100) in the layer
+    const auto& mesh = *ribbon->Mesh();
+    const auto  positions = VertexAttribute(mesh, owe::VAttr::Position.name, 3);
+    ASSERT_EQ(positions.size(), std::size_t(4));
+    // the +side (left of the way, +y) first, the -side after, 25 each way
+    EXPECT_NEAR(positions[0][0], -250.0f, 1e-3f);
+    EXPECT_NEAR(positions[0][1], -75.0f, 1e-3f);
+    EXPECT_NEAR(positions[1][0], -250.0f, 1e-3f);
+    EXPECT_NEAR(positions[1][1], -125.0f, 1e-3f);
+    EXPECT_NEAR(positions[2][0], -150.0f, 1e-3f);
+    EXPECT_NEAR(positions[3][0], -150.0f, 1e-3f);
+    const auto uvs = VertexAttribute(mesh, owe::VAttr::TexCoord.name, 2);
+    EXPECT_NEAR(uvs[0][0], 0.0f, 1e-5f);
+    EXPECT_NEAR(uvs[0][1], 0.0f, 1e-5f);
+    EXPECT_NEAR(uvs[1][1], 1.0f, 1e-5f);
+    EXPECT_NEAR(uvs[2][0], 1.0f, 1e-5f);
+    // the path distance of each vertex is in a_TexCoordC1.x
+    const auto distances = VertexAttribute(mesh, owe::VAttr::TexCoordC1.name, 2);
+    ASSERT_EQ(distances.size(), std::size_t(4));
+    EXPECT_NEAR(distances[0][0], 150.0f, 1e-3f);
+    EXPECT_NEAR(distances[2][0], 250.0f, 1e-3f);
+    const auto normals = VertexAttribute(mesh, owe::VAttr::Normal.name, 3);
+    ASSERT_EQ(normals.size(), std::size_t(4));
+    EXPECT_NEAR(normals[0][2], 1.0f, 1e-5f);
+    const auto tangents = VertexAttribute(mesh, owe::VAttr::Tangent4.name, 4);
+    ASSERT_EQ(tangents.size(), std::size_t(4));
+    EXPECT_NEAR(tangents[0][0], 1.0f, 1e-5f);
+    EXPECT_NEAR(tangents[0][3], 1.0f, 1e-5f);
+    ASSERT_EQ(mesh.IndexCount(), usize(1));
+    EXPECT_EQ(mesh.GetIndexArray(usize()).DataSizeOf(), usize(6 * sizeof(rstd::uint32_t)));
+}
+
+TEST(ImagePathDeform, ALayerWhosePathIsMissingKeepsItsQuad) {
+    using namespace rstd::prelude;
+    auto assets = owe::fs::make_physical_fs(
+        owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+    ASSERT_TRUE(assets.is_ok());
+    owe::fs::VFS vfs;
+    ASSERT_TRUE(vfs.mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+    auto document = owe::wpscene::ParseSceneDocumentJson(
+        R"JSON({
+            "camera": {},
+            "general": {"orthogonalprojection": {"width": 1920, "height": 1080}},
+            "objects": [
+              {"id": 2, "name": "Lost", "image": "models/util/solidlayer.json",
+               "origin": "500 300 0", "size": "100 50", "scale": "1 1 1", "angles": "0 0 0",
+               "pathdeform": true, "pathdeformsource": 9}
+            ]
+        })JSON"_str,
+        owe::wpscene::kSceneVersionUnknown);
+    ASSERT_TRUE(document.is_some());
+    wavsen::audio::SoundManager sound;
+    owe::SceneParser            parser;
+    auto                        parsed =
+        parser.Parse("path-deform-lost"_str,
+                     ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+                     mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+                     mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+    ASSERT_TRUE(parsed.is_ok());
+    auto  scene = rstd::move(parsed).unwrap();
+    auto* lost  = scene.scene->RootMut()->FindByName("Lost"_str);
+    ASSERT_NE(lost, nullptr);
+    EXPECT_EQ(lost->Mesh()->GetVertexArray(usize()).VertexCount(), usize(4));
+}

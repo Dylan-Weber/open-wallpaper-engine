@@ -82,6 +82,7 @@ sources = [
   "tests/scene-runtime/timer_tests.cpp",
   "tests/scene-runtime/particle_system_tests.cpp",
   "tests/scene-runtime/path_curve_tests.cpp",
+  "tests/scene-runtime/path_deform_tests.cpp",
   "tests/scene-runtime/particle_path_emitter_tests.cpp",
   "tests/scene-runtime/scene_resource_index_tests.cpp",
   "tests/scene-runtime/scene_runtime_tests.cpp",

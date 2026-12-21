@@ -224,6 +224,16 @@ const std::set<std::string>& kParsedObjectKeys() {
         "clampuvs",
         "castshadow",
         "disablepropagation",
+        "pathdeform",
+        "pathdeformsource",
+        "pathdeformmode",
+        "pathdeformorientation",
+        "pathdeformprogress",
+        "pathdeformalignstart",
+        "pathdeformalignend",
+        "pathdeformwidth",
+        "pathdeformlength",
+        "pathdeformfeather",
         "depthtest",
         "backgroundcolor",
         "backgroundbrightness",
@@ -490,6 +500,8 @@ void PrintUnparsedReport(std::string_view prefix, std::string_view scope_label,
 bool IsKnownRareKey(std::string_view full_path) {
     auto starts = [&](std::string_view prefix) { return full_path.starts_with(prefix); };
     if (starts("general.fog") || full_path == "general.norecompile") return true;
+    // Wallpaper Engine 2.9's layers deformed along a path
+    if (starts("objects[].pathdeform")) return true;
     if (full_path == "objects[].controlpoint" || full_path == "objects[].nointerpolation" ||
         full_path == "objects[].skin")
         return true;

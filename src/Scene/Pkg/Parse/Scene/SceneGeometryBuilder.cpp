@@ -1,11 +1,14 @@
 module;
 
+#include <cmath>
+
 module wescene.pkg.parse;
 import :scene_context;
 import eigen;
 import wescene.pkg.spec_names;
 import rstd;
 import wescene.scene;
+import wescene.path;
 
 using namespace rstd::prelude;
 using namespace owe;
@@ -48,6 +51,40 @@ void GenCardMesh(SceneMesh& mesh, const array<float, 2> size, const array<float,
     vertex.SetVertex(WE_IN_POSITION, pos.as_slice());
     vertex.SetVertex(WE_IN_TEXCOORD, texCoord.as_slice());
     mesh.AddVertexArray(rstd::move(vertex));
+}
+
+void GenPathDeformMesh(SceneMesh& mesh, const path::PathDeformStrip& strip,
+                       const Matrix4f& to_layer) {
+    // Wallpaper Engine's vertex (0x38 bytes): position, normal, tangent4, texcoord, texcoord C1,
+    // packed tight
+    auto tight = [](VertexAttrSpec spec) {
+        spec.padding = false;
+        return spec;
+    };
+    SceneVertexArray vertex(MakeAttrSet({ tight(VAttr::Position),
+                                          tight(VAttr::Normal),
+                                          tight(VAttr::Tangent4),
+                                          tight(VAttr::TexCoord),
+                                          tight(VAttr::TexCoordC1) }),
+                            strip.vertices.len());
+    const Matrix3f linear = to_layer.topLeftCorner<3, 3>();
+    // a normal turns by the inverse transpose; a singular layer matrix leaves them be
+    const Matrix3f normal_matrix =
+        std::abs(linear.determinant()) > 1e-12f ? Matrix3f(linear.inverse().transpose()) : linear;
+    for (usize index {}; index < strip.vertices.len(); ++index) {
+        const auto&    source   = strip.vertices[index];
+        const Vector3f position = (to_layer * source.position.homogeneous()).head<3>();
+        const Vector3f normal   = (normal_matrix * source.normal).normalized();
+        const Vector3f tangent  = (linear * source.tangent.head<3>()).normalized();
+        const array<float, 14> data { position.x(),     position.y(),     position.z(),
+                                      normal.x(),       normal.y(),       normal.z(),
+                                      tangent.x(),      tangent.y(),      tangent.z(),
+                                      source.tangent.w(), source.uv.x(),  source.uv.y(),
+                                      source.distance.x(), source.distance.y() };
+        vertex.SetVertexs(index, data.as_slice());
+    }
+    mesh.AddVertexArray(rstd::move(vertex));
+    mesh.AddIndexArray(SceneIndexArray(strip.indices.as_slice()));
 }
 
 auto ReadDirectDrawQuad(const wpscene::Material& material) -> Option<DirectDrawQuad> {
