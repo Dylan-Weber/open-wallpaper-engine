@@ -6,6 +6,7 @@ module wescene.json;
 import rstd;
 import rstd.json;
 import rstd.log;
+import rstd.cppstd;
 
 using namespace rstd::prelude;
 using namespace rstd::literals;
@@ -309,8 +310,47 @@ OWE_IMPL_GET_JSON(RstdFloatArray3);
 
 #undef OWE_IMPL_GET_JSON
 
+namespace
+{
+
+// `source` without the commas that come right before a closing bracket or brace, outside strings. Wallpaper Engine's
+// own files have some (the 2.9 fluid simulation's effect.json ends a list with one) and its reader takes them.
+auto WithoutTrailingCommas(ref<str> source) -> std::string {
+    const std::string text = rstd::cppstd::to_string(source);
+    std::string       out;
+    out.reserve(text.size());
+    bool in_string = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (in_string) {
+            out.push_back(c);
+            if (c == '\\' && i + 1 < text.size()) out.push_back(text[++i]);
+            else if (c == '"') in_string = false;
+            continue;
+        }
+        if (c == '"') in_string = true;
+        if (c == ',') {
+            std::size_t next = i + 1;
+            while (next < text.size() &&
+                   (text[next] == ' ' || text[next] == '\t' || text[next] == '\r' || text[next] == '\n'))
+                ++next;
+            if (next < text.size() && (text[next] == ']' || text[next] == '}')) continue;
+        }
+        out.push_back(c);
+    }
+    return out;
+}
+
+} // namespace
+
 auto ParseJson(ref<str> source, rstd::json::ParseOptions options) -> rstd::json::ParseResult {
-    return rstd::json::from_str(source, options);
+    auto parsed = rstd::json::from_str(source, options);
+    if (parsed.is_ok() || parsed.as_ref().unwrap_err_unchecked().code() != rstd::json::ErrorCode::TrailingComma)
+        return parsed;
+    const std::string stripped = WithoutTrailingCommas(source);
+    auto              retry    = rstd::json::from_str(rstd::cppstd::as_str(stripped).unwrap(), options);
+    // a file with another mistake as well keeps the first error: its place is in the file as written
+    return retry.is_ok() ? rstd::move(retry) : rstd::move(parsed);
 }
 
 auto ReadJsonFile(fs::VFS& vfs, fs::Path path, rstd::json::ParseOptions options)

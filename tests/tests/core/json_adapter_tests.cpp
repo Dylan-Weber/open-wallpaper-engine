@@ -39,6 +39,19 @@ TEST(JsonAdapter, CommentsRequireExplicitOption) {
     EXPECT_EQ((*member)->as_i64().unwrap_or(rstd::i64()).to_primitive(), 1);
 }
 
+// Wallpaper Engine's own files can end a list or an object with a comma (the 2.9 fluid simulation's effect.json does:
+// the real engine reads it), and a comma inside a string is only text.
+TEST(JsonAdapter, ReadsTrailingCommasLikeWallpaperEngine) {
+    auto parsed = owe::ParseJson("{\"a\": [1, 2,\r\n\t],\n\"b\": {\"c\": \"x,]\", },\n}"_str);
+    ASSERT_TRUE(parsed.is_ok());
+    auto value = parsed.unwrap();
+    EXPECT_EQ(rstd::cppstd::to_string(owe::DumpString(value).as_str()), R"({"a":[1,2],"b":{"c":"x,]"}})");
+    // other mistakes are still errors, a second comma too
+    EXPECT_TRUE(owe::ParseJson("[1,,]"_str).is_err());
+    EXPECT_TRUE(owe::ParseJson("{\"a\": 1,,}"_str).is_err());
+    EXPECT_TRUE(owe::ParseJson("[,]"_str).is_err());
+}
+
 TEST(JsonAdapter, ClonesSubtreesExplicitly) {
     auto parsed = owe::ParseJson(R"({"nested":{"value":1}})"_str);
     ASSERT_TRUE(parsed.is_ok());
