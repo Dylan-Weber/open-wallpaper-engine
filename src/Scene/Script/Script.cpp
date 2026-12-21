@@ -334,6 +334,8 @@ struct EngineHostState {
     Option<JsRuntime::BoneCountResolver>         bone_count_resolver;
     Option<JsRuntime::BoneTransformResolver>     bone_transform_resolver;
     Option<JsRuntime::BoneSetTransformResolver>  bone_set_transform_resolver;
+    Option<JsRuntime::AnimationGraphHandler>     animation_graph_handler;
+    Option<JsRuntime::RootMotionHandler>         root_motion_handler;
     Option<JsRuntime::AnimationLayerCreator>     animation_layer_creator;
     Option<JsRuntime::AnimationLayerDestroyer>   animation_layer_destroyer;
     // playSingleAnimation's layers, removed once they get to their end.
@@ -4036,6 +4038,151 @@ void RemoveFinishedSinglePlays(EngineHostState* host) {
         (void)(*host->animation_layer_destroyer)->operator()(play.node, *play.layer);
 }
 
+// ---- IAnimationLayer: state machines and blend parameters ----
+
+JsRuntime::AnimationGraphReply AskAnimationGraph(JSContext* ctx, JSValueConst value,
+                                                 JsRuntime::AnimationGraphCall call) {
+    auto* host  = static_cast<EngineHostState*>(JS_GetContextOpaque(ctx));
+    auto* layer = GetNamedAnimationLayer(value);
+    if (layer == nullptr || host == nullptr || ! host->animation_graph_handler)
+        return JsRuntime::AnimationGraphReply {};
+    return (*host->animation_graph_handler)->operator()(*layer, rstd::move(call));
+}
+
+// The string argument `index`, or false when it isn't a string.
+bool ReadStringArgument(JSContext* ctx, int argc, JSValueConst* argv, int index, String& out) {
+    if (index >= argc || ! JS_IsString(argv[index])) return false;
+    const char* text = JS_ToCString(ctx, argv[index]);
+    if (text == nullptr) return false;
+    out = String::make(rstd::cppstd::as_str(text).unwrap());
+    JS_FreeCString(ctx, text);
+    return true;
+}
+
+JSValue NamedLayerRequestTarget(JSContext* ctx, JSValueConst value, int argc, JSValueConst* argv) {
+    JsRuntime::AnimationGraphCall call;
+    call.kind   = JsRuntime::AnimationGraphCall::Kind::RequestTarget;
+    call.number = -1.0f;
+    if (! ReadStringArgument(ctx, argc, argv, 0, call.name)) return JS_FALSE;
+    call.has_name = true;
+    if (argc > 1 && ! JS_IsUndefined(argv[1])) {
+        if (! JS_IsObject(argv[1])) return JS_FALSE;
+        JSValue policy = JS_GetPropertyStr(ctx, argv[1], "policy");
+        if (! JS_IsUndefined(policy)) {
+            String text;
+            bool   ok = ReadStringArgument(ctx, 1, &policy, 0, text);
+            JS_FreeValue(ctx, policy);
+            if (! ok) return JS_FALSE;
+            if (text == "force"_str) call.force = true;
+            else if (text != "queue"_str) return JS_FALSE;
+        }
+        JSValue blend = JS_GetPropertyStr(ctx, argv[1], "blend");
+        if (! JS_IsUndefined(blend)) {
+            double seconds = 0.0;
+            bool   ok      = JS_IsNumber(blend) && JS_ToFloat64(ctx, &seconds, blend) == 0 &&
+                      seconds == seconds && seconds >= 0.0 && seconds < 1.0e9;
+            JS_FreeValue(ctx, blend);
+            if (! ok) return JS_FALSE;
+            call.number = static_cast<float>(seconds);
+        }
+    }
+    return JS_NewBool(ctx, AskAnimationGraph(ctx, value, rstd::move(call)).ok);
+}
+
+JSValue NewJsString(JSContext* ctx, const String& text) {
+    return JS_NewStringLen(ctx, reinterpret_cast<const char*>(text.as_str().as_bytes().as_raw_ptr()),
+                           static_cast<size_t>(text.len().to_primitive()));
+}
+
+JSValue NamedLayerGetTarget(JSContext* ctx, JSValueConst value, int, JSValueConst*) {
+    JsRuntime::AnimationGraphCall call;
+    call.kind = JsRuntime::AnimationGraphCall::Kind::GetTarget;
+    return NewJsString(ctx, AskAnimationGraph(ctx, value, rstd::move(call)).text);
+}
+
+JSValue NamedLayerGetState(JSContext* ctx, JSValueConst value, int, JSValueConst*) {
+    JsRuntime::AnimationGraphCall call;
+    call.kind = JsRuntime::AnimationGraphCall::Kind::GetState;
+    return NewJsString(ctx, AskAnimationGraph(ctx, value, rstd::move(call)).text);
+}
+
+JSValue NamedLayerAvailableTargets(JSContext* ctx, JSValueConst value, int argc, JSValueConst* argv) {
+    JsRuntime::AnimationGraphCall call;
+    call.kind     = JsRuntime::AnimationGraphCall::Kind::AvailableTargets;
+    call.has_name = ReadStringArgument(ctx, argc, argv, 0, call.name);
+    auto    reply = AskAnimationGraph(ctx, value, rstd::move(call));
+    JSValue array = JS_NewArray(ctx);
+    uint32_t at   = 0;
+    for (const auto& name : reply.list) JS_SetPropertyUint32(ctx, array, at++, NewJsString(ctx, name));
+    return array;
+}
+
+JSValue NamedLayerSetBlendParameter(JSContext* ctx, JSValueConst value, int argc, JSValueConst* argv) {
+    JsRuntime::AnimationGraphCall call;
+    call.kind = JsRuntime::AnimationGraphCall::Kind::SetParameter;
+    double number = 0.0;
+    if (! ReadStringArgument(ctx, argc, argv, 0, call.name) || argc < 2 || ! JS_IsNumber(argv[1]) ||
+        JS_ToFloat64(ctx, &number, argv[1]) != 0 || number != number)
+        return JS_FALSE;
+    call.has_name = true;
+    call.number   = static_cast<float>(number);
+    return JS_NewBool(ctx, AskAnimationGraph(ctx, value, rstd::move(call)).ok);
+}
+
+JSValue NamedLayerGetBlendParameter(JSContext* ctx, JSValueConst value, int argc, JSValueConst* argv) {
+    JsRuntime::AnimationGraphCall call;
+    call.kind = JsRuntime::AnimationGraphCall::Kind::GetParameter;
+    if (! ReadStringArgument(ctx, argc, argv, 0, call.name))
+        return JS_ThrowTypeError(ctx, "getBlendParameter needs a parameter name");
+    call.has_name = true;
+    auto reply    = AskAnimationGraph(ctx, value, rstd::move(call));
+    if (! reply.ok) return JS_ThrowTypeError(ctx, "the animation layer doesn't use that blend parameter");
+    return JS_NewFloat64(ctx, reply.number);
+}
+
+JSValue NamedLayerResetBlendParameter(JSContext* ctx, JSValueConst value, int argc, JSValueConst* argv) {
+    JsRuntime::AnimationGraphCall call;
+    call.kind = JsRuntime::AnimationGraphCall::Kind::ResetParameter;
+    if (! ReadStringArgument(ctx, argc, argv, 0, call.name)) return JS_FALSE;
+    call.has_name = true;
+    return JS_NewBool(ctx, AskAnimationGraph(ctx, value, rstd::move(call)).ok);
+}
+
+JSValue NamedLayerResetBlendParameters(JSContext* ctx, JSValueConst value, int, JSValueConst*) {
+    JsRuntime::AnimationGraphCall call;
+    call.kind = JsRuntime::AnimationGraphCall::Kind::ResetParameters;
+    return JS_NewBool(ctx, AskAnimationGraph(ctx, value, rstd::move(call)).ok);
+}
+
+// ---- model layers: root motion ----
+
+JsRuntime::RootMotionReply AskRootMotion(JSContext* ctx, JSValueConst this_val,
+                                         JsRuntime::RootMotionCall call) {
+    auto* host = static_cast<EngineHostState*>(JS_GetContextOpaque(ctx));
+    auto* node = GetLayerNode(this_val);
+    if (node == nullptr || host == nullptr || ! host->root_motion_handler)
+        return JsRuntime::RootMotionReply {};
+    return (*host->root_motion_handler)->operator()(node, rstd::move(call));
+}
+
+JSValue NodeGetRootMotion(JSContext* ctx, JSValueConst this_val) {
+    return JS_NewBool(ctx, AskRootMotion(ctx, this_val, {}).enabled);
+}
+JSValue NodeSetRootMotion(JSContext* ctx, JSValueConst this_val, JSValueConst val) {
+    JsRuntime::RootMotionCall call;
+    call.kind    = JsRuntime::RootMotionCall::Kind::Set;
+    call.enabled = JS_ToBool(ctx, val) != 0;
+    (void)AskRootMotion(ctx, this_val, call);
+    return JS_UNDEFINED;
+}
+JSValue NodeGetRootMotionDeltaTranslation(JSContext* ctx, JSValueConst this_val) {
+    auto reply = AskRootMotion(ctx, this_val, {});
+    return MakeVec3(ctx, reply.translation[usize(0)], reply.translation[usize(1)], reply.translation[usize(2)]);
+}
+JSValue NodeGetRootMotionDeltaYaw(JSContext* ctx, JSValueConst this_val) {
+    return JS_NewFloat64(ctx, AskRootMotion(ctx, this_val, {}).yaw_degrees);
+}
+
 void InitNamedAnimationLayerClass(JSContext* ctx, JSRuntime* rt) {
     if (s_named_animation_layer_class_id == 0) JS_NewClassID(rt, &s_named_animation_layer_class_id);
     JSClassDef def {};
@@ -4052,6 +4199,14 @@ void InitNamedAnimationLayerClass(JSContext* ctx, JSRuntime* rt) {
         JS_CFUNC_DEF("addEndedCallback", 1, NamedLayerAddEndedCallback),
         JS_CFUNC_DEF("getFrame", 0, NamedLayerGetFrame),
         JS_CFUNC_DEF("setFrame", 1, NamedLayerSetFrame),
+        JS_CFUNC_DEF("requestTarget", 2, NamedLayerRequestTarget),
+        JS_CFUNC_DEF("getTarget", 0, NamedLayerGetTarget),
+        JS_CFUNC_DEF("getState", 0, NamedLayerGetState),
+        JS_CFUNC_DEF("getAvailableTargetRequests", 1, NamedLayerAvailableTargets),
+        JS_CFUNC_DEF("setBlendParameter", 2, NamedLayerSetBlendParameter),
+        JS_CFUNC_DEF("getBlendParameter", 1, NamedLayerGetBlendParameter),
+        JS_CFUNC_DEF("resetBlendParameter", 1, NamedLayerResetBlendParameter),
+        JS_CFUNC_DEF("resetBlendParameters", 0, NamedLayerResetBlendParameters),
         JS_CGETSET_DEF("name", NamedLayerGetName, NodeSetIgnore),
         JS_CGETSET_DEF("fps", NamedLayerGetFps, NodeSetIgnore),
         JS_CGETSET_DEF("frameCount", NamedLayerGetFrameCount, NodeSetIgnore),
@@ -4226,6 +4381,9 @@ const JSCFunctionListEntry s_layer_proto_funcs[] = {
     JS_CGETSET_DEF("volume", NodeGetVolume, NodeSetVolume),
     JS_CGETSET_DEF("instance", NodeGetParticleInstance, NodeSetIgnore),
     JS_CGETSET_DEF("perspective", NodeGetPerspective, NodeSetPerspective),
+    JS_CGETSET_DEF("rootmotion", NodeGetRootMotion, NodeSetRootMotion),
+    JS_CGETSET_DEF("rootMotionDeltaTranslation", NodeGetRootMotionDeltaTranslation, NodeSetIgnore),
+    JS_CGETSET_DEF("rootMotionDeltaYaw", NodeGetRootMotionDeltaYaw, NodeSetIgnore),
     JS_CGETSET_DEF("fov", NodeGetFov, NodeSetFov),
     JS_CGETSET_DEF("alignment", NodeGetAlignment, NodeSetAlignment),
     JS_CGETSET_DEF("text", NodeGetText, NodeSetText),
@@ -4825,6 +4983,14 @@ void JsRuntime::SetMediaStatus(const MediaStatus& status) {
     }
     m_impl->host.active_field_script = nullptr;
 });
+}
+
+void JsRuntime::SetAnimationGraphHandler(AnimationGraphHandler handler) {
+    m_impl->host.animation_graph_handler = Some(rstd::move(handler));
+}
+
+void JsRuntime::SetRootMotionHandler(RootMotionHandler handler) {
+    m_impl->host.root_motion_handler = Some(rstd::move(handler));
 }
 
 void JsRuntime::SetAnimationLayerResolvers(AnimationLayerCreator   creator,

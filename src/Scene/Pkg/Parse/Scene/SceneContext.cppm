@@ -36,6 +36,8 @@ struct SceneParseContext;
 struct PuppetLayerRegistry {
     HashMap<SceneNode*, Arc<PuppetLayer>> by_node;
     HashMap<SceneNode*, Arc<PuppetLayer>> fallback_by_node;
+    // the puppet each script animation layer handle belongs to
+    HashMap<const SceneAnimationLayer*, Arc<PuppetLayer>> by_state;
 };
 
 struct SceneShaderEnvironment {

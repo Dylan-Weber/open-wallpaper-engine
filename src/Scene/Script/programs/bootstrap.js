@@ -1750,6 +1750,8 @@ function __wwCreateAnimationStub() {
     return o;
 }
 globalThis.__wwCreateAnimationStub = __wwCreateAnimationStub;
+// IAnimationLayer.requestTarget's policies (scripts/jsclasses/baseclasses.js)
+globalThis.IAnimationLayer = Object.freeze({ REQUEST_POLICY_QUEUE: 'queue', REQUEST_POLICY_FORCE: 'force' });
 globalThis.__wwCreateVideoTextureStub = __wwCreateVideoTextureStub;
 globalThis.thisLayer = __wwCreateNodeStub();
 globalThis.thisObject = globalThis.thisLayer;

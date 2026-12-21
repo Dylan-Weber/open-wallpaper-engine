@@ -377,6 +377,57 @@ public:
         Box<dyn<FnMut<bool(owe::SceneNode*, const owe::SceneAnimationLayer&)>>>;
     void SetAnimationLayerResolvers(AnimationLayerCreator   creator,
                                     AnimationLayerDestroyer destroyer);
+    // The state machine and blend parameter calls of IAnimationLayer (requestTarget, getTarget,
+    // getState, getAvailableTargetRequests, set/get/resetBlendParameter(s)). The handler answers for
+    // the layer: `ok` is the call's boolean (a request taken, a parameter the layer uses), `text`
+    // the target or state, `list` the targets, `number` a parameter's value. Without a handler every
+    // call answers false or empty, as a layer with no state machine does.
+    struct AnimationGraphCall {
+        enum class Kind
+        {
+            RequestTarget,
+            GetTarget,
+            GetState,
+            AvailableTargets,
+            SetParameter,
+            GetParameter,
+            ResetParameter,
+            ResetParameters
+        };
+        Kind   kind { Kind::GetState };
+        String name;
+        bool   has_name { false };
+        float  number { 0.0f }; // the blend of a request (-1: the transitions' own), a parameter's value
+        bool   force { false }; // the request's policy
+    };
+    struct AnimationGraphReply {
+        bool        ok { false };
+        float       number { 0.0f };
+        String      text;
+        Vec<String> list;
+    };
+    using AnimationGraphHandler =
+        Box<dyn<FnMut<AnimationGraphReply(const owe::SceneAnimationLayer&, AnimationGraphCall)>>>;
+    void SetAnimationGraphHandler(AnimationGraphHandler handler);
+
+    // A model layer's `rootmotion` switch and the root motion of the last frame.
+    struct RootMotionCall {
+        enum class Kind
+        {
+            Get,
+            Set
+        };
+        Kind kind { Kind::Get };
+        bool enabled { true };
+    };
+    struct RootMotionReply {
+        bool            enabled { true };
+        array<float, 3> translation {};
+        float           yaw_degrees { 0.0f };
+    };
+    using RootMotionHandler = Box<dyn<FnMut<RootMotionReply(owe::SceneNode*, RootMotionCall)>>>;
+    void SetRootMotionHandler(RootMotionHandler handler);
+
     using BonePhysicsHandler = Box<dyn<FnMut<void(owe::SceneNode*, const BonePhysicsRequest&)>>>;
     void SetBonePhysicsHandler(BonePhysicsHandler handler);
 
