@@ -592,7 +592,7 @@ TEST(LightUniformSource, PublishesWorldDirectionAndType) {
 
     // the newer kind of light's color is Lighting V1's (the old arrays have the old kind's only)
     auto color = scene_test::Capture(frame, source, owe::LightUniformOutput::LightingV1ColorRadius);
-    ASSERT_EQ(color.size(), usize(32));
+    ASSERT_EQ(color.size(), usize(128));
     EXPECT_FLOAT_EQ(color[usize()], 0.5f);
     EXPECT_FLOAT_EQ(color[usize(1)], 1.0f);
     EXPECT_FLOAT_EQ(color[usize(2)], 2.0f);
@@ -658,7 +658,7 @@ TEST(LightUniformSource, ATubeLightTakesTheTubeCount) {
     owe::SceneFrame         frame;
 
     auto color = scene_test::Capture(frame, source, owe::LightUniformOutput::LightingV1ColorRadius);
-    ASSERT_EQ(color.size(), usize(32));
+    ASSERT_EQ(color.size(), usize(128));
     EXPECT_FLOAT_EQ(color[usize()], 2.0f);
 }
 
@@ -732,7 +732,7 @@ TEST(LightUniformSource, LightConfigCountsEachKind) {
     auto old  = scene_test::Capture(frame, counted, owe::LightUniformOutput::ColorRadius);
     // Lighting V1's own slots: the one point light (the hidden one took no slot), then the spot
     // light; the second point light and the old kind take none
-    ASSERT_EQ(v1.size(), usize(32));
+    ASSERT_EQ(v1.size(), usize(128));
     EXPECT_FLOAT_EQ(v1[usize(0)], 1.0f);
     EXPECT_FLOAT_EQ(v1[usize(4)], 1.0f);
     EXPECT_FLOAT_EQ(v1[usize(8)], 0.0f);
@@ -881,9 +881,9 @@ TEST(ShadowUniformSource, HiddenLightsLeaveTheirSlotsToTheOthers) {
 
     owe::SceneFrame frame;
     auto slots = scene_test::Capture(frame, source, owe::ShadowUniformOutput::LightViews);
-    ASSERT_EQ(slots.size(), usize(8));
+    ASSERT_EQ(slots.size(), usize(32));
     EXPECT_FLOAT_EQ(slots[usize()], 0.0f);
-    for (usize slot { 1 }; slot < usize(8); ++slot)
+    for (usize slot { 1 }; slot < usize(32); ++slot)
         EXPECT_FLOAT_EQ(slots[slot], -1.0f) << "slot " << slot.to_primitive();
 }
 
@@ -915,10 +915,10 @@ TEST(ShadowUniformSource, EachShadowedLightHasItsViews) {
 
     owe::SceneFrame frame;
     auto slots = scene_test::Capture(frame, source, owe::ShadowUniformOutput::LightViews);
-    ASSERT_EQ(slots.size(), usize(8));
+    ASSERT_EQ(slots.size(), usize(32));
     EXPECT_FLOAT_EQ(slots[usize()], -1.0f);
     EXPECT_FLOAT_EQ(slots[usize(1)], 2.0f);
-    for (usize slot { 2 }; slot < usize(8); ++slot) EXPECT_FLOAT_EQ(slots[slot], -1.0f);
+    for (usize slot { 2 }; slot < usize(32); ++slot) EXPECT_FLOAT_EQ(slots[slot], -1.0f);
 
     auto cascades =
         scene_test::Capture(frame, source, owe::ShadowUniformOutput::ViewProjectionMatrices);
@@ -1083,7 +1083,7 @@ TEST(ShadowUniformSource, PointLightSeesSixFacesFromItsSizeToRadius) {
         const float nearz = 0.2f, farz = 10.0f;
         auto        projections =
             scene_test::Capture(frame, source, owe::ShadowUniformOutput::PointProjections);
-        ASSERT_EQ(projections.size(), usize(32));
+        ASSERT_EQ(projections.size(), usize(128));
         EXPECT_NEAR(projections[usize()], nearz / (farz - nearz), 1e-6f);
         EXPECT_NEAR(projections[usize(1)], nearz * farz / (farz - nearz), 1e-6f);
         EXPECT_FLOAT_EQ(projections[usize(2)], -1.0f);
@@ -1388,20 +1388,20 @@ TEST(LightUniformSource, LightingV1LightsEveryLightTheConfigCounts) {
 
     auto types =
         scene_test::Capture(frame, source, owe::LightUniformOutput::LightingV1DirectionType);
-    ASSERT_EQ(types.size(), usize(32));
+    ASSERT_EQ(types.size(), usize(128));
     for (usize slot {}; slot < usize(4); ++slot)
         EXPECT_FLOAT_EQ(types[slot * usize(4) + usize(3)], 0.0f) << "slot " << slot.to_primitive();
     EXPECT_FLOAT_EQ(types[usize(19)], 2.0f);
-    for (usize slot { 5 }; slot < usize(8); ++slot)
+    for (usize slot { 5 }; slot < usize(32); ++slot)
         EXPECT_FLOAT_EQ(types[slot * usize(4) + usize(3)], -1.0f) << "slot " << slot.to_primitive();
 
     auto color = scene_test::Capture(frame, source, owe::LightUniformOutput::LightingV1ColorRadius);
-    ASSERT_EQ(color.size(), usize(32));
+    ASSERT_EQ(color.size(), usize(128));
     EXPECT_FLOAT_EQ(color[usize(16)], 2.0f);
     EXPECT_FLOAT_EQ(color[usize(17)], 1.0f);
     EXPECT_FLOAT_EQ(color[usize(18)], 0.5f);
     auto position = scene_test::Capture(frame, source, owe::LightUniformOutput::LightingV1Position);
-    ASSERT_EQ(position.size(), usize(24));
+    ASSERT_EQ(position.size(), usize(96));
 }
 
 // A light the config has no more of its kind for takes no slot: the next light that fits takes it.
@@ -1415,11 +1415,73 @@ TEST(LightUniformSource, LightingV1SlotsSkipLightsBeyondTheirKindsCount) {
 
     auto types =
         scene_test::Capture(frame, source, owe::LightUniformOutput::LightingV1DirectionType);
-    ASSERT_EQ(types.size(), usize(32));
+    ASSERT_EQ(types.size(), usize(128));
     EXPECT_FLOAT_EQ(types[usize(3)], 0.0f);
     EXPECT_FLOAT_EQ(types[usize(7)], 0.0f);
     EXPECT_FLOAT_EQ(types[usize(11)], 2.0f);
     EXPECT_FLOAT_EQ(types[usize(15)], -1.0f);
+}
+
+// Wallpaper Engine 2.9 lights through one clustered light buffer that holds every light of the
+// scene (32 at most on the OpenGL path, 256 on DirectX): twelve point lights and a sun, more than the
+// eight slots of the older Lighting V1, all light, in the scene's order.
+TEST(LightUniformSource, LightingV1LightsMoreLightsThanTheOldEightSlots) {
+    PointsThenSun        scene(12);
+    owe::LightKindLimits limits;
+    limits.point       = u32(0xffffffffu);
+    limits.directional = u32(1);
+    owe::LightUniformSource source(scene.refs(), Some(limits));
+    owe::SceneFrame         frame;
+
+    auto types =
+        scene_test::Capture(frame, source, owe::LightUniformOutput::LightingV1DirectionType);
+    ASSERT_EQ(types.size(), usize(128));
+    for (usize slot {}; slot < usize(12); ++slot)
+        EXPECT_FLOAT_EQ(types[slot * usize(4) + usize(3)], 0.0f) << "slot " << slot.to_primitive();
+    // the sun is the thirteenth light
+    EXPECT_FLOAT_EQ(types[usize(12) * usize(4) + usize(3)], 2.0f);
+    for (usize slot { 13 }; slot < usize(32); ++slot)
+        EXPECT_FLOAT_EQ(types[slot * usize(4) + usize(3)], -1.0f) << "slot " << slot.to_primitive();
+
+    auto color = scene_test::Capture(frame, source, owe::LightUniformOutput::LightingV1ColorRadius);
+    ASSERT_EQ(color.size(), usize(128));
+    // the twelfth point light (blue) and the sun's color times its intensity
+    EXPECT_FLOAT_EQ(color[usize(11) * usize(4) + usize(2)], 1.0f);
+    EXPECT_FLOAT_EQ(color[usize(12) * usize(4)], 2.0f);
+    EXPECT_FLOAT_EQ(color[usize(12) * usize(4) + usize(1)], 1.0f);
+    auto position = scene_test::Capture(frame, source, owe::LightUniformOutput::LightingV1Position);
+    ASSERT_EQ(position.size(), usize(96));
+}
+
+// More lights than the slots take the first ones, in the scene's order.
+TEST(LightUniformSource, LightingV1TakesTheFirstThirtyTwoLights) {
+    PointsThenSun        scene(40);
+    owe::LightKindLimits limits;
+    limits.point       = u32(0xffffffffu);
+    limits.directional = u32(1);
+    owe::LightUniformSource source(scene.refs(), Some(limits));
+    owe::SceneFrame         frame;
+    auto types =
+        scene_test::Capture(frame, source, owe::LightUniformOutput::LightingV1DirectionType);
+    ASSERT_EQ(types.size(), usize(128));
+    for (usize slot {}; slot < usize(32); ++slot)
+        EXPECT_FLOAT_EQ(types[slot * usize(4) + usize(3)], 0.0f) << "slot " << slot.to_primitive();
+}
+
+// Wallpaper Engine 2.9 reads only the directional counts of a scene's light config (as combos
+// LIGHTS_DIRECTIONAL, at most 15, and LIGHTS_DIRECTIONAL_SHADOW): its point, spot and tube lights are all
+// in the clustered light buffer, whatever the config counts, even none (FUN_140179ea0, FUN_1401c7ba0).
+TEST(LightUniformSource, OnlyTheDirectionalCountLimitsTheLightsOfTheClusteredBuffer) {
+    owe::LightKindLimits config;
+    config.point       = u32(1);
+    config.directional = u32(2);
+    auto limits        = owe::ClusteredLightLimits(config);
+    EXPECT_EQ(limits.point, u32(0xffffffffu));
+    EXPECT_EQ(limits.spot, u32(0xffffffffu));
+    EXPECT_EQ(limits.tube, u32(0xffffffffu));
+    EXPECT_EQ(limits.directional, u32(2));
+    config.directional = u32(40);
+    EXPECT_EQ(owe::ClusteredLightLimits(config).directional, u32(15));
 }
 
 // A light's shadow views sit in the slot it takes in the newer interface: the sun after four point
@@ -1442,8 +1504,8 @@ TEST(ShadowUniformSource, ALightsViewsFollowItsLightingV1Slot) {
 
     owe::SceneFrame frame;
     auto slots = scene_test::Capture(frame, source, owe::ShadowUniformOutput::LightViews);
-    ASSERT_EQ(slots.size(), usize(8));
-    for (usize slot {}; slot < usize(8); ++slot)
+    ASSERT_EQ(slots.size(), usize(32));
+    for (usize slot {}; slot < usize(32); ++slot)
         EXPECT_FLOAT_EQ(slots[slot], slot == usize(4) ? 0.0f : -1.0f)
             << "slot " << slot.to_primitive();
 }
