@@ -1,6 +1,7 @@
 module;
 
 #include <rstd/macro.hpp>
+#include <algorithm>
 #include <cstdlib>
 
 module wescene.scene;
@@ -3476,6 +3477,71 @@ void Scene::EnableDepthResolve() {
                              .bind = { .enable = true, .screen = true },
                              .copy_depth = true,
                          });
+}
+
+void Scene::EnableVolumetrics(rstd::uint8_t quality) {
+    if (m_volumetrics_enabled) return;
+    auto primary = RenderTargetMut(SpecTex_Default);
+    if (primary.is_none()) return;
+    m_volumetrics_enabled = true;
+    (**primary).copy_depth = true;  // its depth is a copy source
+    const i32 width       = (**primary).width;
+    const i32 height      = (**primary).height;
+    // the light buffers: an eighth of the screen at low and medium, a quarter at high and ultra
+    const int divisor = quality > 2 ? 4 : 8;
+    const int buffer_w = std::max(1, width.to_primitive() / divisor);
+    const int buffer_h = std::max(1, height.to_primitive() / divisor);
+
+    // the scene's depth as drawn, copied for the passes to sample
+    RegisterRenderTarget("_rt_volumetricsBack"_Str,
+                         SceneRenderTarget {
+                             .width  = width,
+                             .height = height,
+                             .kind   = SceneRenderTargetKind::DepthSampled,
+                             .sample =
+                                 TextureSample {
+                                     .wrapS     = TextureWrap::CLAMP_TO_EDGE,
+                                     .wrapT     = TextureWrap::CLAMP_TO_EDGE,
+                                     .magFilter = TextureFilter::NEAREST,
+                                     .minFilter = TextureFilter::NEAREST,
+                                 },
+                             .bind       = { .enable = true, .screen = true },
+                             .copy_depth = true,
+                         });
+    // low, medium and ultra blur (the second buffer holds the first pass's result); high does not
+    const bool blurs = quality != 3;
+    for (auto name : { "_rt_volumetricsLightBuffer"_str, "_rt_volumetricsLightBufferB"_str }) {
+        if (! blurs && name == "_rt_volumetricsLightBufferB"_str) continue;
+        RegisterRenderTarget(rstd::into(name),
+                             SceneRenderTarget {
+                                 .width  = i32(buffer_w),
+                                 .height = i32(buffer_h),
+                                 .sample =
+                                     TextureSample {
+                                         .wrapS     = TextureWrap::CLAMP_TO_EDGE,
+                                         .wrapT     = TextureWrap::CLAMP_TO_EDGE,
+                                         .magFilter = TextureFilter::LINEAR,
+                                         .minFilter = TextureFilter::LINEAR,
+                                     },
+                                 .bind         = { .enable = true,
+                                                   .screen = true,
+                                                   .scale  = 1.0f / static_cast<float>(divisor) },
+                                 .color_format = TextureFormat::RGBA16F,
+                             });
+    }
+}
+
+// the passes are a post-process of the scene (so the resource index has their draws), named
+// "__volumetrics", which the render graph draws right after the scene's draws
+void Scene::SetVolumetricsProcess(Box<ScenePostProcess> process) {
+    (void)RegisterPostProcess(rstd::move(process));
+}
+
+auto Scene::VolumetricsProcess() const -> Option<ref<ScenePostProcess>> {
+    for (const auto& process : m_post_processes)
+        if (process->name.as_str() == "__volumetrics"_str)
+            return Some(ref<ScenePostProcess>::from_raw_parts(rstd::addressof(*process)));
+    return None();
 }
 
 String Scene::EnsureLinkRenderTarget(WallpaperLayerId source_layer, const SceneNode& source_node) {

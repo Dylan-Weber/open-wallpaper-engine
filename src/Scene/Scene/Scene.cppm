@@ -383,6 +383,8 @@ struct SceneRenderTarget {
     // The scene depth is copied into `_rt_FullDepthBuffer` (soft blending): the default target's depth is
     // a copy source, the depth-sampled target its destination.
     bool copy_depth { false };
+    // A colour target's format (RGBA8 unless a pass needs floats: the ambient occlusion's depth).
+    TextureFormat color_format { TextureFormat::RGBA8 };
 
     vrento::resource::TextureResourceRef resource, msaa_resource, depth_resource;
     auto request(ref<str>                             name,
@@ -396,7 +398,7 @@ struct SceneRenderTarget {
             .height     = PhysicalHeight(),
             .usage      = depth ? vrento::resource::TextureUsage::DepthAttachment
                                 : vrento::resource::TextureUsage::Color,
-            .format     = depth ? TextureFormat::D32F : TextureFormat::RGBA8,
+            .format     = depth ? TextureFormat::D32F : color_format,
             .sample     = sample,
             .mip_levels = type == vrento::resource::TextureRequestKind::DepthAttachment
                               ? u32(1)
@@ -446,6 +448,7 @@ struct SceneRenderTarget {
                  .preserve_on_write      = preserve_on_write,
                  .blend_alpha_write      = blend_alpha_write,
                  .copy_depth             = copy_depth,
+                 .color_format           = color_format,
                  .resource               = resource.clone(),
                  .msaa_resource          = msaa_resource.clone(),
                  .depth_resource         = depth_resource.clone() };
@@ -3324,6 +3327,14 @@ public:
     void EnablePlanarReflection();
     // Registers `_rt_FullDepthBuffer`, the copy of the scene depth that soft-blended materials sample.
     void EnableDepthResolve();
+    // Wallpaper Engine 2.9's directional light volumetrics: registers `_rt_volumetricsBack` (a
+    // sampleable copy of the scene depth) and the light buffers (an eighth of the screen's size at
+    // the "volumetrics" setting's low and medium, a quarter above; the second only where a blur
+    // needs it). The passes come from SetVolumetricsProcess, and are drawn after the scene.
+    void EnableVolumetrics(rstd::uint8_t quality);
+    bool VolumetricsEnabled() const { return m_volumetrics_enabled; }
+    void SetVolumetricsProcess(Box<ScenePostProcess> process);
+    auto VolumetricsProcess() const -> Option<ref<ScenePostProcess>>;
     bool PlanarReflectionEnabled() const { return m_planar_reflection_enabled; }
     // The texture the cookie spot lights project (`_alias_lightCookie`): one for all of them.
     auto LightCookieTexture() const -> Option<ref<str>> {
@@ -3705,6 +3716,7 @@ private:
     SceneResourceIndex                           m_resource_index;
     bool                                         m_render_graph_dirty { false };
     bool                                         m_planar_reflection_enabled { false };
+    bool                                         m_volumetrics_enabled { false };
     Option<String>                               m_light_cookie_texture;
     bool                                         m_transparent_sorting { false };
     HashMap<i32, String>                         m_render_group_cameras;

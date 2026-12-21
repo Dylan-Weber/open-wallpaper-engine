@@ -386,6 +386,9 @@ void ParseLightObj(SceneParseContext& context, wpscene::LightObject& light_obj) 
     desc.cascade_distances[2] = light_obj.cascadedistance2;
     desc.cast_shadow          = light_obj.castshadow;
     desc.cast_volumetrics     = light_obj.castvolumetrics;
+    desc.volumetrics_density    = light_obj.density;
+    desc.volumetrics_scattering = light_obj.volumetricsscattering;
+    desc.volumetrics_distance   = light_obj.distance;
     if (auto view = context.layer_resources->shadow_views.get(light_obj.id); view.is_some())
         desc.shadow_view = **view;
 

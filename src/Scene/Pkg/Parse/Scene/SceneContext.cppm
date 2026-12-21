@@ -46,6 +46,9 @@ struct SceneShaderEnvironment {
     // some light casts a shadow map, and models cast their shadows into it
     bool          shadow_mapping { false };
     ShadowQuality shadow_quality { ShadowQuality::Medium };
+    // Wallpaper Engine 2.9's "volumetrics" setting: 0 disabled, 1 low, 2 medium (the default), 3 high,
+    // 4 ultra
+    rstd::uint8_t volumetrics { 2 };
     // The scene's light config: how many lights of each kind the newer light interface gets.
     u32 point_lights {};
     u32 spot_lights {};
@@ -409,6 +412,7 @@ void ProcessObjects(SceneParseContext&, mut_ref<SceneObjectVar[]>, wavsen::audio
                     ProcessOpts opts = {}, SceneLoadBenchRecorderView load_bench = {});
 
 void FinalizeScene(SceneParseContext&);
+void BuildVolumetricsPasses(SceneParseContext&, fs::VFS&);
 void BuildBloomPostProcess(SceneParseContext&, fs::VFS&, const wpscene::SceneGeneral&);
 
 } // namespace owe

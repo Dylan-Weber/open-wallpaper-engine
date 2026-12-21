@@ -52,8 +52,11 @@ public:
     float attenuation { 0.0f };      // PKGV0023+
     // Without one, Wallpaper Engine's light falls off as (1 - distance / radius) squared.
     float exponent { 2.0f };            // PKGV0021+
-    float density { 1.0f };             // PKGV0021+
+    float density { 2.0f };             // PKGV0021+
     float volumetricsexponent { 1.0f }; // PKGV0021+
+    // 2.9: how much of a directional light scatters toward the eye, and how far its ray is lit
+    float volumetricsscattering { 0.5f };
+    float distance { 100.0f };
     float lightsourcesize { 0.0f };     // PKGV0022+
     // A spot light's usecookie projects the cookie texture over its cone.
     bool   usecookie { false };

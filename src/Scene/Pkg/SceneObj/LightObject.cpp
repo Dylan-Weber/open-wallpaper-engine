@@ -36,6 +36,8 @@ bool LightObject::FromJson(const owe::Json& json, fs::VFS&, SceneVersion /*v*/) 
     owe::GetJsonValue(json, "exponent"_str, exponent, false);
     owe::GetJsonValue(json, "density"_str, density, false);
     owe::GetJsonValue(json, "volumetricsexponent"_str, volumetricsexponent, false);
+    owe::GetJsonValue(json, "volumetricsscattering"_str, volumetricsscattering, false);
+    owe::GetJsonValue(json, "distance"_str, distance, false);
     owe::GetJsonValue(json, "lightsourcesize"_str, lightsourcesize, false);
     owe::GetJsonValue(json, "usecookie"_str, usecookie, false);
     owe::GetJsonValue(json, "cookie"_str, cookie, false);

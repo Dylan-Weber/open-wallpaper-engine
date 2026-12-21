@@ -805,6 +805,115 @@ TEST(SceneRenderGraph, SoftBlendedDrawReadsACopyOfTheSceneDepth) {
     EXPECT_EQ(none.copies_of_depth, usize());
 }
 
+// Wallpaper Engine 2.9's directional light volumetrics are drawn after the scene: a copy of the
+// default target's depth as `_rt_volumetricsBack` (once the scene has drawn into it), the light's
+// pass into the light buffer (which reads that copy), then the combine pass over the frame. A scene
+// without the pass chain makes no copy.
+TEST(SceneRenderGraph, VolumetricsPassesFollowTheSceneAndReadItsDepth) {
+    auto build = [](bool volumetrics) {
+        owe::Scene scene;
+        scene.RegisterRenderTarget(
+            String::make("_rt_default"_str),
+            owe::SceneRenderTarget { .width = i32(64), .height = i32(64), .withDepth = true });
+        auto camera =
+            Arc<owe::SceneCamera>::make(owe::SceneCamera::MakePerspective(1.0, 0.1, 100.0, 50.0));
+        camera->SetLookAt({ 0.0, 0.0, 10.0 }, { 0.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0 });
+        camera->Update();
+        scene.RegisterCamera(String::make("global_perspective"_str), camera.clone());
+        (void)scene.SetActiveCamera("global_perspective"_str);
+
+        auto wall = Arc<owe::SceneNode>::make();
+        wall->SetTranslate({ 0.0f, 0.0f, -3.0f });
+        wall->SetDrawsAsModel(true);
+        auto mesh     = Arc<owe::SceneMesh>::make();
+        auto material = GraphMaterial();
+        material.name = String::make("wall"_str);
+        auto pipeline        = material.Pipeline();
+        pipeline.depth_test  = true;
+        pipeline.depth_write = true;
+        pipeline.blend_mode  = owe::BlendMode::Disable;
+        material.SetPipeline(pipeline);
+        mesh->AddMaterial(rstd::move(material));
+        mesh->Submeshes().push(owe::SceneMesh::Submesh {});
+        wall->AddMesh(rstd::move(mesh));
+        scene.RootMut()->AppendChild(wall.clone());
+
+        if (volumetrics) {
+            scene.EnableVolumetrics(2);
+            auto process  = Box<owe::ScenePostProcess>::make();
+            process->name = String::make("__volumetrics"_str);
+            auto add      = [&](ref<str> name, ref<str> input, ref<str> output) {
+                auto node = Arc<owe::SceneNode>::make();
+                auto mesh = Arc<owe::SceneMesh>::make();
+                auto material = GraphMaterial(usize(1));
+                material.name = String::make(name);
+                material.textures.push(String::make(input));
+                auto pipeline        = material.Pipeline();
+                pipeline.depth_test  = false;
+                pipeline.depth_write = false;
+                pipeline.blend_mode  = owe::BlendMode::Additive;
+                material.SetPipeline(pipeline);
+                mesh->AddMaterial(rstd::move(material));
+                mesh->Submeshes().push(owe::SceneMesh::Submesh {});
+                node->AddMesh(rstd::move(mesh));
+                process->steps.push(owe::ScenePostProcessStep::Pass(owe::ScenePostProcessPass {
+                    .node = rstd::move(node), .output = String::make(output) }));
+            };
+            add("volumetrics-light"_str, "_rt_volumetricsBack"_str, "_rt_volumetricsLightBuffer"_str);
+            add("volumetrics-combine"_str, "_rt_volumetricsLightBuffer"_str, "_rt_default"_str);
+            scene.SetVolumetricsProcess(rstd::move(process));
+        }
+
+        auto snapshot = owe::ExtractRenderSceneSnapshot(scene);
+        auto graph    = owe::BuildSceneRenderState(scene, snapshot);
+        EXPECT_TRUE(graph.is_ok());
+        EXPECT_TRUE(graph->graph.compile().is_ok());
+        auto plan = graph->textures.resourcePlan(graph->graph).unwrap();
+
+        struct Result {
+            usize copies {};
+            bool  wall_before_copy {}, copy_before_light {}, light_before_combine {},
+                light_reads_copy {};
+        } result;
+        bool wall_seen {}, copy_seen {}, light_seen {};
+        for (auto handle : graph->graph.inspect().order) {
+            auto& state = graph->graph.passes()[usize(handle)];
+            if (state.name == "wall"_str) wall_seen = true;
+            if (state.name == "copy"_str) {
+                ++result.copies;
+                if (wall_seen) {
+                    copy_seen               = true;
+                    result.wall_before_copy = true;
+                }
+                continue;
+            }
+            if (state.name == "volumetrics-light"_str) {
+                light_seen              = true;
+                result.copy_before_light = copy_seen;
+                auto pass                = graph->draw(state.id);
+                if (! pass.is_some()) continue;
+                for (auto use : (*pass)->resourceUses().textures)
+                    for (const auto& entry : plan.textures)
+                        if (entry.handle == use && entry.request().name == "_rt_volumetricsBack"_str)
+                            result.light_reads_copy = true;
+            }
+            if (state.name == "volumetrics-combine"_str) result.light_before_combine = light_seen;
+        }
+        return result;
+    };
+
+    auto with = build(true);
+    EXPECT_EQ(with.copies, usize(1));
+    EXPECT_TRUE(with.wall_before_copy);
+    EXPECT_TRUE(with.copy_before_light);
+    EXPECT_TRUE(with.light_reads_copy);
+    EXPECT_TRUE(with.light_before_combine);
+
+    // without the pass chain nothing is copied
+    auto without = build(false);
+    EXPECT_EQ(without.copies, usize());
+}
+
 // The shadow maps of lights that do not light now are not drawn (Ocarina of Time's torches sit in
 // a layer a script hides: two six-face maps, half of all its draws); showing the light brings them
 // back, and the atlas always keeps a writer.

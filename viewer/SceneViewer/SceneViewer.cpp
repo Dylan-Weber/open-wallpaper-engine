@@ -269,6 +269,17 @@ int main(int argc, char** argv) {
             quality != "ultra"_str)
             eprintln("--shadow-quality: '{}' isn't low, medium, high or ultra; medium", quality);
     }
+    {
+        const auto level   = args.volumetrics.as_str();
+        config.volumetrics = level == "disabled"_str ? rstd::uint8_t(0)
+                             : level == "low"_str    ? rstd::uint8_t(1)
+                             : level == "high"_str   ? rstd::uint8_t(3)
+                             : level == "ultra"_str  ? rstd::uint8_t(4)
+                                                     : rstd::uint8_t(2);
+        if (level != "disabled"_str && level != "low"_str && level != "medium"_str &&
+            level != "high"_str && level != "ultra"_str)
+            eprintln("--volumetrics: '{}' isn't disabled, low, medium, high or ultra; medium", level);
+    }
     if (args.script_start.is_some()) config.script_start = args.script_start->to_primitive();
     if (args.camera_path_delay.is_some())
         config.camera_path_delay = args.camera_path_delay->to_primitive();

@@ -1423,6 +1423,7 @@ void SceneRuntimeController::loadScene() {
             .max_geometry_total_output_components = u32(m_render_capabilities->max_geometry_total_output_components),
         },
         .shadow_quality = m_config.shadow_quality,
+        .volumetrics = m_config.volumetrics,
         .load_bench = loadBenchView(),
         .sound_unmount = Some(SceneSoundUnmountCallback::make(
             [tx = sender()](wavsen::audio::SoundStreamId id) {

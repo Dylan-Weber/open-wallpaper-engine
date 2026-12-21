@@ -4307,3 +4307,144 @@ TEST(SceneParticleParsing, SoftBlendingBindsTheFullDepthBuffer) {
     EXPECT_FALSE(bound(*plain.scene));
     EXPECT_TRUE(plain.scene->RenderTarget("_rt_FullDepthBuffer"_str).is_none());
 }
+
+// Wallpaper Engine 2.9's directional light volumetrics: the "volumetrics" setting (disabled, low, medium,
+// high, ultra; medium by default) and a directional light that casts volumetrics (castvolumetrics) of a
+// perspective scene give the scene a pass chain: volumetricsdirectional.json per light into the
+// `_rt_volumetricsLightBuffer` (an eighth of the screen's size at low and medium, a quarter at high and
+// ultra), a blur (a horizontal and a vertical one at low and medium, one depth-aware one at ultra, none
+// at high) and volumetricscombine.json over the frame. A scene whose lights do not ask has none of it.
+TEST(SceneVolumetricsParsing, PassChainNeedsTheSettingAndADirectionalLightThatCastsVolumetrics) {
+    struct Case {
+        const char* label;
+        int         setting;
+        const char* lights;
+        // the passes' outputs, in order
+        std::vector<std::string> outputs;
+        int                      divisor;
+        bool                     depth_aware_combine;
+    };
+    const char* const one_light =
+        R"({"id": 1, "name": "Sun", "light": "directional", "castvolumetrics": true, "origin": "0 5 5",
+            "angles": "45 0 0", "color": "1 0.5 0.25", "intensity": 3.0, "radius": 1000.0,
+            "density": 1.5, "volumetricsscattering": 0.25, "volumetricsexponent": 1.0, "distance": 80.0})";
+    const char* const two_lights =
+        R"({"id": 1, "name": "Sun", "light": "directional", "castvolumetrics": true, "origin": "0 5 5",
+            "angles": "45 0 0", "color": "1 0.5 0.25", "intensity": 3.0, "radius": 1000.0,
+            "density": 1.5, "volumetricsscattering": 0.25, "volumetricsexponent": 1.0, "distance": 80.0},
+           {"id": 2, "name": "Moon", "light": "ldirectional", "castvolumetrics": true, "origin": "0 5 5",
+            "angles": "30 90 0", "color": "0.2 0.2 1", "intensity": 1.0, "radius": 1000.0})";
+    const char* const quiet =
+        R"({"id": 1, "name": "Sun", "light": "directional", "castvolumetrics": false, "origin": "0 5 5",
+            "angles": "45 0 0", "color": "1 1 1", "intensity": 1.0, "radius": 1000.0})";
+    const char* const point =
+        R"({"id": 1, "name": "Lamp", "light": "lpoint", "castvolumetrics": true, "origin": "0 5 5",
+            "angles": "0 0 0", "color": "1 1 1", "intensity": 1.0, "radius": 100.0})";
+    const std::string light = "_rt_volumetricsLightBuffer", back = "_rt_default";
+    const std::string b = "_rt_volumetricsLightBufferB";
+    const Case        cases[] = {
+        { "medium", 2, one_light, { light, b, light, back }, 8, true },
+        { "low", 1, one_light, { light, b, light, back }, 8, false },
+        { "high", 3, one_light, { light, back }, 4, true },
+        { "ultra", 4, one_light, { light, b, back }, 4, true },
+        { "two lights", 2, two_lights, { light, light, b, light, back }, 8, true },
+        { "disabled", 0, one_light, {}, 8, true },
+        { "light does not cast volumetrics", 2, quiet, {}, 8, true },
+        { "point lights are not directional", 2, point, {}, 8, true },
+    };
+    for (const auto& c : cases) {
+        auto json = std::string(R"JSON({
+            "camera": {"center": "0 0 0", "eye": "0 0 5", "up": "0 1 0"},
+            "general": {"orthogonalprojection": null, "fov": 50, "nearz": 0.1, "farz": 100},
+            "objects": [)JSON") + c.lights + "]}";
+        auto document = owe::wpscene::ParseSceneDocumentJson(rstd::cppstd::as_str(json).unwrap(),
+                                                             owe::wpscene::kSceneVersionUnknown);
+        ASSERT_TRUE(document.is_some()) << c.label;
+        auto assets = owe::fs::make_physical_fs(
+            owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+        ASSERT_TRUE(assets.is_ok());
+        owe::fs::VFS vfs;
+        ASSERT_TRUE(vfs.mount("/assets"_str, std::move(assets).unwrap_unchecked()).is_ok());
+        wavsen::audio::SoundManager sound_manager;
+        owe::SceneParser            parser;
+        auto                        parsed = parser.Parse(
+            "volumetrics-parse"_str,
+            rstd::ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+            rstd::mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+            rstd::mut_ref<wavsen::audio::SoundManager>::from_raw_parts(
+                rstd::addressof(sound_manager)),
+            owe::SceneParseOptions { .volumetrics = static_cast<rstd::uint8_t>(c.setting) });
+        ASSERT_TRUE(parsed.is_ok()) << c.label;
+        auto scene   = rstd::move(parsed).unwrap();
+        auto process = scene.scene->VolumetricsProcess();
+        const bool expected = ! c.outputs.empty();
+        ASSERT_EQ(process.is_some(), expected) << c.label;
+        for (auto name : { "_rt_volumetricsBack"_str, "_rt_volumetricsLightBuffer"_str })
+            EXPECT_EQ(scene.scene->RenderTarget(name).is_some(), expected) << c.label;
+        if (! expected) continue;
+
+        // the buffers are an eighth (low, medium) or a quarter (high, ultra) of the screen, in floats
+        auto screen = scene.scene->RenderTarget("_rt_default"_str);
+        auto buffer = scene.scene->RenderTarget("_rt_volumetricsLightBuffer"_str);
+        ASSERT_TRUE(screen.is_some());
+        EXPECT_EQ((**buffer).width, rstd::i32(std::max(1, int((**screen).width.to_primitive()) / c.divisor)))
+            << c.label;
+        EXPECT_EQ((**buffer).height, rstd::i32(std::max(1, int((**screen).height.to_primitive()) / c.divisor)))
+            << c.label;
+        EXPECT_EQ((**buffer).color_format, owe::TextureFormat::RGBA16F) << c.label;
+        EXPECT_EQ((**scene.scene->RenderTarget("_rt_volumetricsBack"_str)).width, (**screen).width) << c.label;
+
+        const auto& steps = (**process).steps;
+        ASSERT_EQ(steps.len(), rstd::usize(c.outputs.size())) << c.label;
+        for (std::size_t index = 0; index < c.outputs.size(); ++index) {
+            ASSERT_TRUE(steps[rstd::usize(index)].is_Pass()) << c.label;
+            EXPECT_EQ(steps[rstd::usize(index)].as_Pass().value.output.as_str(),
+                      rstd::cppstd::as_str(c.outputs[index]).unwrap())
+                << c.label << " step " << index;
+        }
+        const auto combos_of = [](const owe::ScenePostProcessPass& pass) -> const auto& {
+            return pass.node->Mesh()->Material()->customShader.variant->Description().input_combos;
+        };
+        const auto& first = steps[rstd::usize(0)].as_Pass().value;
+        EXPECT_EQ(*combos_of(first).get("QUALITY"_str).unwrap(),
+                  rstd::cppstd::as_str(std::to_string(c.setting)).unwrap())
+            << c.label;
+        // the sun: its color times intensity and scattering, its density (the ray's thickness), its
+        // distance and whether it has a shadow map (it has none here)
+        auto var0 = first.node->Mesh()->Material()->customShader.constValues.get("g_RenderVar0"_str);
+        auto var1 = first.node->Mesh()->Material()->customShader.constValues.get("g_RenderVar1"_str);
+        ASSERT_TRUE(var0.is_some()) << c.label;
+        ASSERT_TRUE(var1.is_some()) << c.label;
+        if (std::string(c.lights) == one_light || std::string(c.lights) == two_lights) {
+            EXPECT_NEAR((*var0)->data()[0], 1.0f * 3.0f * 0.25f, 1e-5f) << c.label;
+            EXPECT_NEAR((*var0)->data()[1], 0.5f * 3.0f * 0.25f, 1e-5f) << c.label;
+            EXPECT_NEAR((*var0)->data()[2], 0.25f * 3.0f * 0.25f, 1e-5f) << c.label;
+            EXPECT_NEAR((*var0)->data()[3], 1.5f, 1e-5f) << c.label;
+            EXPECT_NEAR((*var1)->data()[0], 80.0f, 1e-5f) << c.label;
+            EXPECT_NEAR((*var1)->data()[1], 0.0f, 1e-5f) << c.label;
+        }
+        const auto& combine = steps[rstd::usize(c.outputs.size() - 1)].as_Pass().value;
+        // the combine reads the buffer the blur ended in, and the scene's depth
+        {
+            const auto& textures = combine.node->Mesh()->Material()->textures;
+            ASSERT_GE(textures.len(), rstd::usize(2)) << c.label;
+            EXPECT_EQ(textures[rstd::usize(0)].as_str(),
+                      rstd::cppstd::as_str(std::string(c.setting == 4 ? "_rt_volumetricsLightBufferB"
+                                                                      : "_rt_volumetricsLightBuffer"))
+                          .unwrap())
+                << c.label;
+            // (the depth is only sampled by the depth-aware upscale)
+            if (c.depth_aware_combine)
+                EXPECT_EQ(textures[rstd::usize(1)].as_str(), "_rt_volumetricsBack"_str) << c.label;
+        }
+        {
+            const auto& textures = first.node->Mesh()->Material()->textures;
+            bool        reads    = false;
+            for (const auto& texture : textures) reads = reads || texture.as_str() == "_rt_volumetricsBack"_str;
+            EXPECT_TRUE(reads) << c.label;
+        }
+        EXPECT_EQ(*combos_of(combine).get("DEPTHAWARE"_str).unwrap(),
+                  c.depth_aware_combine ? "1"_str : "0"_str)
+            << c.label;
+    }
+}

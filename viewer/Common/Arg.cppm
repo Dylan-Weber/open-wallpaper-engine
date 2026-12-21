@@ -31,6 +31,7 @@ struct SceneViewerArgs {
     u32         capture_frame;
     Option<u64> random_seed;
     String      shadow_quality;
+    String      volumetrics;
     Option<f64> script_clock;
     Option<f32> script_start;
     Option<f32> camera_path_delay;
@@ -183,6 +184,11 @@ SceneViewerArgs ParseSceneViewerArgs(int argc, char** argv) {
             .long_name("shadow-quality"_str)
             .help("Shadows as Wallpaper Engine's setting: low, medium, high, ultra"_str)
             .default_value("medium"_str));
+    auto volumetrics = command.add_arg(
+        Arg<String>::value("volumetrics"_str, string_parser())
+            .long_name("volumetrics"_str)
+            .help("Light volumetrics as Wallpaper Engine 2.9's setting: disabled, low, medium, high, ultra"_str)
+            .default_value("medium"_str));
     auto script_start = command.add_arg(
         Arg<f32>::value("script-start"_str, from_str_parser<f32>())
             .long_name("script-start"_str)
@@ -270,6 +276,7 @@ SceneViewerArgs ParseSceneViewerArgs(int argc, char** argv) {
         .capture_frame         = Value(matches, capture_frame),
         .random_seed           = OptionalValue(matches, random_seed),
         .shadow_quality        = Value(matches, shadow_quality).clone(),
+        .volumetrics           = Value(matches, volumetrics).clone(),
         .script_clock          = OptionalValue(matches, script_clock),
         .script_start          = OptionalValue(matches, script_start),
         .camera_path_delay     = OptionalValue(matches, camera_path_delay),
