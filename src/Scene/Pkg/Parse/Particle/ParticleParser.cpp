@@ -1764,6 +1764,8 @@ struct CollisionState {
     ParticleAttributes attributes;
     CollisionBehavior  behavior { CollisionBehavior::Bounce };
     double             bounce { 0.5 };
+    // a deleted particle is first put where it hit (an impact child spawned at its death appears there)
+    bool               move_on_delete { false };
     particle::ParticleWriteIndex<particle::VelocityAttribute> velocity;
     particle::ParticleWriteIndex<particle::LifetimeAttribute> lifetime;
     particle::ParticleWriteIndex<particle::AlphaAttribute>    alpha;
@@ -1790,6 +1792,7 @@ struct CollisionState {
             Eigen::Vector3d       normal, on;
             if (! hit(position, v, delta, normal, on)) continue;
             if (behavior == CollisionBehavior::Delete) {
+                if (move_on_delete) positions[slot.index] = on.cast<float>();
                 lifetimes[slot.index] =
                     0.0f; // the lifecycle removes it next frame; unseen till then
                 alphas[slot.index] = 0.0f;
@@ -1821,6 +1824,187 @@ struct CollisionPlaneOperator {
                           if (depth >= 0.0) return false;
                           n  = normal;
                           on = position - normal * depth;
+                          return true;
+                      });
+    }
+};
+
+// collisionmodelstatic: particles hit the triangles of another layer's mesh (the layer a dependency of the particle
+// object names), the depth mesh the 2.9 quick effects' weather builds. A particle whose step this frame crosses a
+// triangle is put on it, then stopped or deleted as the behavior says. The mesh is read in world space through the
+// layer's own transform and kept in a grid over the canvas plane (x, y), rebuilt when the vertices change.
+struct ModelCollider {
+    const SceneNode*          node { nullptr };
+    unsigned long long        generation { 0 };
+    usize                     vertex_count {};
+    Eigen::Matrix4d           model { Eigen::Matrix4d::Identity() };
+    Vec<Eigen::Vector3d>      corners; // three per triangle, world space
+    Eigen::Vector2d           grid_min { 0, 0 };
+    Eigen::Vector2d           cell { 1, 1 };
+    int                       columns { 1 };
+    int                       rows { 1 };
+    Vec<Vec<u32>>             cells;
+    int                       frames_since_lookup { 1000 };
+
+    static const SceneNode* Find(const SceneNode* node, i32 id) {
+        if (node->ID() == id) return node;
+        for (const auto& child : node->GetChildren())
+            if (auto* found = Find(child.as_ptr(), id)) return found;
+        return nullptr;
+    }
+
+    // true when the mesh is available
+    bool Refresh(const SceneNode* owner, i32 id) {
+        if (owner == nullptr) return false;
+        if (node == nullptr || ++frames_since_lookup >= 60) {
+            frames_since_lookup = 0;
+            const SceneNode* root = owner;
+            while (root->Parent() != nullptr) root = root->Parent();
+            auto* found = Find(root, id);
+            if (found != node) generation = 0;
+            node = found;
+        }
+        if (node == nullptr || node->Mesh() == nullptr) return false;
+        const_cast<SceneNode*>(node)->UpdateTrans();
+        const Eigen::Matrix4d now = node->ModelTrans();
+        const auto&           submeshes = node->Mesh()->Submeshes();
+        unsigned long long    signature = 1469598103934665603ull;
+        usize                 vertices {};
+        for (const auto& submesh : submeshes) {
+            if (submesh.vertex_arrays.is_empty()) continue;
+            signature = signature * 1099511628211ull + (unsigned long long)(submesh.vertex_arrays[usize()].DataGeneration().to_primitive());
+            vertices += submesh.vertex_arrays[usize()].VertexCount();
+        }
+        if (signature == generation && vertices == vertex_count && now == model) return ! corners.is_empty();
+        generation   = signature;
+        vertex_count = vertices;
+        model        = now;
+        Build();
+        return ! corners.is_empty();
+    }
+
+    void Build() {
+        corners.clear();
+        cells.clear();
+        for (const auto& submesh : node->Mesh()->Submeshes()) {
+            if (submesh.vertex_arrays.is_empty() || submesh.index_arrays.is_empty()) continue;
+            const auto& vertices = submesh.vertex_arrays[usize()];
+            const auto& indices  = submesh.index_arrays[usize()];
+            const auto  stride   = vertices.OneSize().to_primitive();
+            auto        offset   = vertices.AttributeOffset(WE_IN_POSITION);
+            const auto  position = offset.is_some() ? offset->to_primitive() : 0;
+            if (stride < 3) continue;
+            const float*   data  = vertices.Data();
+            const auto     count = vertices.VertexCount().to_primitive();
+            const uint32_t* index = indices.Data();
+            for (rstd::size_t i = 0; i + 2 < indices.DataCount().to_primitive(); i += 3) {
+                if (index[i] >= count || index[i + 1] >= count || index[i + 2] >= count) continue;
+                for (int k = 0; k < 3; ++k) {
+                    const float* p = data + index[i + k] * stride + position;
+                    const Eigen::Vector4d world = model * Eigen::Vector4d(p[0], p[1], p[2], 1.0);
+                    corners.push(world.head<3>());
+                }
+            }
+        }
+        const rstd::size_t triangles = corners.len().to_primitive() / 3;
+        if (triangles == 0) return;
+        Eigen::Vector2d lo(1e30, 1e30), hi(-1e30, -1e30);
+        for (const auto& c : corners) {
+            lo = lo.cwiseMin(c.head<2>());
+            hi = hi.cwiseMax(c.head<2>());
+        }
+        { int side = 1; while ((side + 1) * (side + 1) <= int(triangles) && side < 64) ++side; columns = side; }
+        rows     = columns;
+        grid_min = lo;
+        cell     = ((hi - lo) / double(columns)).cwiseMax(Eigen::Vector2d(1e-6, 1e-6));
+        cells.resize(usize(columns * rows), Vec<u32> {});
+        for (rstd::size_t t = 0; t < triangles; ++t) {
+            Eigen::Vector2d tlo = corners[usize(t * 3)].head<2>(), thi = tlo;
+            for (int k = 1; k < 3; ++k) {
+                tlo = tlo.cwiseMin(corners[usize(t * 3 + k)].head<2>());
+                thi = thi.cwiseMax(corners[usize(t * 3 + k)].head<2>());
+            }
+            const int x0 = Clamp(int((tlo.x() - grid_min.x()) / cell.x()), columns);
+            const int x1 = Clamp(int((thi.x() - grid_min.x()) / cell.x()), columns);
+            const int y0 = Clamp(int((tlo.y() - grid_min.y()) / cell.y()), rows);
+            const int y1 = Clamp(int((thi.y() - grid_min.y()) / cell.y()), rows);
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x) cells[usize(y * columns + x)].push(u32(t));
+        }
+    }
+
+    static double Min(double a, double b) { return a < b ? a : b; }
+    static double Max(double a, double b) { return a > b ? a : b; }
+    static int Clamp(int v, int n) { return v < 0 ? 0 : (v >= n ? n - 1 : v); }
+
+    // the first triangle the segment a -> b crosses: its point and its normal (facing a)
+    bool Hit(const Eigen::Vector3d& a, const Eigen::Vector3d& b, Eigen::Vector3d& point,
+             Eigen::Vector3d& normal) const {
+        if (cells.is_empty()) return false;
+        const Eigen::Vector3d d = b - a;
+        const int x0 = Clamp(int((Min(a.x(), b.x()) - grid_min.x()) / cell.x()), columns);
+        const int x1 = Clamp(int((Max(a.x(), b.x()) - grid_min.x()) / cell.x()), columns);
+        const int y0 = Clamp(int((Min(a.y(), b.y()) - grid_min.y()) / cell.y()), rows);
+        const int y1 = Clamp(int((Max(a.y(), b.y()) - grid_min.y()) / cell.y()), rows);
+        double best = 2.0;
+        for (int y = y0; y <= y1; ++y) {
+            for (int x = x0; x <= x1; ++x) {
+                for (u32 tri : cells[usize(y * columns + x)]) {
+                    const rstd::size_t t = tri.to_primitive();
+                    const auto& p0 = corners[usize(t * 3)];
+                    const auto  e1 = corners[usize(t * 3 + 1)] - p0;
+                    const auto  e2 = corners[usize(t * 3 + 2)] - p0;
+                    const Eigen::Vector3d h = d.cross(e2);
+                    const double det = e1.dot(h);
+                    if (det < 1e-12 && det > -1e-12) continue;
+                    const double inv = 1.0 / det;
+                    const Eigen::Vector3d s = a - p0;
+                    const double u = s.dot(h) * inv;
+                    if (u < 0.0 || u > 1.0) continue;
+                    const Eigen::Vector3d q = s.cross(e1);
+                    const double v = d.dot(q) * inv;
+                    if (v < 0.0 || u + v > 1.0) continue;
+                    const double time = e2.dot(q) * inv;
+                    if (time < 0.0 || time > 1.0 || time >= best) continue;
+                    best = time;
+                    Eigen::Vector3d n = e1.cross(e2).normalized();
+                    if (n.dot(d) > 0.0) n = -n;
+                    normal = n;
+                }
+            }
+        }
+        if (best > 1.0) return false;
+        point = a + d * best;
+        return true;
+    }
+};
+
+struct ModelCollisionOperator {
+    CollisionState state;
+    usize          slot {};
+    ModelCollider  collider;
+
+    void Compile(particle::ParticleViewCompiler& compiler) { state.Compile(compiler); }
+
+    void Update(particle::ParticleUpdateContext& context) {
+        auto* frame = &ParticleFrameFrom(context.frame).get();
+        if (frame->subsystem == nullptr) return;
+        auto layer = frame->subsystem->CollisionModelLayer(slot);
+        if (layer.is_none() || ! collider.Refresh(frame->subsystem->OwnerNode(), *layer)) return;
+        const Eigen::Matrix4d to_world = frame->world_space ? Eigen::Matrix4d(Eigen::Matrix4d::Identity())
+                                                            : Eigen::Matrix4d(frame->local_from_world.inverse());
+        const Eigen::Matrix4d to_local = frame->world_space ? Eigen::Matrix4d(Eigen::Matrix4d::Identity())
+                                                            : frame->local_from_world;
+        auto world = [&](const Eigen::Vector3d& p) { return (to_world * p.homogeneous()).head<3>(); };
+        auto local = [&](const Eigen::Vector3d& p) { return (to_local * p.homogeneous()).head<3>(); };
+        state.Collide(context,
+                      [&](const Eigen::Vector3d& position, const Eigen::Vector3d& v, double delta,
+                          Eigen::Vector3d& n, Eigen::Vector3d& on) {
+                          const Eigen::Vector3d before = position - v * delta;
+                          Eigen::Vector3d       point, normal;
+                          if (! collider.Hit(world(before), world(position), point, normal)) return false;
+                          on = local(point);
+                          n  = (local(point + normal) - on).normalized();
                           return true;
                       });
     }
@@ -2542,6 +2726,15 @@ ParticleParser::GenOperator(const Json& wpj, ParticleInstanceModifiers modifiers
                 .config     = MaintainDistance::ReadFromJson(wpj),
                 .state_key  = RegisterMaintainDistanceAttribute(subsystem, operator_index),
             });
+        } else if (name == "collisionmodelstatic"_str) {
+            CollisionState state { .attributes = attributes,
+                                   .behavior   = ReadCollisionBehavior(wpj) };
+            float          bounce { 0.5f };
+            owe::GetJsonValue(wpj, "bouncefactor"_str, bounce, false);
+            state.bounce         = double(bounce);
+            state.move_on_delete = true;
+            return Box<dyn<particle::ParticleUpdateProgram>>::make(ModelCollisionOperator {
+                .state = rstd::move(state), .slot = subsystem.TakeCollisionModelSlot() });
         } else if (name == "collisionplane"_str || name == "collisionsphere"_str ||
                    name == "collisionquad"_str) {
             CollisionState state { .attributes = attributes,

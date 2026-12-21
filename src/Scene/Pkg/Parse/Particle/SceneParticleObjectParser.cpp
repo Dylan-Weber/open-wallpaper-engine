@@ -807,6 +807,7 @@ void BuildParticleObjectNode(ParticleObjectParseServices& services,
     }
 
     particleSub->SetOwnerNode(spNode.as_ptr());
+    if (! is_child) particleSub->SetCollisionModelLayers(wppartobj.collision_model_layers.clone());
     particleSub->SetPlaybackState(playback_state.clone());
     if (child_data.controlpointstartindex.is_some())
         particleSub->SetParentControlpointStartIndex(*child_data.controlpointstartindex);

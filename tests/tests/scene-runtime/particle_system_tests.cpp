@@ -14,6 +14,7 @@ import wescene.particle;
 import wescene.particle.program;
 import wescene.pkg.parse;
 import wescene.scene;
+import wescene.spec_names;
 import wescene.types;
 import wescene.utils;
 
@@ -2181,6 +2182,98 @@ TEST(ParticleSubSystem, CollisionsBounceHalfWithoutABounceFactor) {
 }
 
 // collisionbounds (particles-collisionbounds-rest): the scene's edges, 0..1920 across and 0..1080
+// collisionmodelstatic (2.9 quick effects' weather): particles collide with the triangles of another layer's mesh, the
+// layer the particle object's dependency of type collisionmodelstatic names (its id). A particle whose step crosses a
+// triangle is put on it; "stop" takes its speed, "delete" removes it. The mesh here is a square at z = -100.
+static CollidedParticle CollideWithModel(ref<str> collision, ref<str> velocity, i32 layer_id = i32(777),
+                                         bool with_mesh = true, int ticks = 2) {
+    owe::Scene scene;
+    auto       owner = Arc<owe::SceneNode>::make();
+    auto       model = Arc<owe::SceneNode>::make();
+    model->ID()      = layer_id;
+    scene.RootMut()->AppendChild(owner.clone());
+    scene.RootMut()->AppendChild(model.clone());
+    if (with_mesh) {
+        auto mesh = Arc<owe::SceneMesh>::make(true);
+        mesh->Submeshes().emplace_back();
+        auto&                  submesh = mesh->Submeshes().last_mut().unwrap().get_mut();
+        // the script's floats are packed tight (as InstantiateScriptModel lays them out)
+        owe::VertexAttrSpec position = owe::VAttr::Position, normal = owe::VAttr::Normal,
+                            uv = owe::VAttr::TexCoord;
+        position.padding = normal.padding = uv.padding = false;
+        owe::SceneVertexArray vertices(owe::MakeAttrSet({ position, normal, uv }), usize(4));
+        const float corners[4][3] = { { -500, -500, -100 }, { 500, -500, -100 }, { 500, 500, -100 }, { -500, 500, -100 } };
+        float       data[32] {};
+        for (int v = 0; v < 4; ++v) {
+            for (int c = 0; c < 3; ++c) data[v * 8 + c] = corners[v][c];
+            data[v * 8 + 5] = 1.0f;
+        }
+        vertices.SetVertexs(usize(), slice<float>::from_raw_parts(data, usize(32)));
+        submesh.vertex_arrays.emplace_back(rstd::move(vertices));
+        const uint32_t indices[6] = { 0, 1, 2, 0, 2, 3 };
+        submesh.index_arrays.emplace_back(
+            owe::SceneIndexArray(slice<uint32_t>::from_raw_parts(indices, usize(6))));
+        model->AddMesh(mesh.clone());
+    }
+
+    auto                   mesh = Arc<owe::SceneMesh>::make();
+    owe::ParticleSubSystem subsystem(scene, mesh.clone(), u32(1), f64(1.0), u32(1), f64(1.0),
+                                     owe::ParticleSubSystem::SpawnType::STATIC,
+                                     owe::ParticleAnimationSpec {});
+    subsystem.SetOwnerNode(owner.as_ptr());
+    Vec<i32> layers;
+    layers.push(i32(layer_id));
+    subsystem.SetCollisionModelLayers(rstd::move(layers));
+    subsystem.AddInitializer(owe::ParticleParser::GenInitializer(
+        owe::ParseJson(R"({"name":"lifetimerandom","min":10,"max":10})"_str).unwrap(), u32(1)));
+    subsystem.AddInitializer(
+        owe::ParticleParser::GenInitializer(owe::ParseJson(velocity).unwrap(), u32(1)));
+    subsystem.AddEmitter(Box<dyn<particle::ParticleEmitterProgram>>::make(
+        owe::BoxEmitterProgram(subsystem.SpawnPipeline(),
+                               owe::ParticleBoxEmitterArgs { .origin = { 0.0f, 0.0f, 0.0f }, .instantaneous = u32(1) },
+                               usize())));
+    owe::ParticleInstanceModifiers modifiers(Arc<owe::wpscene::ParticleInstanceoverride>::make(),
+                                             owe::wpscene::Particle::EFlags { 0 }, false);
+    subsystem.AddOperator(owe::ParticleParser::GenOperator(
+        owe::ParseJson(R"({"name":"movement"})"_str).unwrap(), modifiers.Clone(), subsystem, usize()));
+    subsystem.AddOperator(owe::ParticleParser::GenOperator(
+        owe::ParseJson(collision).unwrap(), modifiers.Clone(), subsystem, usize(1)));
+    subsystem.Finalize();
+    for (int tick = 0; tick < ticks; ++tick) subsystem.Tick(f64(1.0 / 60.0), false);
+    CollidedParticle result;
+    result.alive = subsystem.System().Instance(usize()).Binding().Read().Positions().len() != usize();
+    if (! result.alive) return result;
+    auto&                        storage = subsystem.System().Instance(usize()).Storage();
+    particle::ParticleSlotReader value(storage, particle::ParticleSlot {});
+    result.position = value.Read(subsystem.Attributes().position);
+    result.velocity = value.Read(subsystem.Attributes().velocity);
+    result.alpha    = value.Read(subsystem.Attributes().alpha);
+    return result;
+}
+
+TEST(ParticleSubSystem, CollisionModelStaticStopsAndDeletesOnAnotherLayersMesh) {
+    // 200 a step towards the mesh at z = -100: the first tick (0 -> -200) crosses it
+    const auto fall = R"({"name":"velocityrandom","min":"30 0 -12000","max":"30 0 -12000"})"_str;
+    auto stopped = CollideWithModel(R"({"name":"collisionmodelstatic","collisionbehavior":"stop"})"_str, fall);
+    ASSERT_TRUE(stopped.alive);
+    EXPECT_NEAR(stopped.position.z(), -100.0f, 1e-3f);
+    EXPECT_NEAR(stopped.position.x(), 0.25f, 0.05f); // where the step crossed it: half way along
+    EXPECT_NEAR(stopped.velocity.norm(), 0.0f, 1e-3f);
+    auto gone = CollideWithModel(R"({"name":"collisionmodelstatic","collisionbehavior":"delete"})"_str, fall,
+                                 i32(777), true, 1);
+    EXPECT_FLOAT_EQ(gone.alive ? gone.alpha : 0.0f, 0.0f);
+    // a layer that is not there (or has no mesh) collides with nothing
+    auto free = CollideWithModel(R"({"name":"collisionmodelstatic","collisionbehavior":"stop"})"_str, fall,
+                                 i32(777), false);
+    ASSERT_TRUE(free.alive);
+    EXPECT_NEAR(free.position.z(), -400.0f, 1e-2f);
+    // a particle that stays above the mesh is left alone
+    auto above = CollideWithModel(R"({"name":"collisionmodelstatic","collisionbehavior":"stop"})"_str,
+                                  R"({"name":"velocityrandom","min":"0 0 -1500","max":"0 0 -1500"})"_str);
+    ASSERT_TRUE(above.alive);
+    EXPECT_NEAR(above.position.z(), -50.0f, 1e-2f);
+}
+
 // up
 TEST(ParticleSubSystem, CollisionBoundsKeepParticlesInsideTheScene) {
     const auto bounds   = R"({"name":"collisionbounds","bouncefactor":0.5})"_str;
