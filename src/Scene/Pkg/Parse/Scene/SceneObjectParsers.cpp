@@ -720,13 +720,12 @@ void ParseModelObj(SceneLayerBuildContext& context, wpscene::ModelObject& model)
     ParseModelObjImpl(context, model);
 }
 
-Option<Arc<SceneNode>> InstantiateScriptModel(SceneParseContext& context, SceneNode* owner,
-                                              const script::ModelData& model) {
+Option<SceneLayerNodeDraft> BuildScriptModelLayer(SceneLayerBuildContext& context,
+                                                  const script::ModelData& model, i32 id) {
     auto& vfs  = *context.vfs;
     auto  node = Arc<SceneNode>::make(
         Vector3f::Zero(), Vector3f::Ones(), Vector3f::Zero(), model.name.as_str());
-    const i32 id = context.NextSyntheticObjectId();
-    node->ID()   = id;
+    node->ID() = id;
     node->SetPerspective(true);
     auto mesh = Arc<SceneMesh>::make(true);
 
@@ -812,9 +811,16 @@ Option<Arc<SceneNode>> InstantiateScriptModel(SceneParseContext& context, SceneN
     node->AddMesh(mesh.clone());
     SetUniformConfig(context, node, rstd::move(svData));
     RegisterNodeRef(context, id, SceneLayerNodeDraft { .node = Some(node.clone()) });
-    // attached as a layer a script creates from an asset (InstantiateResolvedAsset)
     auto draft = context.layer_build.node_id_map.remove(id);
     if (draft.is_none() || draft->node.is_none()) return None();
+    return draft;
+}
+
+Option<Arc<SceneNode>> InstantiateScriptModel(SceneParseContext& context, SceneNode* owner,
+                                              const script::ModelData& model) {
+    auto draft = BuildScriptModelLayer(context, model, context.NextSyntheticObjectId());
+    if (draft.is_none()) return None();
+    // attached as a layer a script creates from an asset (InstantiateResolvedAsset)
     SceneNode* parent =
         owner && owner->Parent() ? owner->Parent() : context.scene->RootMut().as_raw_ptr();
     auto created  = (*draft->node).clone();
