@@ -420,6 +420,7 @@ struct FieldScript::Impl {
     JSValue          init_fn { JS_UNDEFINED };
     JSValue          update_fn { JS_UNDEFINED };
     JSValue          animation_event_fn { JS_UNDEFINED };
+    JSValue          camera_event_fn { JS_UNDEFINED };
     JSValue          deferred_module { JS_UNDEFINED };
     Option<Json>     deferred_properties;
     Option<Json>     deferred_initial_value;
@@ -4213,6 +4214,335 @@ JSValue NodeGetVideoTexture(JSContext* ctx, JSValueConst this_val, int, JSValueC
     return object;
 }
 
+
+// --- cameras: ICamera on a camera layer, ICameraPath, the scene's active camera ----------------------------------
+// (Wallpaper Engine 2.9; the paths' state machine is owe::SceneCameraPath's)
+
+static JSClassID s_camera_path_class_id = 0;
+
+struct CameraPathHandle {
+    Arc<owe::SceneCameraPath> path;
+    usize                     index {};
+};
+
+void CameraPathFinalizer(JSRuntime*, JSValue value) {
+    delete static_cast<CameraPathHandle*>(JS_GetOpaque(value, s_camera_path_class_id));
+}
+
+inline CameraPathHandle* GetCameraPathHandle(JSValueConst value) {
+    return static_cast<CameraPathHandle*>(JS_GetOpaque(value, s_camera_path_class_id));
+}
+
+JSValue WrapCameraPath(JSContext* ctx, Arc<owe::SceneCameraPath> path, usize index) {
+    JSValue object = JS_NewObjectClass(ctx, s_camera_path_class_id);
+    if (JS_IsException(object)) return object;
+    JS_SetOpaque(object, new CameraPathHandle { .path = rstd::move(path), .index = index });
+    return object;
+}
+
+// the camera layer a layer object is
+auto CameraOfThis(JSContext* ctx, JSValueConst this_val) -> Option<Arc<owe::SceneCameraPath>> {
+    auto* host = static_cast<EngineHostState*>(JS_GetContextOpaque(ctx));
+    auto* node = GetLayerNode(this_val);
+    if (host == nullptr || host->scene == nullptr || node == nullptr) return None();
+    return host->scene->CameraPathOfNode(node);
+}
+
+// a path as scripts name it: an index, a name (or id), or an ICameraPath of this camera layer
+auto ResolvePathArgument(JSContext* ctx, owe::SceneCameraPath& camera, int argc, JSValueConst* argv)
+    -> Option<usize> {
+    if (argc < 1) return None();
+    if (JS_IsNumber(argv[0])) {
+        int32_t index = 0;
+        if (JS_ToInt32(ctx, &index, argv[0]) < 0 || index < 0) return None();
+        return static_cast<size_t>(index) < camera.PathCount().to_primitive() ? Some(usize(index))
+                                                                              : None();
+    }
+    if (JS_IsString(argv[0])) {
+        const char* text = JS_ToCString(ctx, argv[0]);
+        if (text == nullptr) return None();
+        auto found = camera.FindPath(rstd::cppstd::as_str(text).unwrap());
+        JS_FreeCString(ctx, text);
+        return found;
+    }
+    if (auto* handle = GetCameraPathHandle(argv[0]);
+        handle != nullptr && handle->path.as_ptr().as_raw_ptr() == &camera)
+        return Some(handle->index);
+    return None();
+}
+
+JSValue CameraGetPathCount(JSContext* ctx, JSValueConst this_val, int, JSValueConst*) {
+    auto camera = CameraOfThis(ctx, this_val);
+    return JS_NewInt32(
+        ctx, camera.is_some() ? static_cast<int32_t>((*camera)->PathCount().to_primitive()) : 0);
+}
+
+JSValue CameraGetPath(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    auto camera = CameraOfThis(ctx, this_val);
+    if (camera.is_none()) return JS_NULL;
+    auto index = ResolvePathArgument(ctx, **camera, argc, argv);
+    return index.is_some() ? WrapCameraPath(ctx, (*camera).clone(), *index) : JS_NULL;
+}
+
+JSValue CameraGetCurrentPath(JSContext* ctx, JSValueConst this_val, int, JSValueConst*) {
+    auto camera = CameraOfThis(ctx, this_val);
+    if (camera.is_none()) return JS_NULL;
+    auto index = (*camera)->CurrentPath();
+    return index.is_some() ? WrapCameraPath(ctx, (*camera).clone(), *index) : JS_NULL;
+}
+
+JSValue CameraPlayPath(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    auto camera = CameraOfThis(ctx, this_val);
+    if (camera.is_none()) return JS_FALSE;
+    auto index = ResolvePathArgument(ctx, **camera, argc, argv);
+    return JS_NewBool(ctx, index.is_some() && (*camera)->PlayPath(*index));
+}
+
+JSValue CameraQueuePath(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    auto camera = CameraOfThis(ctx, this_val);
+    if (camera.is_none()) return JS_FALSE;
+    auto index = ResolvePathArgument(ctx, **camera, argc, argv);
+    return JS_NewBool(ctx, index.is_some() && (*camera)->QueuePath(*index));
+}
+
+JSValue CameraSkipPath(JSContext* ctx, JSValueConst this_val, int, JSValueConst*) {
+    if (auto camera = CameraOfThis(ctx, this_val); camera.is_some()) (*camera)->SkipPath();
+    return JS_UNDEFINED;
+}
+
+JSValue CameraRestartSequence(JSContext* ctx, JSValueConst this_val, int, JSValueConst*) {
+    if (auto camera = CameraOfThis(ctx, this_val); camera.is_some()) (*camera)->RestartSequence();
+    return JS_UNDEFINED;
+}
+
+JSValue CameraIsSequenceFinished(JSContext* ctx, JSValueConst this_val, int, JSValueConst*) {
+    auto camera = CameraOfThis(ctx, this_val);
+    return JS_NewBool(ctx, camera.is_some() && (*camera)->SequenceFinished());
+}
+
+JSValue CameraGetQueueMode(JSContext* ctx, JSValueConst this_val) {
+    auto camera = CameraOfThis(ctx, this_val);
+    if (camera.is_none()) return JS_UNDEFINED;
+    return JS_NewString(
+        ctx, (*camera)->queue_mode == owe::SceneCameraPathQueueMode::Random ? "random" : "sequential");
+}
+JSValue CameraSetQueueMode(JSContext* ctx, JSValueConst this_val, JSValueConst value) {
+    auto camera = CameraOfThis(ctx, this_val);
+    if (camera.is_none() || ! JS_IsString(value)) return JS_UNDEFINED;
+    const char* text = JS_ToCString(ctx, value);
+    if (text == nullptr) return JS_UNDEFINED;
+    const std::string mode(text);
+    JS_FreeCString(ctx, text);
+    if (mode == "random")
+        (*camera)->queue_mode = owe::SceneCameraPathQueueMode::Random;
+    else if (mode == "sequential")
+        (*camera)->queue_mode = owe::SceneCameraPathQueueMode::Sequential;
+    return JS_UNDEFINED;
+}
+
+#define OWE_CAMERA_BOOL_PROPERTY(Name, field)                                                    \
+    JSValue CameraGet##Name(JSContext* ctx, JSValueConst this_val) {                             \
+        auto camera = CameraOfThis(ctx, this_val);                                               \
+        return camera.is_some() ? JS_NewBool(ctx, (*camera)->field) : JS_UNDEFINED;              \
+    }                                                                                            \
+    JSValue CameraSet##Name(JSContext* ctx, JSValueConst this_val, JSValueConst value) {         \
+        if (auto camera = CameraOfThis(ctx, this_val); camera.is_some())                         \
+            (*camera)->field = JS_ToBool(ctx, value) > 0;                                        \
+        return JS_UNDEFINED;                                                                     \
+    }
+OWE_CAMERA_BOOL_PROPERTY(RepeatSequence, repeat_sequence)
+OWE_CAMERA_BOOL_PROPERTY(DisableAfterCompletion, disable_after_completion)
+OWE_CAMERA_BOOL_PROPERTY(BackgroundPlay, background_play)
+#undef OWE_CAMERA_BOOL_PROPERTY
+
+// zoom: a camera layer's zoom in a 2D scene
+JSValue CameraGetZoom(JSContext* ctx, JSValueConst this_val) {
+    auto camera = CameraOfThis(ctx, this_val);
+    return camera.is_some() ? JS_NewFloat64(ctx, static_cast<double>((*camera)->zoom_base))
+                            : JS_UNDEFINED;
+}
+JSValue CameraSetZoom(JSContext* ctx, JSValueConst this_val, JSValueConst value) {
+    double zoom {};
+    if (auto camera = CameraOfThis(ctx, this_val);
+        camera.is_some() && JS_ToFloat64(ctx, &zoom, value) == 0 && zoom > 0.0)
+        (*camera)->zoom_base = static_cast<float>(zoom);
+    return JS_UNDEFINED;
+}
+
+JSValue SceneGetActiveCamera(JSContext* ctx, JSValueConst, int, JSValueConst*) {
+    auto* host = static_cast<EngineHostState*>(JS_GetContextOpaque(ctx));
+    if (host == nullptr || host->scene == nullptr) return JS_NULL;
+    auto active = host->scene->ActiveCameraPath();
+    if (active.is_none() || (*active)->node == nullptr) return JS_NULL;
+    return WrapLayerNode(ctx, (*active)->node);
+}
+
+// setActiveCamera(layer or its name, or null for the default): false for a layer that is no visible camera layer
+JSValue SceneSetActiveCamera(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+    auto* host = static_cast<EngineHostState*>(JS_GetContextOpaque(ctx));
+    if (host == nullptr || host->scene == nullptr) return JS_FALSE;
+    if (argc < 1 || JS_IsNull(argv[0]) || JS_IsUndefined(argv[0]))
+        return JS_NewBool(ctx, host->scene->SetActiveCameraPath(None()));
+    owe::SceneNode* node = nullptr;
+    if (JS_IsString(argv[0])) {
+        const char* text = JS_ToCString(ctx, argv[0]);
+        if (text == nullptr) return JS_FALSE;
+        if (host->scene_root != nullptr) node = host->scene_root->FindByName(rstd::cppstd::as_str(text).unwrap());
+        JS_FreeCString(ctx, text);
+    } else if (JS_IsObject(argv[0])) {
+        node = GetLayerNode(argv[0]);
+    }
+    if (node == nullptr) return JS_FALSE;
+    auto path = host->scene->CameraPathOfNode(node);
+    if (path.is_none()) return JS_FALSE;
+    return JS_NewBool(ctx, host->scene->SetActiveCameraPath(rstd::move(path)));
+}
+
+// ICameraPath
+#define OWE_CAMERA_PATH_CLIP(handle, clip)                                  \
+    auto* handle = GetCameraPathHandle(this_val);                           \
+    if (handle == nullptr || handle->index >= handle->path->queue.len())    \
+        return JS_UNDEFINED;                                                \
+    auto& clip = handle->path->queue[handle->index];
+
+JSValue CameraPathGetId(JSContext* ctx, JSValueConst this_val) {
+    OWE_CAMERA_PATH_CLIP(handle, clip)
+    auto id = rstd::format("{}", clip.id.to_primitive());
+    return JS_NewStringLen(ctx, rstd::cppstd::as_string_view(id.as_str()).data(), id.len().to_primitive());
+}
+JSValue CameraPathGetName(JSContext* ctx, JSValueConst this_val) {
+    OWE_CAMERA_PATH_CLIP(handle, clip)
+    return JS_NewStringLen(
+        ctx, rstd::cppstd::as_string_view(clip.name.as_str()).data(), clip.name.len().to_primitive());
+}
+JSValue CameraPathSetName(JSContext* ctx, JSValueConst this_val, JSValueConst value) {
+    OWE_CAMERA_PATH_CLIP(handle, clip)
+    const char* text = JS_ToCString(ctx, value);
+    if (text == nullptr) return JS_UNDEFINED;
+    clip.name = rstd::into(rstd::cppstd::as_str(text).unwrap());
+    JS_FreeCString(ctx, text);
+    return JS_UNDEFINED;
+}
+JSValue CameraPathGetVisible(JSContext* ctx, JSValueConst this_val) {
+    OWE_CAMERA_PATH_CLIP(handle, clip)
+    return JS_NewBool(ctx, clip.visible);
+}
+JSValue CameraPathSetVisible(JSContext* ctx, JSValueConst this_val, JSValueConst value) {
+    OWE_CAMERA_PATH_CLIP(handle, clip)
+    clip.visible = JS_ToBool(ctx, value) > 0;
+    return JS_UNDEFINED;
+}
+JSValue CameraPathGetFps(JSContext* ctx, JSValueConst this_val) {
+    OWE_CAMERA_PATH_CLIP(handle, clip)
+    return JS_NewFloat64(ctx, static_cast<double>(clip.fps));
+}
+JSValue CameraPathGetFrameCount(JSContext* ctx, JSValueConst this_val) {
+    OWE_CAMERA_PATH_CLIP(handle, clip)
+    return JS_NewInt32(ctx, static_cast<int32_t>(clip.length.to_primitive()));
+}
+JSValue CameraPathGetDuration(JSContext* ctx, JSValueConst this_val) {
+    OWE_CAMERA_PATH_CLIP(handle, clip)
+    return JS_NewFloat64(ctx, clip.Duration());
+}
+JSValue CameraPathGetRate(JSContext* ctx, JSValueConst this_val) {
+    OWE_CAMERA_PATH_CLIP(handle, clip)
+    return JS_NewFloat64(ctx, static_cast<double>(clip.rate));
+}
+JSValue CameraPathSetRate(JSContext* ctx, JSValueConst this_val, JSValueConst value) {
+    OWE_CAMERA_PATH_CLIP(handle, clip)
+    double rate {};
+    if (JS_ToFloat64(ctx, &rate, value) == 0 && rate == rate) clip.rate = static_cast<float>(rate);
+    return JS_UNDEFINED;
+}
+JSValue CameraPathGetClockSource(JSContext* ctx, JSValueConst) { return JS_NewString(ctx, "local"); }
+JSValue CameraPathPlay(JSContext*, JSValueConst this_val, int, JSValueConst*) {
+    if (auto* handle = GetCameraPathHandle(this_val)) (void)handle->path->PlayPath(handle->index);
+    return JS_UNDEFINED;
+}
+JSValue CameraPathRestart(JSContext*, JSValueConst this_val, int, JSValueConst*) {
+    if (auto* handle = GetCameraPathHandle(this_val)) (void)handle->path->PlayPath(handle->index, true);
+    return JS_UNDEFINED;
+}
+JSValue CameraPathPause(JSContext*, JSValueConst this_val, int, JSValueConst*) {
+    if (auto* handle = GetCameraPathHandle(this_val)) handle->path->PausePath(handle->index);
+    return JS_UNDEFINED;
+}
+JSValue CameraPathStop(JSContext*, JSValueConst this_val, int, JSValueConst*) {
+    if (auto* handle = GetCameraPathHandle(this_val)) handle->path->StopPath(handle->index);
+    return JS_UNDEFINED;
+}
+JSValue CameraPathReset(JSContext*, JSValueConst this_val, int, JSValueConst*) {
+    if (auto* handle = GetCameraPathHandle(this_val)) handle->path->ResetPath(handle->index);
+    return JS_UNDEFINED;
+}
+JSValue CameraPathIsPlaying(JSContext* ctx, JSValueConst this_val, int, JSValueConst*) {
+    auto* handle = GetCameraPathHandle(this_val);
+    return JS_NewBool(ctx, handle != nullptr && handle->path->PathPlaying(handle->index));
+}
+JSValue CameraPathGetFrame(JSContext* ctx, JSValueConst this_val, int, JSValueConst*) {
+    auto* handle = GetCameraPathHandle(this_val);
+    return JS_NewFloat64(
+        ctx, handle != nullptr ? static_cast<double>(handle->path->PathFrame(handle->index)) : 0.0);
+}
+JSValue CameraPathSetFrame(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    double frame {};
+    if (auto* handle = GetCameraPathHandle(this_val);
+        handle != nullptr && argc > 0 && JS_ToFloat64(ctx, &frame, argv[0]) == 0)
+        handle->path->SetPathFrame(handle->index, static_cast<float>(frame));
+    return JS_UNDEFINED;
+}
+#undef OWE_CAMERA_PATH_CLIP
+
+void InitCameraPathClass(JSContext* ctx, JSRuntime* rt) {
+    if (s_camera_path_class_id == 0) JS_NewClassID(rt, &s_camera_path_class_id);
+    JSClassDef def {};
+    def.class_name = "WWCameraPath";
+    def.finalizer  = CameraPathFinalizer;
+    JS_NewClass(rt, s_camera_path_class_id, &def);
+    JSValue                           proto   = JS_NewObject(ctx);
+    static const JSCFunctionListEntry funcs[] = {
+        JS_CGETSET_DEF("id", CameraPathGetId, NodeSetIgnore),
+        JS_CGETSET_DEF("name", CameraPathGetName, CameraPathSetName),
+        JS_CGETSET_DEF("visible", CameraPathGetVisible, CameraPathSetVisible),
+        JS_CGETSET_DEF("fps", CameraPathGetFps, NodeSetIgnore),
+        JS_CGETSET_DEF("frameCount", CameraPathGetFrameCount, NodeSetIgnore),
+        JS_CGETSET_DEF("duration", CameraPathGetDuration, NodeSetIgnore),
+        JS_CGETSET_DEF("rate", CameraPathGetRate, CameraPathSetRate),
+        JS_CGETSET_DEF("clockSource", CameraPathGetClockSource, NodeSetIgnore),
+        JS_CFUNC_DEF("play", 0, CameraPathPlay),
+        JS_CFUNC_DEF("pause", 0, CameraPathPause),
+        JS_CFUNC_DEF("stop", 0, CameraPathStop),
+        JS_CFUNC_DEF("reset", 0, CameraPathReset),
+        JS_CFUNC_DEF("restart", 0, CameraPathRestart),
+        JS_CFUNC_DEF("isPlaying", 0, CameraPathIsPlaying),
+        JS_CFUNC_DEF("getFrame", 0, CameraPathGetFrame),
+        JS_CFUNC_DEF("setFrame", 1, CameraPathSetFrame),
+    };
+    JS_SetPropertyFunctionList(ctx, proto, funcs, sizeof(funcs) / sizeof(funcs[0]));
+    JS_SetClassProto(ctx, s_camera_path_class_id, proto);
+}
+
+// the event a cameraEvent handler gets: { type, path, pathid }
+JSValue MakeCameraEvent(JSContext* ctx, const owe::SceneAnimationEventDispatch& dispatch) {
+    JSValue ev   = JS_NewObject(ctx);
+    auto    text = rstd::cppstd::as_string_view(dispatch.event.name.as_str());
+    JS_DefinePropertyValueStr(ctx, ev, "type", JS_NewStringLen(ctx, text.data(), text.size()), JS_PROP_C_W_E);
+    auto* host = static_cast<EngineHostState*>(JS_GetContextOpaque(ctx));
+    if (dispatch.camera_path < 0 || host == nullptr || host->scene == nullptr) return ev;
+    auto camera = host->scene->CameraPathOfNode(dispatch.node);
+    if (camera.is_none() || usize(dispatch.camera_path) >= (*camera)->PathCount()) return ev;
+    auto id = rstd::format("{}", (*camera)->queue[usize(dispatch.camera_path)].id.to_primitive());
+    JS_DefinePropertyValueStr(
+        ctx, ev, "path", WrapCameraPath(ctx, (*camera).clone(), usize(dispatch.camera_path)), JS_PROP_C_W_E);
+    JS_DefinePropertyValueStr(
+        ctx,
+        ev,
+        "pathid",
+        JS_NewStringLen(ctx, rstd::cppstd::as_string_view(id.as_str()).data(), id.len().to_primitive()),
+        JS_PROP_C_W_E);
+    return ev;
+}
+
 const JSCFunctionListEntry s_layer_proto_funcs[] = {
     JS_CGETSET_DEF("origin", NodeGetOrigin, NodeSetOrigin),
     JS_CGETSET_DEF("scale", NodeGetScale, NodeSetScale),
@@ -4249,6 +4579,22 @@ const JSCFunctionListEntry s_layer_proto_funcs[] = {
     JS_CFUNC_DEF("getEffectCount", 0, NodeGetEffectCount),
     JS_CFUNC_DEF("enumerateLayers", 0, NodeSceneEnumerateLayers),
     JS_CFUNC_DEF("getInitialLayerConfig", 1, NodeSceneGetInitialLayerConfig),
+    JS_CGETSET_DEF("queuemode", CameraGetQueueMode, CameraSetQueueMode),
+    JS_CGETSET_DEF("repeatsequence", CameraGetRepeatSequence, CameraSetRepeatSequence),
+    JS_CGETSET_DEF("disableaftercompletion", CameraGetDisableAfterCompletion,
+                   CameraSetDisableAfterCompletion),
+    JS_CGETSET_DEF("backgroundplay", CameraGetBackgroundPlay, CameraSetBackgroundPlay),
+    JS_CGETSET_DEF("zoom", CameraGetZoom, CameraSetZoom),
+    JS_CFUNC_DEF("getPathCount", 0, CameraGetPathCount),
+    JS_CFUNC_DEF("getPath", 1, CameraGetPath),
+    JS_CFUNC_DEF("getCurrentPath", 0, CameraGetCurrentPath),
+    JS_CFUNC_DEF("playPath", 1, CameraPlayPath),
+    JS_CFUNC_DEF("queuePath", 1, CameraQueuePath),
+    JS_CFUNC_DEF("skipPath", 0, CameraSkipPath),
+    JS_CFUNC_DEF("restartSequence", 0, CameraRestartSequence),
+    JS_CFUNC_DEF("isSequenceFinished", 0, CameraIsSequenceFinished),
+    JS_CFUNC_DEF("getActiveCamera", 0, SceneGetActiveCamera),
+    JS_CFUNC_DEF("setActiveCamera", 1, SceneSetActiveCamera),
     JS_CFUNC_DEF("getCameraTransforms", 0, NodeSceneGetCameraTransforms),
     JS_CFUNC_DEF("setCameraTransforms", 1, NodeSceneSetCameraTransforms),
     JS_CFUNC_DEF("getBoneCount", 0, NodeGetBoneCount),
@@ -4536,6 +4882,7 @@ JsRuntime::JsRuntime(): m_impl(Box<Impl>::make()) {
     InitTexAnimClass(m_impl->ctx, m_impl->rt);
     InitAnimationClass(m_impl->ctx, m_impl->rt);
     InitNamedAnimationLayerClass(m_impl->ctx, m_impl->rt);
+    InitCameraPathClass(m_impl->ctx, m_impl->rt);
     InitVideoTextureClass(m_impl->ctx, m_impl->rt);
     InstallEngineGlobal(m_impl->ctx);
     // Bootstrap created stub `thisLayer` / `thisScene` on globalThis.
@@ -4549,6 +4896,7 @@ void ReleaseFieldScriptValues(JSContext* ctx, FieldScript& script) {
     auto& field = *script.m_impl;
     JS_FreeValue(ctx, field.update_fn);
     JS_FreeValue(ctx, field.animation_event_fn);
+    JS_FreeValue(ctx, field.camera_event_fn);
     JS_FreeValue(ctx, field.init_fn);
     JS_FreeValue(ctx, field.module_ns);
     JS_FreeValue(ctx, field.deferred_module);
@@ -5044,7 +5392,9 @@ bool JsRuntime::AsyncTickAllowed() {
     return OnEngine(m_impl->rt, [&]() -> bool {
         for (usize i {}; i < m_impl->scripts.len(); ++i) {
             auto* I = m_impl->scripts[i]->m_impl.get();
-            if (I->alive && ! JS_IsUndefined(I->animation_event_fn)) return false;
+            if (I->alive &&
+                (! JS_IsUndefined(I->animation_event_fn) || ! JS_IsUndefined(I->camera_event_fn)))
+                return false;
         }
         return true;
     });
@@ -5252,18 +5602,20 @@ void JsRuntime::TickAll(slice<owe::SceneAnimationEventDispatch> animation_events
         for (usize script_index {}; script_index < script_count; ++script_index) {
             auto* fs = m_impl->scripts[script_index].get();
             auto* I  = fs->m_impl.get();
-            if (! I->alive || I->init_deferred || I->node != dispatch.node ||
-                JS_IsUndefined(I->animation_event_fn))
+            const JSValue handler = dispatch.camera ? I->camera_event_fn : I->animation_event_fn;
+            if (! I->alive || I->init_deferred || I->node != dispatch.node || JS_IsUndefined(handler))
                 continue;
             BindFieldScriptContext(ctx, *I, m_impl->host.default_layer);
             m_impl->host.active_field_script = fs;
-            JSValue args[2]                  = { MakeAnimationEvent(ctx, dispatch.event),
+            JSValue args[2]                  = { dispatch.camera
+                                                     ? MakeCameraEvent(ctx, dispatch)
+                                                     : MakeAnimationEvent(ctx, dispatch.event),
                                                  CopyFieldValue(ctx, I->current_value) };
-            JSValue ret = JS_Call(ctx, I->animation_event_fn, JS_UNDEFINED, 2, args);
+            JSValue ret = JS_Call(ctx, handler, JS_UNDEFINED, 2, args);
             JS_FreeValue(ctx, args[0]);
             JS_FreeValue(ctx, args[1]);
             if (JS_IsException(ret)) {
-                m_impl->LogError(ctx, I->sha.as_str(), "animationEvent threw");
+                m_impl->LogError(ctx, I->sha.as_str(), dispatch.camera ? "cameraEvent threw" : "animationEvent threw");
                 JS_FreeValue(ctx, ret);
                 continue;
             }
@@ -5593,6 +5945,14 @@ bool EvaluateFieldScriptModule(JSContext* ctx, JsRuntime::Impl* rt, FieldScript&
     } else {
         JS_FreeValue(ctx, animation_event_fn);
         I->animation_event_fn = JS_UNDEFINED;
+    }
+    // `cameraEvent` the same way: a camera layer's paths and activation dispatch into it.
+    JSValue camera_event_fn = JS_GetPropertyStr(ctx, ns, "cameraEvent");
+    if (JS_IsFunction(ctx, camera_event_fn)) {
+        I->camera_event_fn = camera_event_fn;
+    } else {
+        JS_FreeValue(ctx, camera_event_fn);
+        I->camera_event_fn = JS_UNDEFINED;
     }
     // Reuse the coerced initial value as the seed for (value)-form
     // updates so the first frame's `update(value)` sees a Vec3, not a

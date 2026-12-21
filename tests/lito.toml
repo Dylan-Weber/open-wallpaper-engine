@@ -82,6 +82,7 @@ sources = [
   "tests/scene-runtime/timer_tests.cpp",
   "tests/scene-runtime/particle_system_tests.cpp",
   "tests/scene-runtime/scene_resource_index_tests.cpp",
+  "tests/scene-runtime/camera_path_tests.cpp",
   "tests/scene-runtime/scene_runtime_tests.cpp",
   "tests/scene-runtime/scene_user_property_tests.cpp",
   "tests/scene-runtime/text_geometry_tests.cpp",
@@ -105,7 +106,11 @@ sources = ["tests/main.cpp", "tests/scene-schema/scene_schema_tests.cpp"]
 
 [[test]]
 name = "script-runtime-tests"
-sources = ["tests/main.cpp", "tests/script-runtime/script_runtime_tests.cpp"]
+sources = [
+  "tests/main.cpp",
+  "tests/script-runtime/camera_script_tests.cpp",
+  "tests/script-runtime/script_runtime_tests.cpp",
+]
 
 [[test]]
 name = "shader-parse-tests"

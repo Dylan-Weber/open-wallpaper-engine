@@ -1628,6 +1628,21 @@ globalThis.__wwNewModelData = function(id) {
 globalThis._Internal = _Internal;
 globalThis.MediaPlaybackEvent = MediaPlaybackEvent;
 
+// Wallpaper Engine 2.9's camera constants (baseclasses.js)
+class CameraEvent {
+  static TYPE_PATH_STARTED = 'pathstarted';
+  static TYPE_PATH_COMPLETED = 'pathcompleted';
+  static TYPE_ALL_PATHS_COMPLETED = 'allpathscompleted';
+  static TYPE_CAMERA_ACTIVATED = 'cameraactivated';
+  static TYPE_CAMERA_DEACTIVATED = 'cameradeactivated';
+}
+Object.freeze(CameraEvent);
+globalThis.CameraEvent = CameraEvent;
+globalThis.ICamera = Object.freeze({
+  QUEUE_RANDOM: 'random',
+  QUEUE_SEQUENTIAL: 'sequential',
+});
+
 globalThis.__wwSerializeLayerConfig = function(config) {
   return JSON.stringify(config, function(_key, value) {
     if (value && typeof value.toConfigString === 'function')

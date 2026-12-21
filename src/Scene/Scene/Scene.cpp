@@ -1412,16 +1412,41 @@ void SceneCameraPath::CaptureViewport() {
     default_fov    = (**camera).Fov();
 }
 
+namespace
+{
+bool IsIndex(const Option<usize>& value, usize index) { return value.is_some() && *value == index; }
+} // namespace
+
+void SceneCameraPath::ResetClip(SceneCameraPathClip& clip) {
+    clip.elapsed   = 0.0;
+    clip.paused    = false;
+    clip.completed = false;
+}
+
 void SceneCameraPath::ResetQueue() {
     queue_last_runtime = None();
-    queue_index        = usize();
-    queue_elapsed      = 0.0;
+    m_current          = None();
+    m_pending          = None();
+    m_queued           = None();
+    m_deck.clear();
+    m_skip        = false;
+    m_restarting  = false;
+    m_finished    = false;
+    m_any_played  = false;
+    for (auto& clip : queue) {
+        ResetClip(clip);
+        clip.played = false;
+    }
 }
 
 void SceneCameraPath::SetEnabled(bool value) {
     if (enabled == value) return;
     enabled = value;
     ResetQueue();
+}
+
+void SceneCameraPath::HoldClock(double runtime) {
+    if (queue_last_runtime.is_some()) queue_last_runtime = Some(runtime);
 }
 
 void SceneCameraPath::CaptureQueueBase() {
@@ -1434,23 +1459,241 @@ void SceneCameraPath::CaptureQueueBase() {
         queue_base_zoom = static_cast<float>(default_width / value.Width());
 }
 
-void SceneCameraPath::SelectQueueClip(bool initial) {
-    if (queue.is_empty()) return;
-    if (queue_mode == SceneCameraPathQueueMode::Random) {
-        queue_index =
-            usize(Random::get<unsigned>(0, rstd::as_cast<unsigned>(queue.len() - usize(1))));
-    } else if (initial) {
-        queue_index = usize();
-    } else {
-        queue_index = (queue_index + usize(1)) % queue.len();
+bool SceneCameraPath::AnyVisible() const {
+    for (const auto& clip : queue)
+        if (clip.visible) return true;
+    return false;
+}
+
+auto SceneCameraPath::FindPath(ref<str> name_or_id) const -> Option<usize> {
+    for (usize index {}; index < queue.len(); ++index)
+        if (queue[index].name.as_str() == name_or_id) return Some(index);
+    for (usize index {}; index < queue.len(); ++index) {
+        auto id = rstd::format("{}", queue[index].id.to_primitive());
+        if (id.as_str() == name_or_id) return Some(index);
     }
-    queue_elapsed = 0.0;
+    return None();
+}
+
+auto SceneCameraPath::CurrentPath() const -> Option<usize> { return m_current; }
+
+// The next path of the sequence (after `from`, wrapping), or the next one dealt from the shuffled deck. A path
+// must be visible, and not played yet unless the sequence repeats. When a skip asked for another path, the
+// current one is the last choice.
+auto SceneCameraPath::PickFromSequence(bool skipping, Option<usize> from) -> Option<usize> {
+    const usize count = queue.len();
+    if (count == usize()) return None();
+    Option<usize> fallback;
+    auto          usable = [&](usize index) {
+        return queue[index].visible && (repeat_sequence || ! queue[index].played);
+    };
+    auto consider = [&](usize index) -> bool {
+        if (! usable(index)) return false;
+        if (skipping && IsIndex(from, index)) {
+            fallback = Some(index);
+            return false;
+        }
+        return true;
+    };
+    if (queue_mode == SceneCameraPathQueueMode::Random) {
+        const usize tries = count * usize(2);
+        for (usize attempt {}; attempt < tries; ++attempt) {
+            if (m_deck.is_empty()) {
+                for (usize index {}; index < count; ++index) m_deck.push(usize(index));
+            }
+            usize position =
+                usize(Random::get<unsigned>(0, rstd::as_cast<unsigned>(m_deck.len() - usize(1))));
+            // never the same path twice in a row
+            if (m_deck.len() > usize(1) && IsIndex(m_last_random, m_deck[position]))
+                position = (position + usize(1)) % m_deck.len();
+            const usize index = m_deck[position];
+            Vec<usize>  rest;
+            for (usize other {}; other < m_deck.len(); ++other)
+                if (other != position) rest.push(usize(m_deck[other]));
+            m_deck       = rstd::move(rest);
+            m_last_random = Some(usize(index));
+            if (consider(index)) return Some(usize(index));
+        }
+        return fallback;
+    }
+    usize index = from.is_some() ? *from : count - usize(1);
+    for (usize attempt {}; attempt < count; ++attempt) {
+        index = (index + usize(1)) % count;
+        if (consider(index)) return Some(index);
+    }
+    return fallback;
+}
+
+// What playPath does to a path before it is switched to: false when it cannot play; `noop` when it is the one
+// that plays already (then nothing is restarted and nothing is fired).
+bool SceneCameraPath::Prepare(usize index, bool restart, bool& noop) {
+    if (! Visible(index)) return false;
+    auto&      clip = queue[index];
+    const bool same = ! restart && ! m_finished && ! m_restarting && IsIndex(m_current, index) &&
+                      ! IsIndex(m_pending, index);
+    noop = same && ! clip.completed;
+    if (restart || clip.completed) ResetClip(clip);
+    clip.paused = false;
+    m_finished  = false;
+    m_skip      = false;
+    return true;
+}
+
+bool SceneCameraPath::PlayPath(usize index, bool restart) {
+    bool noop = false;
+    if (! Prepare(index, restart, noop)) return false;
+    m_pending = noop ? None() : Some(index);
+    return true;
+}
+
+bool SceneCameraPath::QueuePath(usize index) {
+    if (m_finished || ! Visible(index)) return false;
+    m_queued = Some(index);
+    return true;
+}
+
+void SceneCameraPath::SkipPath() {
+    if (m_finished) return;
+    m_pending = None();
+    m_skip    = true;
+}
+
+void SceneCameraPath::RestartSequence() {
+    m_finished   = false;
+    m_any_played = false;
+    m_pending    = None();
+    m_queued     = None();
+    m_skip       = false;
+    m_restarting = true;
+    m_deck.clear();
+    for (auto& clip : queue) {
+        ResetClip(clip);
+        clip.played = false;
+    }
+}
+
+void SceneCameraPath::PausePath(usize index) {
+    if (index < queue.len()) queue[index].paused = true;
+}
+
+void SceneCameraPath::StopPath(usize index) {
+    if (index >= queue.len()) return;
+    auto& clip     = queue[index];
+    clip.elapsed   = 0.0;
+    clip.completed = false;
+    clip.paused    = true;
+}
+
+void SceneCameraPath::ResetPath(usize index) {
+    if (index >= queue.len()) return;
+    auto& clip = queue[index];
+    if (clip.completed) clip.paused = true;
+    clip.elapsed   = 0.0;
+    clip.completed = false;
+}
+
+void SceneCameraPath::SetPathFrame(usize index, float frame) {
+    if (index >= queue.len() || ! (frame == frame)) return;
+    auto&       clip  = queue[index];
+    const float last  = static_cast<float>(clip.length.to_primitive());
+    const float limit = frame < 0.0f ? 0.0f : (frame > last ? last : frame);
+    if (clip.completed) clip.paused = true;
+    clip.completed = false;
+    clip.elapsed   = clip.fps > 0.0f ? static_cast<double>(limit) / static_cast<double>(clip.fps) : 0.0;
+}
+
+float SceneCameraPath::PathFrame(usize index) const {
+    if (index >= queue.len()) return 0.0f;
+    return static_cast<float>(queue[index].elapsed * static_cast<double>(queue[index].fps));
+}
+
+bool SceneCameraPath::PathPlaying(usize index) const {
+    if (index >= queue.len() || ! IsIndex(m_current, index) || ! enabled) return false;
+    const auto& clip = queue[index];
+    return (m_is_active_camera || background_play) && clip.visible && ! m_finished && ! clip.paused &&
+           ! clip.completed;
+}
+
+auto SceneCameraPath::TakeEvents() -> Vec<SceneCameraEvent> {
+    auto events = rstd::move(m_events);
+    m_events    = {};
+    return events;
+}
+
+bool SceneCameraPath::TakeDisableRequest() {
+    const bool value  = m_disable_request;
+    m_disable_request = false;
+    return value;
+}
+
+void SceneCameraPath::Start(usize index) {
+    m_current = Some(index);
     CaptureQueueBase();
+    m_events.push(SceneCameraEvent { SceneCameraEventType::PathStarted, static_cast<int>(index.to_primitive()) });
+}
+
+// Changes the current path when the sequence needs another one: nothing plays, the current path is over, a skip was
+// asked or a path was told to play.
+bool SceneCameraPath::Transition() {
+    if (m_finished) return false;
+    const bool over = m_current.is_some() && queue[*m_current].completed;
+    if (! (m_restarting || m_current.is_none() || over || m_skip || m_pending.is_some())) return false;
+
+    const Option<usize> from     = m_restarting ? None<usize>() : m_current;
+    const bool          skipping = m_skip && from.is_some();
+    // a path that repeats can play again once it is left
+    if (over && repeat_sequence) ResetClip(queue[*m_current]);
+
+    Option<usize> target;
+    bool          forced = false;
+    if (m_pending.is_some()) {
+        target    = m_pending;
+        m_pending = None();
+        forced    = true;
+    } else if (m_queued.is_some()) {
+        const usize queued = *m_queued;
+        m_queued           = None();
+        bool noop          = false;
+        if (Prepare(queued, false, noop)) {
+            target = Some(usize(queued));
+            forced = true;
+        }
+    }
+    if (target.is_some() && ! Visible(*target)) {
+        target = None();
+        forced = false;
+    }
+    if (target.is_none()) target = PickFromSequence(skipping, from);
+    m_skip       = false;
+    m_restarting = false;
+
+    if (target.is_some()) {
+        const usize chosen = *target;
+        if (! repeat_sequence) {
+            queue[chosen].played = true;
+            m_any_played         = true;
+        }
+        if (! forced && skipping && IsIndex(from, chosen)) {
+            m_current = target;
+        } else {
+            Start(chosen);
+        }
+        return true;
+    }
+    if (! repeat_sequence && m_any_played) {
+        // the last path stays the current one, its pose held
+        m_finished = true;
+        m_events.push(SceneCameraEvent { SceneCameraEventType::AllPathsCompleted, -1 });
+        if (disable_after_completion) m_disable_request = true;
+        return true;
+    }
+    m_current = None();
+    return true;
 }
 
 bool SceneCameraPath::ApplyQueueClip(float frame) {
-    if (camera.is_none() || queue.is_empty()) return false;
-    const auto& clip   = queue[queue_index];
+    if (camera.is_none() || m_current.is_none()) return false;
+    const auto& clip   = queue[*m_current];
     auto        sample = SceneAnimationSample {
         .current = rstd::cmp::min(rstd::as_cast<float>(clip.length), rstd::cmp::max(0.0f, frame)),
         .end     = clip.length,
@@ -1484,42 +1727,36 @@ bool SceneCameraPath::ApplyQueueClip(float frame) {
 }
 
 bool SceneCameraPath::TickQueue(double runtime) {
-    if (queue.is_empty()) return false;
+    double dt = 0.0;
     if (queue_last_runtime.is_none() || runtime < *queue_last_runtime) {
-        SelectQueueClip(true);
-        queue_last_runtime = Some(runtime);
-        return ApplyQueueClip(0.0f);
+        // the scene starts (or starts over): the sequence from its first path
+        ResetQueue();
+        m_restarting = true;
+    } else {
+        dt = runtime - *queue_last_runtime;
     }
+    queue_last_runtime = Some(runtime);
 
-    double delta        = runtime - *queue_last_runtime;
-    queue_last_runtime  = Some(runtime);
-    usize zero_duration = usize();
-    while (delta > 0.0) {
-        const auto& clip     = queue[queue_index];
-        double      duration = clip.Duration();
+    (void)Transition();
+    if (m_current.is_none()) return false;
+    auto& clip = queue[*m_current];
+    if (! m_finished && ! clip.paused && ! clip.completed && dt > 0.0 && clip.rate != 0.0f) {
+        const double duration = clip.Duration();
+        const double step     = dt * static_cast<double>(clip.rate);
+        const double next     = clip.elapsed + step;
+        const double epsilon  = 1e-9;
         if (clip.loop && duration > 0.0) {
-            queue_elapsed = f64(queue_elapsed + delta).rem_euclid(f64(duration)).to_primitive();
-            break;
-        }
-        double remaining = rstd::cmp::max(0.0, duration - queue_elapsed);
-        if (remaining > 0.0 && delta < remaining) {
-            queue_elapsed += delta;
-            break;
-        }
-        if (remaining > 0.0) {
-            queue_elapsed = duration;
-            (void)ApplyQueueClip(rstd::as_cast<float>(clip.length));
-            delta -= remaining;
-            zero_duration = usize();
+            clip.elapsed = f64(next).rem_euclid(f64(duration)).to_primitive();
+        } else if (step > 0.0 ? next >= duration - epsilon : next <= epsilon) {
+            clip.elapsed   = step > 0.0 ? duration : 0.0;
+            clip.completed = true;
+            m_events.push(SceneCameraEvent { SceneCameraEventType::PathCompleted,
+                                             static_cast<int>((*m_current).to_primitive()) });
         } else {
-            ++zero_duration;
-            if (zero_duration >= queue.len()) break;
+            clip.elapsed = next;
         }
-        SelectQueueClip(false);
     }
-
-    const auto& clip = queue[queue_index];
-    return ApplyQueueClip(static_cast<float>(queue_elapsed) * clip.fps);
+    return ApplyQueueClip(static_cast<float>(clip.elapsed) * clip.fps);
 }
 
 bool SceneCameraPath::ApplyDefault() {
@@ -1544,11 +1781,17 @@ bool SceneCameraPath::ApplyDefault() {
 
 bool SceneCameraPath::Tick(double runtime) {
     if (camera.is_none()) return false;
-    auto& value = **camera;
     if (! enabled) return ApplyDefault();
+    if (! queue.is_empty()) {
+        const bool applied = TickQueue(runtime);
+        // (no path to play: the layer's own animation drives the camera, as without paths)
+        if (m_current.is_some()) return applied;
+    }
+    return TickStatic(runtime);
+}
 
-    if (! queue.is_empty()) return TickQueue(runtime);
-
+bool SceneCameraPath::TickStatic(double runtime) {
+    auto& value = **camera;
     if (! lookat_tracks.is_empty()) {
         auto key = eval_lookat_tracks(lookat_tracks.as_slice(), runtime, lookat_fps);
         if (! key) return false;
@@ -3351,29 +3594,123 @@ Vec<SceneMaterialDirtyEvent> Scene::ConsumePreparedMaterialDirtyEvents() {
     return events;
 }
 
+namespace
+{
+// A camera layer drives the camera while it is visible, with all its parents.
+bool CameraPathEffectivelyEnabled(const SceneCameraPath& path) {
+    if (! path.enabled) return false;
+    for (auto* parent = path.node ? path.node->Parent() : nullptr; parent; parent = parent->Parent())
+        if (! parent->Visible()) return false;
+    return true;
+}
+} // namespace
+
+auto Scene::ActiveCameraPath() const -> Option<Arc<SceneCameraPath>> {
+    auto name = m_camera_registry->ActiveName();
+    if (name.is_none()) return None();
+    if (m_camera_path_override.is_some()) {
+        for (const auto& path : m_camera_paths)
+            if (path.as_ptr() == (*m_camera_path_override).as_ptr() &&
+                CameraPathEffectivelyEnabled(*path) && path->camera_name.as_str() == *name)
+                return Some(path.clone());
+    }
+    for (usize index = m_camera_paths.len(); index > usize();) {
+        index = index - usize(1);
+        const auto& path = m_camera_paths[index];
+        if (path->camera_name.as_str() == *name && CameraPathEffectivelyEnabled(*path))
+            return Some(path.clone());
+    }
+    return None();
+}
+
+bool Scene::SetActiveCameraPath(Option<Arc<SceneCameraPath>> path) {
+    if (path.is_none()) {
+        m_camera_path_override = None();
+        return true;
+    }
+    if (! CameraPathEffectivelyEnabled(**path)) return false;
+    m_camera_path_override = rstd::move(path);
+    return true;
+}
+
 void Scene::TickCameraPaths() {
+    m_camera_events.clear();
     if (m_camera_paths.is_empty()) return;
     // Camera paths start after the camera path delay, their clock that much behind the scene's.
     const double runtime = m_runtime.Frame().elapsed.to_primitive() - m_camera_path_delay;
     if (runtime < 0.0) return;
 
     auto effective_enabled = [](const SceneCameraPath& path) {
-        if (! path.enabled) return false;
-        for (auto* parent = path.node ? path.node->Parent() : nullptr; parent;
-             parent       = parent->Parent())
-            if (! parent->Visible()) return false;
-        return true;
+        return CameraPathEffectivelyEnabled(path);
     };
+    auto dispatch = [&](const SceneCameraPath& path, SceneCameraEventType type, int index) {
+        if (path.node == nullptr) return;
+        m_camera_events.push(SceneAnimationEventDispatch {
+            .node        = path.node,
+            .event       = SceneAnimationEvent { .name = String::make(SceneCameraEventName(type)) },
+            .camera      = true,
+            .camera_path = index,
+        });
+    };
+
+    // another camera layer became the active one: the old one is told, then the new one
+    {
+        auto now = ActiveCameraPath();
+        if (m_active_camera_path_known) {
+            const auto* before = m_last_active_camera_path.is_some()
+                                     ? (*m_last_active_camera_path).as_ptr().as_raw_ptr()
+                                     : nullptr;
+            const auto* after  = now.is_some() ? (*now).as_ptr().as_raw_ptr() : nullptr;
+            if (before != after) {
+                if (before != nullptr)
+                    dispatch(**m_last_active_camera_path, SceneCameraEventType::CameraDeactivated, -1);
+                if (after != nullptr) dispatch(**now, SceneCameraEventType::CameraActivated, -1);
+            }
+        }
+        m_last_active_camera_path  = rstd::move(now);
+        m_active_camera_path_known = true;
+    }
+
     HashSet<String> has_enabled;
     for (const auto& path : m_camera_paths) {
         if (effective_enabled(*path)) has_enabled.insert(path->camera_name.clone());
     }
 
-    HashSet<String> touched;
-    HashSet<String> reset;
-    for (const auto& path : m_camera_paths) {
-        if (! effective_enabled(*path)) continue;
-        if (path->Tick(runtime)) touched.insert(path->camera_name.clone());
+    // the layer that drives each camera ticks last, so its view is the one that stays
+    auto driver_of = [&](ref<str> camera_name) -> const SceneCameraPath* {
+        if (m_camera_path_override.is_some()) {
+            const auto* wanted = (*m_camera_path_override).as_ptr().as_raw_ptr();
+            for (const auto& path : m_camera_paths)
+                if (path.as_ptr().as_raw_ptr() == wanted && path->camera_name.as_str() == camera_name &&
+                    effective_enabled(*path))
+                    return wanted;
+        }
+        for (usize index = m_camera_paths.len(); index > usize();) {
+            index            = index - usize(1);
+            const auto& path = m_camera_paths[index];
+            if (path->camera_name.as_str() == camera_name && effective_enabled(*path))
+                return path.as_ptr().as_raw_ptr();
+        }
+        return nullptr;
+    };
+
+    HashSet<String>        touched;
+    HashSet<String>        reset;
+    Vec<Arc<SceneCameraPath>> finished;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (const auto& path : m_camera_paths) {
+            if (! effective_enabled(*path)) continue;
+            const bool driver = driver_of(path->camera_name.as_str()) == path.as_ptr().as_raw_ptr();
+            if (driver != (pass == 1)) continue;
+            path->SetActiveCamera(driver);
+            if (! driver && ! path->background_play) {
+                path->HoldClock(runtime);
+                continue;
+            }
+            if (path->Tick(runtime)) touched.insert(path->camera_name.clone());
+            for (const auto& event : path->TakeEvents()) dispatch(*path, event.type, event.path);
+            if (path->TakeDisableRequest() && path->node != nullptr) finished.push(path.clone());
+        }
     }
     for (const auto& path : m_camera_paths) {
         if (has_enabled.contains(path->camera_name.as_str()) ||
@@ -3382,6 +3719,13 @@ void Scene::TickCameraPaths() {
             continue;
         if (path->ApplyDefault()) touched.insert(path->camera_name.clone());
         reset.insert(path->camera_name.clone());
+    }
+
+    // disableaftercompletion: a camera layer whose sequence ended is hidden, and the scene's view comes back
+    for (const auto& path : finished) {
+        if (SetNodeVisible(*path->node, false)) m_render_graph_dirty = true;
+        (void)path->ApplyDefault();
+        touched.insert(path->camera_name.clone());
     }
 
     touched.iter().for_each([&](ref<String> name) {
@@ -3414,6 +3758,9 @@ void Scene::TickNodeFieldAnimations() {
 auto Scene::ConsumeAnimationEvents() -> Vec<SceneAnimationEventDispatch> {
     auto events        = rstd::move(m_animation_events);
     m_animation_events = {};
+    for (usize index {}; index < m_camera_events.len(); ++index)
+        events.push(rstd::move(m_camera_events[index]));
+    m_camera_events.clear();
     return events;
 }
 

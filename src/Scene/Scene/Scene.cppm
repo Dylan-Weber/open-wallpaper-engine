@@ -1516,6 +1516,10 @@ struct SceneNodeFieldAnimation {
 struct SceneAnimationEventDispatch {
     SceneNode*          node { nullptr };
     SceneAnimationEvent event;
+    // a camera layer's event (scripts' cameraEvent): `event.name` is its type, `camera_path` the index of
+    // its path (-1: none)
+    bool camera { false };
+    int  camera_path { -1 };
 };
 
 class SceneAnimationSet {
@@ -1584,6 +1588,33 @@ enum class SceneCameraPathQueueMode
     Random,
 };
 
+enum class SceneCameraEventType
+{
+    PathStarted,
+    PathCompleted,
+    AllPathsCompleted,
+    CameraActivated,
+    CameraDeactivated,
+};
+
+// The script-visible name of an event type ("pathstarted", ...: CameraEvent.TYPE_*).
+inline auto SceneCameraEventName(SceneCameraEventType type) -> ref<str> {
+    switch (type) {
+    case SceneCameraEventType::PathStarted: return "pathstarted"_str;
+    case SceneCameraEventType::PathCompleted: return "pathcompleted"_str;
+    case SceneCameraEventType::AllPathsCompleted: return "allpathscompleted"_str;
+    case SceneCameraEventType::CameraActivated: return "cameraactivated"_str;
+    case SceneCameraEventType::CameraDeactivated: return "cameradeactivated"_str;
+    }
+    return ""_str;
+}
+
+// `path` is the index of the camera layer's path the event is about, -1 for none.
+struct SceneCameraEvent {
+    SceneCameraEventType type { SceneCameraEventType::PathStarted };
+    int                  path { -1 };
+};
+
 struct SceneCameraPathClip {
     i32                              id {};
     float                            fps { 30.0f };
@@ -1594,6 +1625,15 @@ struct SceneCameraPathClip {
     Option<Arc<SceneAnimationCurve>> up;
     Option<Arc<SceneAnimationCurve>> fov;
     Option<Arc<SceneAnimationCurve>> zoom;
+    // ICameraPath: name, visible (a hidden path is skipped), rate (playback speed, 1 is normal)
+    String name;
+    bool   visible { true };
+    float  rate { 1.0f };
+    // the path's playback: seconds into it, paused, completed (its end reached), played in this sequence
+    double elapsed { 0.0 };
+    bool   paused { false };
+    bool   completed { false };
+    bool   played { false };
 
     double Duration() const {
         return fps > 0.0f && length > i32()
@@ -1602,6 +1642,8 @@ struct SceneCameraPathClip {
     }
 };
 
+// A camera layer: its paths play as Wallpaper Engine 2.9's camera does (see wpe-parity-comparer's
+// CAMERA_2_9.md): one path at a time, the sequence in order or shuffled, scripts steering it (ICamera).
 class SceneCameraPath : NoCopy, NoMove {
 public:
     String                      camera_name;
@@ -1633,22 +1675,71 @@ public:
     Option<SceneAnimationTrack> zoom_track;
     Option<SceneAnimationTrack> fov_track;
     SceneUserVisibilityBinding  visible_user_binding;
+    // ICamera: repeatsequence, disableaftercompletion (the layer is hidden when a sequence that does not
+    // repeat ends), backgroundplay (the paths play while another camera is the active one)
+    bool repeat_sequence { true };
+    bool disable_after_completion { false };
+    bool background_play { true };
 
     void CaptureViewport();
     void SetEnabled(bool value);
     bool Tick(double runtime);
+    // the camera is not the one that drives (and backgroundplay is off): the paths stand still
+    void HoldClock(double runtime);
     bool ApplyDefault();
+
+    // --- the paths, as ICamera and ICameraPath have them ---
+    usize         PathCount() const { return queue.len(); }
+    // by name, else by id
+    auto          FindPath(ref<str> name_or_id) const -> Option<usize>;
+    auto          CurrentPath() const -> Option<usize>;
+    bool          SequenceFinished() const { return m_finished; }
+    // plays `index` at once (restart: from its start even while it plays); false for a hidden or missing path
+    bool          PlayPath(usize index, bool restart = false);
+    // plays `index` after the current path (one place); false when the sequence is over or it is hidden
+    bool          QueuePath(usize index);
+    void          SkipPath();
+    void          RestartSequence();
+    void          PausePath(usize index);
+    void          StopPath(usize index);
+    void          ResetPath(usize index);
+    void          SetPathFrame(usize index, float frame);
+    float         PathFrame(usize index) const;
+    bool          PathPlaying(usize index) const;
+    // the events since the last call, in order
+    auto          TakeEvents() -> Vec<SceneCameraEvent>;
+    // set when a sequence ended with disableaftercompletion: the scene hides the layer
+    bool          TakeDisableRequest();
+    // whether the camera layer is the one that drives the camera (set by the scene each tick)
+    void          SetActiveCamera(bool value) { m_is_active_camera = value; }
 
 private:
     void ResetQueue();
     bool TickQueue(double runtime);
-    void SelectQueueClip(bool initial);
+    bool TickStatic(double runtime);
+    bool Transition();
+    auto PickFromSequence(bool skipping, Option<usize> from) -> Option<usize>;
+    bool Prepare(usize index, bool restart, bool& noop);
+    void Start(usize index);
+    void ResetClip(SceneCameraPathClip& clip);
     void CaptureQueueBase();
     bool ApplyQueueClip(float frame);
+    auto Visible(usize index) const -> bool { return index < queue.len() && queue[index].visible; }
+    bool AnyVisible() const;
 
     Option<double>        queue_last_runtime;
-    usize                 queue_index {};
-    double                queue_elapsed {};
+    Option<usize>         m_current;
+    Option<usize>         m_pending;
+    Option<usize>         m_queued;
+    Option<usize>         m_last_random;
+    Vec<usize>            m_deck;
+    Vec<SceneCameraEvent> m_events;
+    bool                  m_skip { false };
+    bool                  m_restarting { false };
+    bool                  m_finished { false };
+    bool                  m_any_played { false };
+    bool                  m_disable_request { false };
+    bool                  m_is_active_camera { true };
     SceneCameraTransforms queue_base;
     float                 queue_base_fov { 50.0f };
     float                 queue_base_zoom { 1.0f };
@@ -3244,6 +3335,11 @@ public:
     usize RemoveNodeMaterialBindings(SceneNodeId owner);
 
     void RegisterCameraPath(Arc<SceneCameraPath>);
+    // The camera layer that drives the scene's view: the one a script set (setActiveCamera), else the
+    // last visible one. None when no camera layer is visible.
+    auto ActiveCameraPath() const -> Option<Arc<SceneCameraPath>>;
+    // false for a camera layer that is not visible; None gives back the default
+    bool SetActiveCameraPath(Option<Arc<SceneCameraPath>> path);
     // The camera layer that drives the camera through `node`, if it is one.
     auto CameraPathOfNode(const SceneNode* node) const -> Option<Arc<SceneCameraPath>> {
         for (const auto& path : m_camera_paths)
@@ -3671,6 +3767,10 @@ private:
     HashMap<rstd::uint64_t, Vec<String>>     m_node_cameras;
     Vec<Arc<SceneCameraPath>>                m_camera_paths;
     HashSet<String>                          m_active_camera_paths;
+    Option<Arc<SceneCameraPath>>             m_camera_path_override;
+    Option<Arc<SceneCameraPath>>             m_last_active_camera_path;
+    bool                                     m_active_camera_path_known { false };
+    Vec<SceneAnimationEventDispatch>         m_camera_events;
     MaterialBindingIndex<Arc<SceneCameraPath>> m_camera_path_user_index;
     // The scene's own field of view (general.fov), what scripts read as thisScene.fov
     double m_scene_fov { 50.0 };
