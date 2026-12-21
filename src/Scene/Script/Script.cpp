@@ -3015,7 +3015,7 @@ bool ReadModelShape(JSContext* ctx, JSValueConst shape, ModelShapeData& out) {
             JSValue item  = JS_GetPropertyUint32(ctx, format, static_cast<uint32_t>(i));
             int32_t value = -1;
             if (JS_IsString(item)) {
-                // IModelData's constants: POSITION, NORMAL, TANGENT_SIGNED, UV
+                // IModelData's constants: POSITION, NORMAL, TANGENT_SIGNED, UV, UV_VEC4, COLOR
                 const char* text = JS_ToCString(ctx, item);
                 if (text != nullptr) {
                     const auto name = rstd::cppstd::as_str(text).unwrap();
@@ -3027,6 +3027,10 @@ bool ReadModelShape(JSContext* ctx, JSValueConst shape, ModelShapeData& out) {
                         value = 2;
                     else if (name == "uv"_str)
                         value = 3;
+                    else if (name == "uvVec4"_str)
+                        value = 4;
+                    else if (name == "color"_str)
+                        value = 5;
                     JS_FreeCString(ctx, text);
                 }
             } else {
