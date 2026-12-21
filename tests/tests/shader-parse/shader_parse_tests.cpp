@@ -897,6 +897,99 @@ void main() {
     EXPECT_TRUE(members.contains_key("g_LightsCastShadow"_str));
 }
 
+namespace
+{
+// Lighting V1 with shadow maps, compiled against one version of the stock shadow lookups
+// (common_pbr_2.h's), given here as stubs of their signatures.
+auto CompileShadowedLightingV1(ref<str> stock_shadow_api) -> owe::CompileSceneShaderVariantResult {
+    owe::SceneShaderVariantDesc desc;
+    desc.scene_id    = "lighting-v1-shadow-api-test"_Str;
+    desc.shader_name = "lighting-v1-shadow-api-test"_Str;
+    (void)desc.input_combos.insert("LIGHTS_SHADOW_MAPPING"_Str, "1"_Str);
+    (void)desc.input_combos.insert("LIGHTS_SHADOW_MAPPING_QUALITY"_Str, "2"_Str);
+    desc.stages.push(owe::SceneShaderVariantStage {
+        .stage      = owe::ShaderType::VERTEX,
+        .source_key = "/assets/shaders/lighting-v1-shadow-api-test.vert"_Str,
+        .source     = R"(
+attribute vec3 a_Position;
+varying vec3 v_WorldPos;
+void main() {
+    v_WorldPos = a_Position;
+    gl_Position = vec4(a_Position, 1.0);
+}
+)"_Str,
+    });
+    auto fragment = ""_Str;
+    fragment.push_str(R"(
+varying vec3 v_WorldPos;
+vec3 ComputePBRLightShadow(vec3 N, vec3 L, vec3 V, vec3 albedo, vec3 lightColor,
+    float radius, float exponent, vec3 specularTint, vec3 baseReflectance,
+    float roughness, float metallic, float shadowFactor) {
+    return lightColor * shadowFactor;
+}
+vec3 ComputePBRLightShadowInfinite(vec3 N, vec3 L, vec3 V, vec3 albedo,
+    vec3 lightColor, vec3 specularTint, vec3 baseReflectance, float roughness,
+    float metallic, float shadowFactor) {
+    return lightColor * shadowFactor;
+}
+)"_str);
+    fragment.push_str(stock_shadow_api);
+    fragment.push_str(R"(
+#require LightingV1
+void main() {
+    vec3 light = PerformLighting_V1(v_WorldPos, vec3(1.0), vec3(0.0, 1.0, 0.0),
+        vec3(0.0, 0.0, 1.0), vec3(1.0), vec3(0.04), 0.5, 0.0);
+    gl_FragColor = vec4(light, 1.0);
+}
+)"_str);
+    desc.stages.push(owe::SceneShaderVariantStage {
+        .stage      = owe::ShaderType::FRAGMENT,
+        .source_key = "/assets/shaders/lighting-v1-shadow-api-test.frag"_Str,
+        .source     = rstd::move(fragment),
+    });
+    owe::fs::VFS vfs;
+    return owe::ShaderParser::CompileSceneShaderVariant(desc, vfs);
+}
+} // namespace
+
+// Wallpaper Engine's lookups before its December 2026 update: an atlas square, no filter inputs.
+TEST(ShaderParser, ShadowedLightingV1CompilesWithTheFixedShadowLookups) {
+    const auto result = CompileShadowedLightingV1(R"(
+float PerformShadowMapping(vec3 projectedCoords, vec4 atlasTransform) { return projectedCoords.z; }
+float PerformPointShadowMapping(vec4 shadowMapCoords) { return shadowMapCoords.z; }
+vec4 CalculateProjectedCoordsPoint(vec3 worldPos, vec3 lightOrigin, vec4 projectionInfo,
+    vec4 atlasTransform) {
+    return vec4(worldPos, 1.0);
+}
+)"_str);
+    ASSERT_TRUE(result.ok) << rstd::cppstd::as_string_view(result.error.as_str());
+}
+
+// Since December 2026 the lookups take soft-shadow (PCSS) inputs, and the point lookup the
+// faces' projection scale; the header says so by defining SHADOW_PCSS_ACTIVE.
+TEST(ShaderParser, ShadowedLightingV1CompilesWithThePcssShadowLookups) {
+    const auto result = CompileShadowedLightingV1(R"(
+#define SHADOW_PCSS_ACTIVE 0
+float PerformShadowMapping(vec3 projectedCoords, vec4 atlasTransform, vec4 projectionInfo,
+    float penumbra, vec2 noisePosition, vec3 projectedCoordsDx, vec3 projectedCoordsDy) {
+    return projectedCoords.z;
+}
+float PerformDirectionalShadowMapping(vec3 projectedCoords, vec4 atlasTransform,
+    vec4 shadowParams, vec2 noisePosition, vec3 projectedCoordsDx, vec3 projectedCoordsDy) {
+    return projectedCoords.z;
+}
+float PerformPointShadowMapping(vec4 shadowMapCoords, vec4 atlasTransform, vec4 projectionInfo,
+    float penumbra, vec2 noisePosition, vec3 projectedCoordsDx, vec3 projectedCoordsDy) {
+    return shadowMapCoords.z;
+}
+vec4 CalculateProjectedCoordsPoint(vec3 worldPos, vec3 lightOrigin, vec2 projectionScale,
+    vec4 projectionInfo, vec4 atlasTransform) {
+    return vec4(worldPos, 1.0);
+}
+)"_str);
+    ASSERT_TRUE(result.ok) << rstd::cppstd::as_string_view(result.error.as_str());
+}
+
 TEST(ShaderParser, CompileSceneShaderVariantAcceptsPackedAudioSpectrumAccess) {
     owe::SceneShaderVariantDesc desc;
     desc.scene_id    = "packed-audio-spectrum-test"_Str;
