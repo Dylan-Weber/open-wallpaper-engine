@@ -3200,6 +3200,60 @@ TEST(ScriptWEMath, SmoothStepCamelCaseAndAliases) {
               50.0 + 50.0 * 100 + 3142.0 * 10000 + 180.0 * 1e9);
 }
 
+// thisScene.getPerspectiveCanvas() (undocumented, used by the 2.9 quick effects' depth meshes): the perspective camera's
+// eye and the four corners of the wallpaper's canvas, which lies flat at z = 0 (x across, y up), and the eye's distance
+// from that plane.
+TEST(ScriptScene, PerspectiveCanvasGivesTheEyeAndTheCanvasCorners) {
+    owe::Scene scene;
+    auto       node = Arc<owe::SceneNode>::make();
+    node->SetTranslate({ 960.0f, 540.0f, 1500.0f });
+    auto camera = Arc<owe::SceneCamera>::make(
+        owe::SceneCamera::MakePerspective(1920.0 / 1080.0, 5.0, 15000.0, 90.0));
+    camera->AttachOwnedNode(node.clone());
+    scene.RootMut()->AppendChild(node.clone());
+    scene.RegisterCamera("global_perspective"_Str, rstd::move(camera));
+
+    JsRuntime rt;
+    rt.SetScene(&scene);
+    rt.SetSceneRoot(scene.RootMut().as_raw_ptr());
+    FrameInputs fi {};
+    fi.canvas_w = 1920.0f;
+    fi.canvas_h = 1080.0f;
+    rt.SetFrameInputs(fi);
+    auto* probe = MakeProbe(rt, "test/perspective_canvas", R"JS(
+        export function update() {
+            const c = thisScene.getPerspectiveCanvas();
+            if (!c) return -1;
+            const same = (a, x, y, z) => Math.abs(a.x - x) < 1e-3 && Math.abs(a.y - y) < 1e-3 && Math.abs(a.z - z) < 1e-3;
+            let ok = 0;
+            if (same(c.eye, 960, 540, 1500)) ok |= 1;
+            if (same(c.topLeft, 0, 1080, 0)) ok |= 2;
+            if (same(c.topRight, 1920, 1080, 0)) ok |= 4;
+            if (same(c.bottomLeft, 0, 0, 0)) ok |= 8;
+            if (same(c.bottomRight, 1920, 0, 0)) ok |= 16;
+            if (Math.abs(c.distance - 1500) < 1e-3) ok |= 32;
+            return ok;
+        }
+    )JS");
+    ASSERT_NE(probe, nullptr);
+    rt.TickAll();
+    EXPECT_DOUBLE_EQ(LastScalar(probe), 63.0);
+}
+
+TEST(ScriptScene, PerspectiveCanvasIsNullWithoutAPerspectiveCamera) {
+    owe::Scene scene;
+    JsRuntime  rt;
+    rt.SetScene(&scene);
+    rt.SetSceneRoot(scene.RootMut().as_raw_ptr());
+    FrameInputs fi {};
+    rt.SetFrameInputs(fi);
+    auto* probe = MakeProbe(rt, "test/perspective_canvas_none",
+                            "export function update() { return thisScene.getPerspectiveCanvas() === null ? 1 : 0; }");
+    ASSERT_NE(probe, nullptr);
+    rt.TickAll();
+    EXPECT_DOUBLE_EQ(LastScalar(probe), 1.0);
+}
+
 TEST(ScriptModule, ImportedBindingInitializesTopLevelConstBeforeUpdate) {
     JsRuntime   rt;
     FrameInputs fi {};
