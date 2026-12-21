@@ -59,6 +59,7 @@ sources = [
   "tests/parser/bone_physics_tests.cpp",
   "tests/parser/animation_graph_tests.cpp",
   "tests/parser/state_machine_tests.cpp",
+  "tests/parser/root_motion_tests.cpp",
   "tests/parser/shader_lex_tests.cpp",
 ]
 

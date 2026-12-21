@@ -108,18 +108,25 @@ def puppet_mdl(material, vertices, indices, bones, animations=(), shading=False,
 
     if animations:
         track = b''
-        for name, fps, bone_frames in animations:
+        for number, (name, fps, bone_frames, *extra) in enumerate(animations):
             frames = len(bone_frames[0])
-            track += struct.pack('<iI', 1 + animations.index((name, fps, bone_frames)), 0)
-            track += name.encode() + b'\0loop\0' + struct.pack('<fiII', fps, frames - 1, 0, len(bones))
+            flags = extra[0] if extra else 0  # an MDLA0007 animation's flags: root motion is 0x800 (x), 0x1000 (y), 0x2000 (z), 0x8000 (yaw)
+            root_bone = extra[1] if len(extra) > 1 else None  # the root bone of its source clip, which root motion needs
+            mode = extra[2] if len(extra) > 2 else 'loop'  # 'loop', 'mirror' or 'single'
+            if root_bone is not None:
+                flags |= 1
+            track += struct.pack('<iI', 1 + number, 0)
+            track += name.encode() + b'\0' + mode.encode() + b'\0' + struct.pack('<fiII', fps, frames - 1, flags, len(bones))
             for frames_of_bone in bone_frames:
                 values = b''.join(struct.pack('<9f', *position, *angle, *scale)
                                   for position, angle, scale in frames_of_bone)
                 track += struct.pack('<iI', 0, len(values)) + values
             if graph is not None:
                 # MDLA0007: no texture channels, no curves, no morph events, the bounding box, no scalar
-                # curves; then the events and the record's padding
+                # curves; then the source clip, the events and the record's padding
                 track += struct.pack('<I', 0) + b'\0' + b'\0' + struct.pack('<6f', 0, 0, 0, 0, 0, 0) + b'\0'
+                if root_bone is not None:
+                    track += struct.pack('<HIIIi', 0, 0, frames - 1, 0, root_bone)
             track += struct.pack('<I', 0)  # no events
             if graph is not None:
                 track += struct.pack('<I', 0)

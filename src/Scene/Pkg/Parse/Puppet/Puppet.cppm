@@ -18,6 +18,20 @@ export namespace owe
 
 class PuppetLayer;
 
+// Root motion (an animation's `flags` and the root bone of its source clip, ANIMATION_2_9.md): which
+// parts of the root bone's movement belong to the model instead of its pose.
+constexpr rstd::uint32_t kRootMotionTranslateX = 0x800;
+constexpr rstd::uint32_t kRootMotionTranslateY = 0x1000;
+constexpr rstd::uint32_t kRootMotionTranslateZ = 0x2000;
+constexpr rstd::uint32_t kRootMotionYaw        = 0x8000;
+constexpr rstd::uint32_t kRootMotionMask       = 0x1F800;
+
+// What the root bone moved and turned (about the vertical axis) in a step.
+struct RootMotionStep {
+    Eigen::Vector3f translation { Eigen::Vector3f::Zero() };
+    float           yaw_degrees { 0.0f };
+};
+
 class Puppet {
 public:
     enum class PlayMode
@@ -200,6 +214,16 @@ public:
             double t;
         };
         InterpolationInfo getInterpolationInfo(double* cur_time) const;
+        // The root bone of the animation's root motion, if it has any
+        auto RootMotionBone() const -> Option<usize>;
+        bool IsRootMotionBone(usize bone) const {
+            auto root = RootMotionBone();
+            return root.is_some() && *root == bone;
+        }
+        // What the root bone does from one time of the animation (seconds) to another, going round
+        // the loop when the animation loops (a negative step is the reverse of the forward one).
+        auto RootMotionOver(double from, double to) const -> RootMotionStep;
+        auto RootMotionBetween(double from, double to) const -> RootMotionStep;
         // as getInterpolationInfo, whatever the animation's own mode
         InterpolationInfo getInterpolationInfoAs(PlayMode, double* cur_time) const;
     };
@@ -378,6 +402,16 @@ public:
 
     void updateInterpolation(double time) noexcept;
 
+    // Root motion: what the root bones of the playing animations moved in the last step, in the
+    // puppet's space, and whether the model follows it (the layers' `rootmotion`). The animations
+    // keep the flagged axes of their root bone still in the pose.
+    auto RootMotionDelta() const noexcept -> RootMotionStep { return m_root_step; }
+    void SetRootMotion(bool enabled) noexcept {
+        m_root_motion = enabled;
+        m_pose_valid  = false;
+    }
+    bool RootMotionEnabled() const noexcept { return m_root_motion; }
+
 private:
     void applyLocalOverrides(double time) noexcept;
 
@@ -399,6 +433,7 @@ private:
             usize                                animation_index {};
         };
         Vec<Contribution> contributions;
+        Option<double>    root_position; // where the animation was at the last step
         // A state machine: its index in the graph and the player following it.
         Option<usize>                    machine_index;
         Option<StateMachinePlayer>       machine;
@@ -420,6 +455,13 @@ private:
     Vec<Option<Eigen::Affine3f>> m_local_overrides;
     float                        m_local_overrides_time { 0.0f };
     BonePhysics                  m_physics;
+    // root motion: the step of the last frame, how far the model has gone since, and the time of that frame
+    RootMotionStep  m_root_step;
+    Eigen::Vector3f m_root_offset { Eigen::Vector3f::Zero() };
+    float           m_root_yaw { 0.0f };
+    bool            m_root_motion { true };
+    bool            m_root_started { false };
+    double          m_root_time { 0.0 };
     Eigen::Vector3f              m_object_scale { Eigen::Vector3f::Ones() };
     Arc<Puppet>                  m_puppet;
     // The bind and animation-reference rotations and scales of each bone, decomposed once: they
