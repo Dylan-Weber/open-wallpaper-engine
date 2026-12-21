@@ -58,6 +58,8 @@ sources = [
   "src/Scene/Pkg/Parse/Puppet/MdlParser.cpp",
   "src/Scene/Pkg/Parse/Puppet/AnimationGraph.cppm",
   "src/Scene/Pkg/Parse/Puppet/AnimationGraph.cpp",
+  "src/Scene/Pkg/Parse/Puppet/StateMachine.cppm",
+  "src/Scene/Pkg/Parse/Puppet/StateMachine.cpp",
   "src/Scene/Pkg/Parse/Puppet/BonePhysics.cppm",
   "src/Scene/Pkg/Parse/Puppet/BonePhysics.cpp",
   "src/Scene/Pkg/Parse/Puppet/Puppet.cppm",

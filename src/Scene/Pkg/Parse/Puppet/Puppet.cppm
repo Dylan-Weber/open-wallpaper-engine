@@ -3,6 +3,7 @@ module;
 export module wescene.pkg.puppet;
 export import :bone_physics;
 export import :animation_graph;
+export import :state_machine;
 import eigen;
 import wescene.core;
 import wescene.scene;
@@ -199,6 +200,8 @@ public:
             double t;
         };
         InterpolationInfo getInterpolationInfo(double* cur_time) const;
+        // as getInterpolationInfo, whatever the animation's own mode
+        InterpolationInfo getInterpolationInfoAs(PlayMode, double* cur_time) const;
     };
 
     // MDLS v3 IK chain configuration. Schema derived from a single corpus
@@ -287,6 +290,12 @@ public:
             float  value { 0.0f };
         };
         Vec<ParameterValue> parameters;
+        // A state machine of the graph (its id, animationlayers[].statemachine) and the id of the
+        // target it starts at (`target`; none: the machine's default target).
+        bool   state_machine { false };
+        double state_machine_id { 0.0 };
+        bool   has_target { false };
+        double target_id { 0.0 };
 
         auto Clone() const -> AnimationLayer;
     };
@@ -306,6 +315,15 @@ public:
         float weight;
     };
     auto PlayingSamples(usize index) const -> Vec<SampleShare>;
+    // The state machine of the layer at `index` (animationlayers[].statemachine). False when the
+    // layer has none or doesn't have the target. `blend` < 0: the transitions' own durations.
+    bool RequestTarget(usize index, ref<str> target, RequestPolicy policy, float blend);
+    // The target last asked for and the state playing; empty for a layer with no machine.
+    auto GetTarget(usize index) const -> String;
+    auto GetState(usize index) const -> String;
+    auto AvailableTargetRequests(usize index, Option<ref<str>> from) const -> Vec<String>;
+    // The enter and exit events its states fired since the last call.
+    auto TakeAnimationEvents(usize index) -> Vec<StateEvent>;
     // Scripts' createAnimationLayer / destroyAnimationLayer. The other layers keep their playbacks
     // and their runtime states.
     auto AnimationIdNamed(ref<str> name) const -> Option<rstd::int32_t>;
@@ -381,6 +399,10 @@ private:
             usize                                animation_index {};
         };
         Vec<Contribution> contributions;
+        // A state machine: its index in the graph and the player following it.
+        Option<usize>                    machine_index;
+        Option<StateMachinePlayer>       machine;
+        double                           machine_time { -1.0 };
 
         bool IsAdditiveTransform() const { return anim_layer.additive && ! legacy_absolute_base; }
         bool Visible() const { return state.is_some() ? (*state)->Visible() : anim_layer.visible; }
