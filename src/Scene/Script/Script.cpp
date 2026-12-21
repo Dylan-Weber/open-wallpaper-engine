@@ -3214,8 +3214,68 @@ JSValue NodeSceneDestroyModelData(JSContext* ctx, JSValueConst, int argc, JSValu
     return JS_UNDEFINED;
 }
 
+// createLayer's second argument: where in the scene's layer list the new layer goes. A number inserts at that
+// position (an index at or past the end, or a negative one, appends), IScene.BEFORE/AFTER put it next to the script's
+// own layer; anything else is refused. The index is read before the layer exists, as the end is the layer count then.
+struct LayerPlacement {
+    bool          refused { false };
+    bool          insert { false };
+    rstd::int64_t index {};
+};
+
+LayerPlacement ParseLayerPlacement(JSContext* ctx, EngineHostState* host, FieldScript* fs, int argc,
+                                   JSValueConst* argv) {
+    LayerPlacement out;
+    if (argc < 2 || JS_IsUndefined(argv[1])) return out;
+    if (JS_IsNumber(argv[1])) {
+        double value {};
+        if (JS_ToFloat64(ctx, &value, argv[1]) != 0 || std::isnan(value)) {
+            out.refused = true;
+            return out;
+        }
+        if (value < 0 || host->scene_root == nullptr) return out;
+        const double count = double(host->scene_root->GetChildren().len().to_primitive());
+        if (value >= count) return out;
+        out.insert = true;
+        out.index  = static_cast<rstd::int64_t>(value);
+        return out;
+    }
+    if (JS_IsString(argv[1])) {
+        const char* text = JS_ToCString(ctx, argv[1]);
+        if (text == nullptr) {
+            out.refused = true;
+            return out;
+        }
+        const auto word = rstd::cppstd::as_str(text).unwrap();
+        const bool before = word == "before"_str;
+        const bool after  = word == "after"_str;
+        JS_FreeCString(ctx, text);
+        auto* own = fs != nullptr ? fs->m_impl->node : nullptr;
+        if ((! before && ! after) || own == nullptr || host->scene == nullptr) {
+            out.refused = true;
+            return out;
+        }
+        auto own_index = host->scene->LayerIndex(*own);
+        if (own_index.is_none()) {
+            out.refused = true;
+            return out;
+        }
+        out.insert = true;
+        out.index  = static_cast<rstd::int64_t>(own_index->to_primitive()) + (after ? 1 : 0);
+        return out;
+    }
+    out.refused = true;
+    return out;
+}
+
+void PlaceCreatedLayer(EngineHostState* host, owe::SceneNode* node, const LayerPlacement& placement) {
+    if (! placement.insert || host->scene == nullptr || node == nullptr) return;
+    (void)host->scene->SortLayer(*node, usize(static_cast<rstd::size_t>(placement.index)));
+}
+
 // createLayer({name, model}): the layer of a mesh the script built.
-JSValue CreateModelLayer(JSContext* ctx, JSValueConst config, JSValueConst model_object) {
+JSValue CreateModelLayer(JSContext* ctx, JSValueConst config, JSValueConst model_object,
+                         const LayerPlacement& placement) {
     auto*   host = static_cast<EngineHostState*>(JS_GetContextOpaque(ctx));
     auto*   fs   = host->active_field_script;
     JSValue idv  = JS_GetPropertyStr(ctx, model_object, "__modelId");
@@ -3246,6 +3306,7 @@ JSValue CreateModelLayer(JSContext* ctx, JSValueConst config, JSValueConst model
     else
         node->SetVisible(true);
     node->Play();
+    PlaceCreatedLayer(host, node, placement);
     return WrapLayerNode(ctx, node);
 }
 
@@ -3257,10 +3318,29 @@ JSValue NodeSceneCreateLayer(JSContext* ctx, JSValueConst /*this_val*/, int argc
     // A factory may initialize nested field scripts and replace the caller's JS globals.
     EngineBindingGuard binding_guard(ctx, *host);
 
+    const auto placement = ParseLayerPlacement(ctx, host, fs, argc, argv);
+    if (placement.refused) return JS_NULL;
+
+    // No configuration (or undefined, to pass an index) makes a solid layer.
+    struct SolidConfig {
+        JSContext* ctx;
+        JSValue    value { JS_UNDEFINED };
+        ~SolidConfig() { JS_FreeValue(ctx, value); }
+    } solid { ctx };
+    JSValueConst args_with_solid[2];
+    if (argc == 0 || JS_IsUndefined(argv[0]) || JS_IsNull(argv[0])) {
+        solid.value = JS_NewObject(ctx);
+        JS_DefinePropertyValueStr(ctx, solid.value, "color", JS_NewString(ctx, "1 1 1"), JS_PROP_C_W_E);
+        args_with_solid[0] = solid.value;
+        args_with_solid[1] = argc > 1 ? argv[1] : JS_UNDEFINED;
+        argv               = args_with_solid;
+        argc               = argc > 1 ? argc : 1;
+    }
+
     if (argc > 0 && JS_IsObject(argv[0])) {
         JSValue model = JS_GetPropertyStr(ctx, argv[0], "model");
         if (JS_IsObject(model)) {
-            JSValue layer = CreateModelLayer(ctx, argv[0], model);
+            JSValue layer = CreateModelLayer(ctx, argv[0], model, placement);
             JS_FreeValue(ctx, model);
             return layer;
         }
@@ -3324,7 +3404,36 @@ JSValue NodeSceneCreateLayer(JSContext* ctx, JSValueConst /*this_val*/, int argc
     }
     // Sound controls already carry the authored visibility and startsilent state.
     if (node->SoundControl().is_none()) node->Play();
+    PlaceCreatedLayer(host, node, placement);
     return WrapLayerNode(ctx, node);
+}
+
+owe::SceneNode* ResolveSceneLayerArgument(JSContext* ctx, JSValueConst this_val, JSValueConst value);
+
+// thisScene.duplicateLayer(layer): a copy of the layer's configuration, right after the original; null when there is
+// no such layer or it cannot be copied.
+JSValue NodeSceneDuplicateLayer(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    auto* host = static_cast<EngineHostState*>(JS_GetContextOpaque(ctx));
+    if (host == nullptr || host->scene == nullptr || argc < 1) return JS_NULL;
+    owe::SceneNode* original = nullptr;
+    if (JS_IsNumber(argv[0])) {
+        original = SceneLayerAt(ctx, GetLayerNode(this_val), argv[0]);
+    } else {
+        original = ResolveSceneLayerArgument(ctx, this_val, argv[0]);
+    }
+    if (original == nullptr) return JS_NULL;
+    auto original_index = host->scene->LayerIndex(*original);
+    if (original_index.is_none()) return JS_NULL;
+    JSValue source = WrapLayerNode(ctx, original);
+    JSValue copy   = NodeSceneCreateLayer(ctx, this_val, 1, &source);
+    JS_FreeValue(ctx, source);
+    if (JS_IsException(copy)) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        return JS_NULL;
+    }
+    if (auto* node = GetLayerNode(copy))
+        (void)host->scene->SortLayer(*node, usize(original_index->to_primitive() + 1));
+    return copy;
 }
 
 JSValue NodeSceneDestroyLayer(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
@@ -4278,6 +4387,7 @@ const JSCFunctionListEntry s_layer_proto_funcs[] = {
     JS_CFUNC_DEF("playSingleAnimation", 2, NodePlaySingleAnimation),
     JS_CFUNC_DEF("destroyAnimationLayer", 1, NodeDestroyAnimationLayer),
     JS_CFUNC_DEF("createLayer", 1, NodeSceneCreateLayer),
+    JS_CFUNC_DEF("duplicateLayer", 1, NodeSceneDuplicateLayer),
     JS_CFUNC_DEF("createModelData", 1, NodeSceneCreateModelData),
     JS_CFUNC_DEF("destroyLayer", 1, NodeSceneDestroyLayer),
     JS_CFUNC_DEF("getLayerIndex", 1, NodeSceneGetLayerIndex),
