@@ -103,6 +103,8 @@ void ParseSpecTexName(String& name, const wpscene::Material& wpmat, const Shader
             rstd_info("link tex \"{}\"", name);
             name = GenLinkTex(rstd::as_cast<isize>(*wpid));
         } else if (text.starts_with(WE_MIP_MAPPED_FRAME_BUFFER)) {
+        } else if (text == WE_FULL_DEPTH_BUFFER) {
+            scene.EnableDepthResolve();
         } else if (text.starts_with(WE_SHADOW_ATLAS_PREFIX)) {
             if (scene.RenderTarget(WE_SHADOW_ATLAS_PREFIX).is_none()) name.clear();
         } else if (text.starts_with(OWE_BLOOM_MIP_PREFIX)) {
@@ -365,6 +367,11 @@ auto BuildMaterial(fs::VFS& vfs, ShaderCache& shader_cache,
     if (! shader_info_ref.defTexs.is_empty()) {
         for (const auto& t : shader_info_ref.defTexs) {
             const auto index = rstd::as_cast<usize>(t.slot);
+            // the depth sampler is declared whatever the combo: only soft blending reads it
+            if (t.texture == WE_FULL_DEPTH_BUFFER) {
+                auto soft = shader_info_ref.combos.get("SOFTBLENDING"_str);
+                if (soft.is_none() || (**soft).as_str() == "0"_str) continue;
+            }
             if (textures.len() > index) {
                 if (! textures[index].is_empty()) continue;
             } else {

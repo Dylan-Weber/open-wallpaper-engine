@@ -719,6 +719,92 @@ TEST(SceneRenderGraph, ObjectsOfTheSameMeshAreDrawnTogether) {
     EXPECT_EQ(draws, usize(2));
 }
 
+// A draw that samples `_rt_FullDepthBuffer` (soft blending) reads a copy of the default target's
+// depth made right before it, so it holds what was drawn so far; a frame whose draws never ask for
+// the depth makes no copy.
+TEST(SceneRenderGraph, SoftBlendedDrawReadsACopyOfTheSceneDepth) {
+    auto build = [](bool soft) {
+        owe::Scene scene;
+        scene.RegisterRenderTarget(
+            String::make("_rt_default"_str),
+            owe::SceneRenderTarget { .width = i32(64), .height = i32(64), .withDepth = true });
+        if (soft) scene.EnableDepthResolve();
+        auto camera =
+            Arc<owe::SceneCamera>::make(owe::SceneCamera::MakePerspective(1.0, 0.1, 100.0, 50.0));
+        camera->SetLookAt({ 0.0, 0.0, 10.0 }, { 0.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0 });
+        camera->Update();
+        scene.RegisterCamera(String::make("global_perspective"_str), camera.clone());
+        (void)scene.SetActiveCamera("global_perspective"_str);
+
+        auto add = [&](ref<str> name, float z, bool translucent) {
+            auto node = Arc<owe::SceneNode>::make();
+            node->SetTranslate({ 0.0f, 0.0f, z });
+            node->SetDrawsAsModel(true);
+            auto mesh     = Arc<owe::SceneMesh>::make();
+            auto material = GraphMaterial(translucent ? usize(1) : usize());
+            material.name = String::make(name);
+            if (translucent) material.textures.push("_rt_FullDepthBuffer"_Str);
+            auto pipeline        = material.Pipeline();
+            pipeline.depth_test  = true;
+            pipeline.depth_write = ! translucent;
+            pipeline.blend_mode  = translucent ? owe::BlendMode::Translucent : owe::BlendMode::Disable;
+            material.SetPipeline(pipeline);
+            mesh->AddMaterial(rstd::move(material));
+            mesh->Submeshes().push(owe::SceneMesh::Submesh {});
+            node->AddMesh(rstd::move(mesh));
+            scene.RootMut()->AppendChild(node.clone());
+        };
+        add("wall"_str, -3.0f, false);
+        add("soft"_str, 0.0f, true);
+
+        auto snapshot = owe::ExtractRenderSceneSnapshot(scene);
+        auto graph    = owe::BuildSceneRenderState(scene, snapshot);
+        EXPECT_TRUE(graph.is_ok());
+        EXPECT_TRUE(graph->graph.compile().is_ok());
+        auto plan = graph->textures.resourcePlan(graph->graph).unwrap();
+
+        struct Result {
+            usize copies {}, copies_of_depth {};
+            bool  copy_before_soft {}, soft_reads_resolved_depth {}, wall_before_copy {};
+        } result;
+        bool wall_seen {}, copy_seen {};
+        for (auto handle : graph->graph.inspect().order) {
+            auto& state = graph->graph.passes()[usize(handle)];
+            if (state.name == "wall"_str) wall_seen = true;
+            if (state.name == "copy"_str) {
+                ++result.copies;
+                if (wall_seen) {
+                    copy_seen              = true;
+                    result.wall_before_copy = true;
+                }
+                continue;
+            }
+            if (state.name != "soft"_str) continue;
+            result.copy_before_soft = copy_seen;
+            auto pass               = graph->draw(state.id);
+            if (! pass.is_some()) continue;
+            for (auto use : (*pass)->resourceUses().textures)
+                for (const auto& entry : plan.textures)
+                    if (entry.handle == use && entry.request().name == "_rt_FullDepthBuffer"_str)
+                        result.soft_reads_resolved_depth = true;
+        }
+        for (const auto& entry : plan.textures)
+            if (entry.request().name == "_rt_FullDepthBuffer"_str) ++result.copies_of_depth;
+        return result;
+    };
+
+    auto soft = build(true);
+    EXPECT_EQ(soft.copies, usize(1));
+    EXPECT_TRUE(soft.wall_before_copy);
+    EXPECT_TRUE(soft.copy_before_soft);
+    EXPECT_TRUE(soft.soft_reads_resolved_depth);
+
+    // without the target (no material asked for it) nothing is resolved
+    auto none = build(false);
+    EXPECT_EQ(none.copies, usize());
+    EXPECT_EQ(none.copies_of_depth, usize());
+}
+
 // The shadow maps of lights that do not light now are not drawn (Ocarina of Time's torches sit in
 // a layer a script hides: two six-face maps, half of all its draws); showing the light brings them
 // back, and the atlas always keeps a writer.

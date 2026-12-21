@@ -41,6 +41,9 @@ struct ExtraInfo {
     HashSet<String>             depth_initialized_outputs;
     HashSet<String>             transient_texture_families;
     Option<ContentRef>          mip_framebuffer_history;
+    // the depth version `_rt_FullDepthBuffer` was last copied from, and that copy
+    Option<ContentRef> depth_resolve_source;
+    Option<ContentRef> depth_resolve;
     struct DepthDraw {
         SceneNode* node;
         bool       writes_depth;
@@ -216,6 +219,28 @@ static ContentRef AddMipFramebufferHistory(ExtraInfo& extra) {
     return history;
 }
 
+// `_rt_FullDepthBuffer` for a draw that samples it (soft blending): a copy of the default target's depth as
+// drawn so far, made when the draw asks, as Wallpaper Engine resolves it lazily before the first draw that
+// reads it. The copy is shared by draws until a draw writes the depth again. None while nothing has written
+// depth yet (the draw then samples nothing).
+static Option<ContentRef> AddDepthResolve(ExtraInfo& extra) {
+    auto depth_key = rstd::format("{}::depth", SpecTex_Default);
+    auto depth     = extra.selected.get(depth_key.as_str());
+    if (! depth) return None();
+    const ContentRef current = (**depth).clone();
+    auto             same    = [](const ContentRef& a, const ContentRef& b) {
+        return a.output() && b.output() && a.output()->producer.value == b.output()->producer.value &&
+               a.output()->index == b.output()->index;
+    };
+    if (extra.depth_resolve && extra.depth_resolve_source && same(*extra.depth_resolve_source, current))
+        return Some(extra.depth_resolve->clone());
+    auto target = SelectTexture(extra, MakeTextureDesc(extra, WE_FULL_DEPTH_BUFFER));
+    auto copy   = AddTextureCopy(extra, current.clone(), target);
+    extra.depth_resolve_source = Some(current.clone());
+    extra.depth_resolve        = Some(copy.clone());
+    return Some(rstd::move(copy));
+}
+
 static void StoreMipFramebufferHistory(ExtraInfo& extra, const Option<ContentRef>& final_frame) {
     if (extra.mip_framebuffer_history.is_none()) return;
 
@@ -290,10 +315,17 @@ static void AddMaterialTextureReads(SceneMaterial& material, ref<str> pass_outpu
             auto name = binding_key;
             if (source.kind == SceneMaterialTextureSourceKind::MipMappedFramebuffer) {
                 input = Some(AddMipFramebufferHistory(extra));
+            } else if (name == WE_FULL_DEPTH_BUFFER) {
+                input = AddDepthResolve(extra);
+                if (input.is_none()) {
+                    pdesc.texture_bindings.push(vulkan::TextureBindingRequest {});
+                    continue;
+                }
             } else {
                 input = Some(SelectTexture(extra, MakeTextureDesc(extra, binding_key)));
             }
-            if (IsSpecTex(name) && ! name.starts_with(WE_MIP_MAPPED_FRAME_BUFFER)) {
+            if (IsSpecTex(name) && ! name.starts_with(WE_MIP_MAPPED_FRAME_BUFFER) &&
+                name != WE_FULL_DEPTH_BUFFER) {
                 ImportHistory(extra, *input);
             }
         }

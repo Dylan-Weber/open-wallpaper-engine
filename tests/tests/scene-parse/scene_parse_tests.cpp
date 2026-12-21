@@ -4241,3 +4241,69 @@ TEST(ImageObjectJson, ALayersSizeIsInWholeUnits) {
     EXPECT_EQ(whole[rstd::usize(1)], 128.0f);
     std::filesystem::remove_all(dir);
 }
+
+// Wallpaper Engine 2.9's SOFTBLENDING combo samples the scene depth as `_rt_FullDepthBuffer` (the
+// shaders' hidden default of that sampler). A scene whose material asks for it gets that target;
+// a scene without one has none, so the frame does not resolve a depth it never reads.
+TEST(SceneParticleParsing, SoftBlendingBindsTheFullDepthBuffer) {
+    using namespace rstd::prelude;
+    auto parse = [](ref<str> combos) {
+        auto document = owe::wpscene::ParseSceneDocumentJson(R"JSON({
+            "camera": {},
+            "general": {"orthogonalprojection": {"width": 1920, "height": 1080}},
+            "objects": [{"id": 1, "name": "sprites", "particle": "particles/soft.json"}]
+        })JSON"_str,
+                                                             owe::wpscene::kSceneVersionUnknown);
+        EXPECT_TRUE(document.is_some());
+        auto assets = owe::fs::make_physical_fs(
+            owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+        EXPECT_TRUE(assets.is_ok());
+        auto temporary = rstd::fs::TempDir::make("owe-soft-blending"_str).unwrap();
+        auto root = rstd::path::PathBuf::from(temporary.path().as_os_str().to_os_string());
+        EXPECT_TRUE(rstd::fs::create_dir(root.join("particles"_str).as_path()).is_ok());
+        EXPECT_TRUE(rstd::fs::create_dir(root.join("materials"_str).as_path()).is_ok());
+        EXPECT_TRUE(
+            rstd::fs::write(
+                root.join("particles/soft.json"_str).as_path(),
+                R"({"material":"materials/soft-sprite.json","maxcount":16,"emitter":[{"name":"sphererandom","rate":1}],"initializer":[{"name":"lifetimerandom","min":1,"max":2}]})"_bytes)
+                .is_ok());
+        auto material = rstd::format(
+            R"({{"passes":[{{"shader":"genericparticle","depthtest":"enabled","depthwrite":"disabled","blending":"translucent","cullmode":"nocull","combos":{{{}}},"textures":["particle/halo"]}}]}})",
+            combos);
+        EXPECT_TRUE(rstd::fs::write(root.join("materials/soft-sprite.json"_str).as_path(),
+                                    material.as_str().as_bytes())
+                        .is_ok());
+        auto local = owe::fs::make_physical_fs(temporary.path());
+        EXPECT_TRUE(local.is_ok());
+        auto vfs = Box<owe::fs::VFS>::make();
+        EXPECT_TRUE(vfs->mount("/assets"_str, rstd::move(assets).unwrap()).is_ok());
+        EXPECT_TRUE(vfs->mount("/assets"_str, rstd::move(local).unwrap()).is_ok());
+        wavsen::audio::SoundManager sound;
+        owe::SceneParser            parser;
+        auto                        parsed = parser.Parse(
+            "soft-blending"_str,
+            ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+            mut_ref<owe::fs::VFS>::from_raw_parts(vfs.get()),
+            mut_ref<wavsen::audio::SoundManager>::from_raw_parts(rstd::addressof(sound)));
+        EXPECT_TRUE(parsed.is_ok());
+        auto scene = rstd::move(parsed).unwrap();
+        scene.scene->InstallExtension(rstd::move(vfs));
+        return scene;
+    };
+    auto bound = [](owe::Scene& scene) {
+        auto* node = scene.RootMut()->FindByName("sprites"_str);
+        if (node == nullptr || node->Mesh() == nullptr || node->Mesh()->Material() == nullptr)
+            return false;
+        for (const auto& texture : node->Mesh()->Material()->textures)
+            if (texture.as_str() == "_rt_FullDepthBuffer"_str) return true;
+        return false;
+    };
+
+    auto soft = parse("\"SOFTBLENDING\":1"_str);
+    EXPECT_TRUE(bound(*soft.scene));
+    EXPECT_TRUE(soft.scene->RenderTarget("_rt_FullDepthBuffer"_str).is_some());
+
+    auto plain = parse(""_str);
+    EXPECT_FALSE(bound(*plain.scene));
+    EXPECT_TRUE(plain.scene->RenderTarget("_rt_FullDepthBuffer"_str).is_none());
+}

@@ -49,6 +49,8 @@ enum class TransformUniformOutput : rstd::uint32_t
     OrientationRight,
     OrientationUp,
     OrientationForward,
+    DepthLinearizeParams,
+    DepthLinearizeParamsPerspective,
 };
 
 enum class FrameUniformOutput : rstd::uint32_t

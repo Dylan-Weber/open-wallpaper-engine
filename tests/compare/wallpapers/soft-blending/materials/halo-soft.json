@@ -1,0 +1,20 @@
+{
+  "passes": [
+    {
+      "shader": "genericparticle",
+      "depthtest": "enabled",
+      "depthwrite": "disabled",
+      "blending": "additive",
+      "cullmode": "nocull",
+      "textures": [
+        "particle/halo"
+      ],
+      "combos": {
+        "SOFTBLENDING": 1
+      },
+      "constantshadervalues": {
+        "ui_editor_properties_soft_blend_distance": 1.5
+      }
+    }
+  ]
+}

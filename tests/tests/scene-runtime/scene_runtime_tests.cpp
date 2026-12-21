@@ -296,6 +296,66 @@ TEST(TransformUniformSource, UsesResolvedPerspectiveCameraEyePosition) {
     EXPECT_FLOAT_EQ(eye[usize(2)], 3.25f);
 }
 
+// Wallpaper Engine 2.9's soft blending (common_depth.h) turns a depth sample d into a distance with
+// (d * z + w) / (d * x + y) of g_DepthLinearizeParams. owe's projections give depth in 0..1 (the
+// HLSL path of the shader), so a point's clip depth must come back as its distance along the view.
+TEST(TransformUniformSource, DepthLinearizeParamsTurnClipDepthIntoViewDistance) {
+    auto state  = Arc<owe::UniformSceneState>::make(Arc<owe::AudioResponseDemand>::make());
+    auto camera = Arc<owe::SceneCamera>::make(
+        owe::SceneCamera::MakePerspective(16.0 / 9.0, 0.1, 1000.0, 60.0));
+    camera->SetLookAt(
+        Eigen::Vector3d { 0.0, 0.0, 10.0 }, Eigen::Vector3d::Zero(), Eigen::Vector3d::UnitY());
+    auto resolver   = Arc<owe::UniformCameraResolver>::make(camera.clone());
+    auto scene_node = Arc<owe::SceneNode>::make();
+    auto node = Arc<owe::UniformNodeState>::make(rstd::move(scene_node), rstd::move(resolver));
+    owe::TransformUniformSource source(rstd::move(state), rstd::move(node));
+
+    const auto view_projection = camera->GetViewProjectionMatrix();
+    for (auto output : { owe::TransformUniformOutput::DepthLinearizeParams,
+                         owe::TransformUniformOutput::DepthLinearizeParamsPerspective }) {
+        auto params = scene_test::Capture(owe::SceneFrame {}, source, output);
+        ASSERT_EQ(params.size(), usize(4));
+        for (double distance : { 0.5, 2.0, 10.0, 90.0 }) {
+            // a point on the view axis, `distance` in front of the eye at z = 10
+            const Eigen::Vector4d clip = view_projection * Eigen::Vector4d(0.0, 0.0, 10.0 - distance, 1.0);
+            const double          depth = clip.z() / clip.w();
+            ASSERT_GE(depth, 0.0);
+            ASSERT_LE(depth, 1.0);
+            const double linear = (depth * params[usize(2)] + params[usize(3)]) /
+                                  (depth * params[usize()] + params[usize(1)]);
+            EXPECT_NEAR(linear, distance, distance * 2e-3) << distance;
+        }
+    }
+}
+
+// an orthographic camera's depth is linear in the distance
+TEST(TransformUniformSource, DepthLinearizeParamsOfAnOrthographicCamera) {
+    auto state  = Arc<owe::UniformSceneState>::make(Arc<owe::AudioResponseDemand>::make());
+    auto camera = Arc<owe::SceneCamera>::make(
+        owe::SceneCamera::MakeOrthographic(1920.0, 1080.0, 0.0, 10000.0));
+    auto resolver   = Arc<owe::UniformCameraResolver>::make(camera.clone());
+    auto scene_node = Arc<owe::SceneNode>::make();
+    auto node = Arc<owe::UniformNodeState>::make(rstd::move(scene_node), rstd::move(resolver));
+    owe::TransformUniformSource source(rstd::move(state), rstd::move(node));
+
+    const auto view_projection = camera->GetViewProjectionMatrix();
+    auto       params          = scene_test::Capture(
+        owe::SceneFrame {}, source, owe::TransformUniformOutput::DepthLinearizeParams);
+    ASSERT_EQ(params.size(), usize(4));
+    auto depth_of = [&](double z) {
+        const Eigen::Vector4d clip = view_projection * Eigen::Vector4d(0.0, 0.0, z, 1.0);
+        return clip.z() / clip.w();
+    };
+    auto distance_of = [&](double depth) {
+        return (depth * params[usize(2)] + params[usize(3)]) /
+               (depth * params[usize()] + params[usize(1)]);
+    };
+    // the point with the larger depth is the one farther away, by the 200 units between them
+    const double near_depth = std::min(depth_of(-100.0), depth_of(-300.0));
+    const double far_depth  = std::max(depth_of(-100.0), depth_of(-300.0));
+    EXPECT_NEAR(distance_of(far_depth) - distance_of(near_depth), 200.0, 0.5);
+}
+
 TEST(TransformUniformSource, EffectPassesSeeTheSceneCameraEye) {
     // an effect renders with its own orthographic camera, but Wallpaper Engine gives it the scene's
     // eye (the clock probe reads the camera path's eye from an effect)
