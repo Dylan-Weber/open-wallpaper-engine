@@ -4307,3 +4307,139 @@ TEST(SceneParticleParsing, SoftBlendingBindsTheFullDepthBuffer) {
     EXPECT_FALSE(bound(*plain.scene));
     EXPECT_TRUE(plain.scene->RenderTarget("_rt_FullDepthBuffer"_str).is_none());
 }
+
+// Wallpaper Engine 2.9's "ssao" setting (disabled, low, medium, high, ultra; off by default): at medium
+// and above a perspective scene's lit materials get SCENESSAO (unless they say RECEIVESSAO 0), sample
+// the blurred ambient visibility as g_TextureSSAO, and the scene gets the pass chain that makes it:
+// a pre-pass of the lit models for depth, ssao.json with SSAOQUALITY (2 medium, 3 high and ultra: the
+// ultra level's normal buffer is not made) into
+// a half-size two-channel float target, and its SSAOBLUR pass into `_rt_SSAO`.
+TEST(SceneSsaoParsing, PassChainAndComboNeedTheSettingAndALitPerspectiveScene) {
+    auto root = std::filesystem::temp_directory_path() /
+                ("owe-ssao-parse-" + std::to_string(rstd::process::id().to_primitive()));
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "models");
+    std::filesystem::create_directories(root / "materials");
+    const auto write_material = [&](const char* name, const char* extra_combos) {
+        std::ofstream(root / "materials" / name) << R"({"passes": [{
+        "shader": "generic4", "blending": "normal", "cullmode": "normal",
+        "depthtest": "enabled", "depthwrite": "enabled",
+        "combos": {"LIGHTING": 1, "REFLECTION": 0, "RIMLIGHTING": 0, "SHADINGGRADIENT": 0)" << extra_combos << R"(},
+        "constantshadervalues": {"color": "1 1 1"}, "textures": [null]}]})";
+    };
+    write_material("lit.json", "");
+    write_material("lit-no-ao.json", ", \"RECEIVESSAO\": 0");
+    for (const char* name : { "lit", "lit-no-ao" }) {
+        std::string mdl("MDLV0017", 9);
+        auto        put = [&](auto value) {
+            mdl.append(reinterpret_cast<const char*>(&value), sizeof value);
+        };
+        put(std::int32_t(15));
+        put(std::int32_t(1));
+        put(std::uint32_t(1));
+        mdl += std::string("materials/") + name + ".json";
+        mdl.push_back('\0');
+        put(std::int32_t(0));
+        for (float bound : { -1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f }) put(bound);
+        put(std::int32_t(15));
+        const float vertices[3][12] = {
+            { -1, -1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0 },
+            { 1, -1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0 },
+            { 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0.5f, 1 },
+        };
+        put(std::uint32_t(sizeof vertices));
+        for (const auto& vertex : vertices)
+            for (float value : vertex) put(value);
+        put(std::uint32_t(6));
+        for (std::uint16_t index : { 0, 1, 2 }) put(index);
+        std::ofstream(root / "models" / (std::string(name) + ".mdl"), std::ios::binary) << mdl;
+    }
+
+    struct Case {
+        int  ssao;
+        bool perspective;
+        bool expected;
+    };
+    const Case cases[] { { 2, true, true },  { 3, true, true },  { 4, true, true },
+                         { 1, true, false }, { 0, true, false }, { 3, false, false } };
+    for (const auto& c : cases) {
+        auto json = std::string(R"JSON({
+            "camera": {"center": "0 0 0", "eye": "0 0 1", "up": "0 1 0"},
+            "general": {"orthogonalprojection": )JSON") +
+                    (c.perspective ? "null" : R"({"width": 1920, "height": 1080})") +
+                    R"JSON(, "fov": 50, "nearz": 0.1, "farz": 100},
+            "objects": [{"id": 1, "name": "Lit", "model": "models/lit.mdl", "origin": "0 0 -3"},
+                        {"id": 2, "name": "Plain", "model": "models/lit-no-ao.mdl", "origin": "1 0 -3"}]
+        })JSON";
+        auto document = owe::wpscene::ParseSceneDocumentJson(rstd::cppstd::as_str(json).unwrap(),
+                                                             owe::wpscene::kSceneVersionUnknown);
+        ASSERT_TRUE(document.is_some());
+        auto assets = owe::fs::make_physical_fs(
+            owe::fs::Path(rstd::cppstd::as_str(WAYWALLEN_ASSETS_DIR).unwrap()));
+        ASSERT_TRUE(assets.is_ok());
+        auto own =
+            owe::fs::make_physical_fs(owe::fs::Path(rstd::cppstd::as_str(root.string()).unwrap()));
+        ASSERT_TRUE(own.is_ok());
+        owe::fs::VFS vfs;
+        ASSERT_TRUE(vfs.mount("/assets"_str, std::move(assets).unwrap_unchecked()).is_ok());
+        ASSERT_TRUE(vfs.mount("/assets"_str, std::move(own).unwrap_unchecked()).is_ok());
+        wavsen::audio::SoundManager sound_manager;
+        owe::SceneParser            parser;
+        auto                        parsed = parser.Parse(
+            "ssao-parse"_str,
+            rstd::ref<owe::wpscene::SceneDocument>::from_raw_parts(rstd::addressof(*document)),
+            rstd::mut_ref<owe::fs::VFS>::from_raw_parts(rstd::addressof(vfs)),
+            rstd::mut_ref<wavsen::audio::SoundManager>::from_raw_parts(
+                rstd::addressof(sound_manager)),
+            owe::SceneParseOptions { .ssao = static_cast<rstd::uint8_t>(c.ssao) });
+        ASSERT_TRUE(parsed.is_ok());
+        auto  scene = rstd::move(parsed).unwrap();
+        auto* lit   = scene.scene->RootMut()->FindByName("Lit"_str);
+        auto* plain = scene.scene->RootMut()->FindByName("Plain"_str);
+        ASSERT_NE(lit, nullptr);
+        ASSERT_NE(plain, nullptr);
+        const auto combos_of = [](owe::SceneNode* node) -> const auto& {
+            return node->Mesh()->Material()->customShader.variant->Description().input_combos;
+        };
+        const std::string label = "ssao " + std::to_string(c.ssao) + (c.perspective ? "" : " ortho");
+        EXPECT_EQ(combos_of(lit).get("SCENESSAO"_str).is_some(), c.expected) << label;
+        // a material that says RECEIVESSAO 0 does not receive it
+        EXPECT_TRUE(combos_of(plain).get("SCENESSAO"_str).is_none()) << label;
+        bool reads = false;
+        for (const auto& texture : lit->Mesh()->Material()->textures)
+            reads = reads || texture.as_str() == "_rt_SSAO"_str;
+        EXPECT_EQ(reads, c.expected) << label;
+        for (auto name : { "_rt_SSAOPre"_str, "_rt_SSAODepth"_str, "_rt_SSAORaw"_str, "_rt_SSAO"_str })
+            EXPECT_EQ(scene.scene->RenderTarget(name).is_some(), c.expected) << label;
+        auto process = scene.scene->SsaoProcess();
+        ASSERT_EQ(process.is_some(), c.expected) << label;
+        if (! c.expected) continue;
+
+        // half the screen's size, two float channels
+        auto screen = scene.scene->RenderTarget("_rt_default"_str);
+        auto ao     = scene.scene->RenderTarget("_rt_SSAO"_str);
+        ASSERT_TRUE(screen.is_some());
+        EXPECT_EQ((**ao).width, rstd::i32(std::max(2, int((**screen).width.to_primitive()) / 2)));
+        EXPECT_EQ((**ao).height, rstd::i32(std::max(2, int((**screen).height.to_primitive()) / 2)));
+        EXPECT_EQ((**ao).color_format, owe::TextureFormat::RGBA16F);
+
+        const auto& steps = (**process).steps;
+        ASSERT_EQ(steps.len(), rstd::usize(2)) << label;
+        ASSERT_TRUE(steps[rstd::usize(0)].is_Pass());
+        ASSERT_TRUE(steps[rstd::usize(1)].is_Pass());
+        const auto& raw  = steps[rstd::usize(0)].as_Pass().value;
+        const auto& blur = steps[rstd::usize(1)].as_Pass().value;
+        EXPECT_EQ(raw.output.as_str(), "_rt_SSAORaw"_str);
+        EXPECT_EQ(blur.output.as_str(), "_rt_SSAO"_str);
+        const auto& raw_combos =
+            raw.node->Mesh()->Material()->customShader.variant->Description().input_combos;
+        const auto& blur_combos =
+            blur.node->Mesh()->Material()->customShader.variant->Description().input_combos;
+        EXPECT_EQ(*raw_combos.get("SSAOQUALITY"_str).unwrap(),
+                  rstd::cppstd::as_str(std::to_string(std::min(c.ssao, 3))).unwrap());
+        EXPECT_TRUE(raw_combos.get("SSAOBLUR"_str).is_none() ||
+                    *raw_combos.get("SSAOBLUR"_str).unwrap() == "0"_str);
+        EXPECT_EQ(*blur_combos.get("SSAOBLUR"_str).unwrap(), "1"_str);
+    }
+    std::filesystem::remove_all(root);
+}

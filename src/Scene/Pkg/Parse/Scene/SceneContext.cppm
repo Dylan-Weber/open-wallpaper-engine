@@ -46,7 +46,10 @@ struct SceneShaderEnvironment {
     // some light casts a shadow map, and models cast their shadows into it
     bool          shadow_mapping { false };
     ShadowQuality shadow_quality { ShadowQuality::Medium };
-    // The scene's light config: how many lights of each kind the newer light interface gets.
+    // Wallpaper Engine 2.9's "ssao" setting: 0 disabled, 1 low, 2 medium, 3 high, 4 ultra (off by
+    // default; low does nothing, as there)
+    rstd::uint8_t ssao { 0 };
+    // The scene's light config's light config: how many lights of each kind the newer light interface gets.
     u32 point_lights {};
     u32 spot_lights {};
     u32 directional_lights {};
@@ -409,6 +412,7 @@ void ProcessObjects(SceneParseContext&, mut_ref<SceneObjectVar[]>, wavsen::audio
                     ProcessOpts opts = {}, SceneLoadBenchRecorderView load_bench = {});
 
 void FinalizeScene(SceneParseContext&);
+void BuildSsaoPasses(SceneParseContext&, fs::VFS&);
 void BuildBloomPostProcess(SceneParseContext&, fs::VFS&, const wpscene::SceneGeneral&);
 
 } // namespace owe

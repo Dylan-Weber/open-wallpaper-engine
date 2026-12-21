@@ -208,6 +208,13 @@ class Render(unittest.TestCase):
         command = self.command('--capture --capture-frame --shadow-quality', settings)
         self.assertEqual(command[command.index('--shadow-quality') + 1], 'medium')
 
+    def test_gives_the_ssao_setting_only_to_a_viewer_that_has_it(self):
+        settings = {'ssao': 'high'}
+        self.assertNotIn('--ssao', self.command('--capture --capture-frame', settings))
+        command = self.command('--capture --capture-frame --ssao', settings)
+        self.assertEqual(command[command.index('--ssao') + 1], 'high')
+        self.assertNotIn('--ssao', self.command('--capture --capture-frame --ssao', {}))
+
 
 class Shots(unittest.TestCase):
     """A wallpaper whose reference is a series of pictures (reference-shot-01.png, ...), taken one after another: each

@@ -21,7 +21,8 @@ The probe's records give the viewer the rest of what Wallpaper Engine gave the s
 the spectrum (--audio-spectrum, for a wallpaper stamped with its bands), and the scripts' date and time zone
 (--script-clock, TZ).
 A compare.json's "shadow_quality" (low, medium, high, ultra) is the Wallpaper Engine "shadows" setting its reference
-was taken at (--shadow-quality). A viewer without one of these options renders without it.
+was taken at (--shadow-quality), and "ssao" (disabled, low, medium, high, ultra) its "ssao" setting (--ssao). A viewer
+without one of these options renders without it.
 A wallpaper can also have a series of references, reference-shot-01.png, reference-shot-02.png, ... (compare.json
 "shots": how many pictures vm/guest/capture.ps1 takes one after another, with "shot_interval_ms" between them, and
 "shot_wait" seconds more before the first): each is compared at the frame its own clock probe records, as the label
@@ -313,6 +314,9 @@ def render(name, size, viewer, frames=None, script_start=0.0, camera_path_delay=
     # the "shadows" setting the reference was taken at (medium by default), for a viewer that has the setting
     shadows = ['--shadow-quality', settings_of(name)['shadow_quality']] \
         if 'shadow_quality' in settings_of(name) and '--shadow-quality' in viewer_help(viewer) else []
+    # WE 2.9's "ssao" (ambient occlusion) setting, disabled unless the reference was taken with it on
+    if settings_of(name).get('ssao') and '--ssao' in viewer_help(viewer):
+        shadows += ['--ssao', settings_of(name)['ssao']]
     # a preset plays its parent with the preset's values (as the Waywallen plugin hands them to the renderer)
     preset = preset_of(os.path.join(WALLPAPERS, folder_of(name)))
     if preset:
