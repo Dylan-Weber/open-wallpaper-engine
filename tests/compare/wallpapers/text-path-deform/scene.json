@@ -1,0 +1,226 @@
+{
+  "camera": {
+    "center": "0 0 0",
+    "eye": "0 0 1",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0.08 0.08 0.1",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "camerashake": false,
+    "bloom": false,
+    "hdr": false,
+    "zoom": 1.0,
+    "ambientcolor": "0.3 0.3 0.3",
+    "skylightcolor": "0.3 0.3 0.3"
+  },
+  "objects": [
+    {
+      "name": "arch fixed length",
+      "origin": "480 690 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-330 0 0",
+            "mode": 2,
+            "outgoing": "0 300 0"
+          },
+          {
+            "id": 2,
+            "position": "330 0 0",
+            "mode": 2,
+            "incoming": "0 300 0"
+          }
+        ]
+      },
+      "id": 1,
+      "visible": true
+    },
+    {
+      "name": "fixed length",
+      "text": "Text along a path",
+      "font": "systemfont_arial",
+      "pointsize": 14,
+      "size": "520 60",
+      "origin": "480 810 0",
+      "color": "1 1 1",
+      "alpha": 1,
+      "visible": true,
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "horizontalalign": "center",
+      "verticalalign": "center",
+      "padding": 0,
+      "opaquebackground": false,
+      "backgroundcolor": "0 0.2 0.5",
+      "pathdeform": true,
+      "pathdeformsource": 1,
+      "pathdeformmode": 0,
+      "pathdeformprogress": 0.5,
+      "pathdeformlength": 520,
+      "pathdeformwidth": 70,
+      "id": 2
+    },
+    {
+      "name": "arch reveal",
+      "origin": "1440 690 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-330 0 0",
+            "mode": 2,
+            "outgoing": "0 300 0"
+          },
+          {
+            "id": 2,
+            "position": "330 0 0",
+            "mode": 2,
+            "incoming": "0 300 0"
+          }
+        ]
+      },
+      "id": 3,
+      "visible": true
+    },
+    {
+      "name": "reveal",
+      "text": "Text along a path",
+      "font": "systemfont_arial",
+      "pointsize": 14,
+      "size": "520 60",
+      "origin": "1440 810 0",
+      "color": "1 1 1",
+      "alpha": 1,
+      "visible": true,
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "horizontalalign": "center",
+      "verticalalign": "center",
+      "padding": 0,
+      "opaquebackground": false,
+      "backgroundcolor": "0 0.2 0.5",
+      "pathdeform": true,
+      "pathdeformsource": 3,
+      "pathdeformmode": 2,
+      "pathdeformprogress": 0.6,
+      "pathdeformfeather": 90,
+      "pathdeformlength": 700,
+      "pathdeformwidth": 70,
+      "id": 4
+    },
+    {
+      "name": "arch characters",
+      "origin": "480 150 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-330 0 0",
+            "mode": 2,
+            "outgoing": "0 300 0"
+          },
+          {
+            "id": 2,
+            "position": "330 0 0",
+            "mode": 2,
+            "incoming": "0 300 0"
+          }
+        ]
+      },
+      "id": 5,
+      "visible": true
+    },
+    {
+      "name": "characters",
+      "text": "Text along a path",
+      "font": "systemfont_arial",
+      "pointsize": 14,
+      "size": "520 60",
+      "origin": "480 270 0",
+      "color": "1 1 1",
+      "alpha": 1,
+      "visible": true,
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "horizontalalign": "center",
+      "verticalalign": "center",
+      "padding": 0,
+      "opaquebackground": false,
+      "backgroundcolor": "0 0.2 0.5",
+      "pathdeform": true,
+      "pathdeformsource": 5,
+      "pathdeformmode": 3,
+      "pathdeformprogress": 0.5,
+      "id": 6
+    },
+    {
+      "name": "arch words",
+      "origin": "1440 150 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1",
+      "pathquality": 1,
+      "path": {
+        "closed": false,
+        "points": [
+          {
+            "id": 1,
+            "position": "-330 0 0",
+            "mode": 2,
+            "outgoing": "0 300 0"
+          },
+          {
+            "id": 2,
+            "position": "330 0 0",
+            "mode": 2,
+            "incoming": "0 300 0"
+          }
+        ]
+      },
+      "id": 7,
+      "visible": true
+    },
+    {
+      "name": "words",
+      "text": "Text along a path",
+      "font": "systemfont_arial",
+      "pointsize": 14,
+      "size": "520 60",
+      "origin": "1440 270 0",
+      "color": "1 1 1",
+      "alpha": 1,
+      "visible": true,
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "horizontalalign": "center",
+      "verticalalign": "center",
+      "padding": 0,
+      "opaquebackground": false,
+      "backgroundcolor": "0 0.2 0.5",
+      "pathdeform": true,
+      "pathdeformsource": 7,
+      "pathdeformmode": 4,
+      "pathdeformprogress": 0.5,
+      "id": 8
+    }
+  ],
+  "version": 1
+}

@@ -1454,7 +1454,19 @@ struct TextLayouter::Impl {
             AtlasGlyph      atlas;
             float           left, right, bottom, top;
             array<float, 4> color;
+            // text along a path: the glyph it belongs to (-1 for a background box), and, once placed, its four
+            // corners (top left, top right, bottom right, bottom left)
+            int             glyph { -1 };
+            bool            placed { false };
+            float           corners[8] {};
         };
+        // text along a path: where each glyph's pen is along the text's advance axis and its baseline
+        struct PathGlyph {
+            float start {}, end {}, baseline {};
+            int   line {};
+        };
+        Vec<PathGlyph> path_glyphs;
+        const bool     along_path = style.path_unit != TextPathUnit::None && style.path_placer.is_some();
         Vec<Quad>         quads;
         TextLayoutMetrics measured;
         const auto        bounds = output.typographic_bounds();
@@ -1556,6 +1568,27 @@ struct TextLayouter::Impl {
         }
         measured.text_height = float(bounds.height) -
                                (line_lift.is_empty() ? 0.0f : line_lift[line_lift.len() - usize(1)]);
+        // (text along a path) each glyph's pen from the text's left edge, and its line's baseline
+        // in the layout's units (y up, as the quads are)
+        if (along_path) {
+            path_glyphs.resize(glyphs.len(), PathGlyph {});
+            for (usize line_index {}; line_index < output.lines().len(); ++line_index) {
+                const auto& line     = output.lines()[line_index];
+                const float baseline = measured.text_height / 2 - float(line.baseline - bounds.y) +
+                                       line_lift[line_index];
+                for (auto index = usize(line.glyph_start); index < usize(line.glyph_end); ++index) {
+                    const auto& glyph = glyphs[index];
+                    auto&       entry = path_glyphs[index];
+                    entry.start       = line_pen[line_index] + glyph_pen[index];
+                    entry.end         = entry.start + f32(float(glyph.advance) +
+                                                          kern(index, usize(line.glyph_end)))
+                                                          .floor()
+                                                          .to_primitive();
+                    entry.baseline = baseline;
+                    entry.line     = int(line_index.to_primitive());
+                }
+            }
+        }
         measured.source_width  = measured.text_width;
         measured.source_height = measured.text_height;
         measured.padding       = style.padding;
@@ -1567,7 +1600,7 @@ struct TextLayouter::Impl {
             measured.descent = float(output.lines()[output.lines().len() - usize(1)].descent);
         auto pages = resources->Pages();
         if (pages.is_empty()) return Err(vectext::TextError::Limit);
-        if (style.opaquebackground) {
+        if (style.opaquebackground && ! along_path) {
             auto pad   = style.padding;
             auto pad_y = style.padding_y < 0.0f ? pad : style.padding_y;
             quads.push(Quad { AtlasGlyph { .x = 1, .y = 1, .width = 2, .height = 2 },
@@ -1697,6 +1730,7 @@ struct TextLayouter::Impl {
                                        style.outline_color[usize(1)],
                                        style.outline_color[usize(2)],
                                        style.alpha } });
+                outlines[outlines.len() - usize(1)].glyph = int(index.to_primitive());
                 // the letter itself (below) is the hinted one
                 atlas = shape;
             }
@@ -1709,6 +1743,7 @@ struct TextLayouter::Impl {
                                 style.color[usize(1)],
                                 style.color[usize(2)],
                                 style.alpha } });
+            quads[quads.len() - usize(1)].glyph = int(index.to_primitive());
             if (quads.len() > usize(peak)) return Err(vectext::TextError::Limit);
         }
         if (! outlines.is_empty()) {
@@ -1731,13 +1766,90 @@ struct TextLayouter::Impl {
             measured.source_height   = rstd::cmp::max(maxy - miny, 1.0f);
             measured.source_center_x = (minx + maxx) / 2;
             measured.source_center_y = (miny + maxy) / 2;
-            if (style.mesh_origin == TextMeshOrigin::InkBounds)
+            if (style.mesh_origin == TextMeshOrigin::InkBounds && ! along_path)
                 for (auto& quad : quads) {
                     quad.left -= measured.source_center_x;
                     quad.right -= measured.source_center_x;
                     quad.bottom -= measured.source_center_y;
                     quad.top -= measured.source_center_y;
                 }
+        }
+        // Text along a path: each character or word goes where the placer puts it. A unit's quads keep their
+        // place relative to its centre on the advance axis, with the text's first baseline (moved by the text's
+        // vertical alignment) on the path, and turn with the unit.
+        if (along_path) {
+            // the units: the drawn glyphs, or the runs of them a space doesn't break
+            Vec<int>             unit_of;
+            Vec<TextPathRecord>  records;
+            unit_of.resize(glyphs.len(), -1);
+            float first_baseline {}, ascent {}, last_offset {};
+            bool  first {true};
+            int   previous_line = -1, previous_glyph = -1;
+            for (usize index {}; index < glyphs.len(); ++index) {
+                const auto& glyph = glyphs[index];
+                if (! glyph.drawable) continue;
+                const auto& entry = path_glyphs[index];
+                if (first) {
+                    first_baseline = entry.baseline;
+                    ascent         = float(output.lines()[usize(glyph.line)].ascent);
+                    first          = false;
+                }
+                const bool joins = style.path_unit == TextPathUnit::Words && ! records.is_empty() &&
+                                   entry.line == previous_line &&
+                                   previous_glyph == int(index.to_primitive()) - 1;
+                if (joins) {
+                    auto& record = records[records.len() - usize(1)];
+                    record.start = rstd::cmp::min(record.start, entry.start);
+                    record.end   = rstd::cmp::max(record.end, entry.end);
+                } else {
+                    records.push(TextPathRecord { .start  = entry.start,
+                                                  .end    = entry.end,
+                                                  .offset = entry.baseline - first_baseline });
+                }
+                last_offset            = entry.baseline - first_baseline;
+                unit_of[index]         = int(records.len().to_primitive()) - 1;
+                previous_line          = entry.line;
+                previous_glyph         = int(index.to_primitive());
+            }
+            float text_start {}, text_end {};
+            for (usize i {}; i < records.len(); ++i) {
+                text_start = i == usize() ? records[i].start : rstd::cmp::min(text_start, records[i].start);
+                text_end   = i == usize() ? records[i].end : rstd::cmp::max(text_end, records[i].end);
+            }
+            auto placements = (**style.path_placer)(records.as_slice(), text_start, text_end);
+            // the part of the text on the path: the first baseline, the text's top (an ascent below it) or
+            // the middle of the block of lines (FUN_14028a8c0 / FUN_1401bd2f0's alignment shift)
+            const float shift = style.path_valign.as_str().contains("top"_str)
+                                    ? -ascent
+                                : style.path_valign.as_str().contains("bottom"_str)
+                                    ? 0.0f
+                                    : -(ascent + last_offset) * 0.5f;
+            Vec<Quad> kept;
+            for (usize i {}; i < quads.len(); ++i) {
+                auto& quad = quads[i];
+                if (quad.glyph < 0) continue;
+                const int unit = unit_of[usize(quad.glyph)];
+                if (unit < 0 || usize(unit) >= placements.len()) continue;
+                const auto& place = placements[usize(unit)];
+                if (! place.visible) continue;
+                const auto& record = records[usize(unit)];
+                const float centre = (record.start + record.end) * 0.5f;
+                // the quad's x from the text's left edge (the quads are centred on the text)
+                const float x_from_edge = measured.text_width / 2;
+                const float xs[4] { quad.left, quad.right, quad.right, quad.left };
+                const float ys[4] { quad.top, quad.top, quad.bottom, quad.bottom };
+                for (int corner = 0; corner < 4; ++corner) {
+                    const float dx = xs[corner] + x_from_edge - centre;
+                    const float dy = ys[corner] - first_baseline - record.offset + shift;
+                    quad.corners[corner * 2]     = place.origin[usize()] + place.x_axis[usize()] * dx +
+                                                   place.y_axis[usize()] * dy;
+                    quad.corners[corner * 2 + 1] = place.origin[usize(1)] + place.x_axis[usize(1)] * dx +
+                                                   place.y_axis[usize(1)] * dy;
+                }
+                quad.placed = true;
+                kept.push(Quad(quad));
+            }
+            quads = rstd::move(kept);
         }
         Vec<SceneMesh::Submesh> parts;
         Vec<rstd::size_t>       next_capacities;
@@ -1773,6 +1885,11 @@ struct TextLayouter::Impl {
                 auto  n = (i - begin).to_primitive();
                 float pos[] { q.left,  q.top,    0, q.right, q.top,    0,
                               q.right, q.bottom, 0, q.left,  q.bottom, 0 };
+                if (q.placed)
+                    for (unsigned corner = 0; corner < 4; ++corner) {
+                        pos[corner * 3]     = q.corners[corner * 2];
+                        pos[corner * 3 + 1] = q.corners[corner * 2 + 1];
+                    }
                 auto  l = q.atlas.x / extent, r = (q.atlas.x + q.atlas.width) / extent;
                 auto  t = q.atlas.y / extent, b = (q.atlas.y + q.atlas.height) / extent;
                 float tex[] { l, t, r, t, r, b, l, b };

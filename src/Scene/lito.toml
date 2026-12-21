@@ -45,6 +45,7 @@ sources = [
   "src/Scene/Path/Path.cppm",
   "src/Scene/Path/Path.cpp",
   "src/Scene/Path/PathDeform.cpp",
+  "src/Scene/Path/PathText.cpp",
   "src/Scene/Pkg/AssetVersion.cppm",
   "src/Scene/Pkg/Parse/Compat.cppm",
   "src/Scene/Pkg/Parse/Image/SceneImageObjectParser.cpp",

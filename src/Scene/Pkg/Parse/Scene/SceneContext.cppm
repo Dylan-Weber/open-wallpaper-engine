@@ -105,6 +105,13 @@ using DirectDrawQuad = array<array<float, 2>, 4>;
 void GenCardMesh(SceneMesh&, array<float, 2>, array<float, 2> = { 1.0f, 1.0f },
                  const Eigen::Vector3f&         = Eigen::Vector3f::Zero(),
                  array<float, 2> texcoord_inset = { 0.0f, 0.0f });
+// A path object as a layer finds it: its curve, and where the path object sits. [I] only the path
+// object's own transform is used (its parents are not followed).
+struct LayerPath {
+    path::PathCurve curve;
+    Eigen::Matrix4d placement;
+};
+auto ResolveLayerPath(const SceneLayerBuildContext& context, i32 id) -> Option<LayerPath>;
 // A ribbon of quads along a path, in the layer's space (`to_layer` takes the strip out of the path's own);
 // its texture coordinates run 0..1, the shader scales them by the texture's (g_PathDeformationUVScale)
 void GenPathDeformMesh(SceneMesh&, const path::PathDeformStrip&, const Eigen::Matrix4f& to_layer);

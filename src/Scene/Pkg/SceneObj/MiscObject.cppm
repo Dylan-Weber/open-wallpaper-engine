@@ -2,6 +2,7 @@ export module wescene.pkg.scene_obj:misc_object;
 import rstd;
 import wescene.fs;
 import wescene.json;
+import wescene.path;
 import :animation_layer;
 import :transform;
 export import :field_binding;
@@ -85,6 +86,9 @@ struct TextObject {
     float            outlinethickness { 0.0f };
     Vec<ImageEffect> effects;
 
+    // Wallpaper Engine 2.9: the text drawn along a path object ("pathdeform*")
+    path::PathDeformSettings path_deform;
+
     bool FromJson(const owe::Json& json, fs::VFS& vfs) {
         return FromJson(json, vfs, kSceneVersionUnknown);
     }
@@ -109,6 +113,7 @@ struct TextObject {
         ReadUserValueBinding(json, "text"_str, text_user);
         if (auto value = json.get("font"_str); value.is_some()) font = (*value)->clone();
 
+        path_deform = path::PathDeformSettings::FromJson(json);
         owe::GetJsonValue(json, "pointsize"_str, pointsize, false);
         // A number pads every side alike; a pair ("x y") the sides and the top and bottom apart.
         if (owe::GetJsonValue(json, "padding"_str, padding, false))

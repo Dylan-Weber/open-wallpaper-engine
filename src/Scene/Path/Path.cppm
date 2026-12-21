@@ -173,4 +173,33 @@ struct PathDeformReveal {
 };
 auto PathDeformRevealFor(const PathDeformSettings&, float strip_length) -> PathDeformReveal;
 
+// ---------------------------------------------------------------------------------------------------------------
+// Text along a path (PATHS_2_9.md section 5.3): a text layer's characters or words (modes 3 and 4) are each placed
+// at their centre on the curve and turned to its direction (FUN_1401c1040).
+// ---------------------------------------------------------------------------------------------------------------
+
+// One character or word: where it lies along the text's advance axis (its first and last pen) and how far its line
+// is off the first one (along the path's normal, the line's baseline from the first line's).
+struct PathTextUnit {
+    float start {};
+    float end {};
+    float offset {};
+};
+
+// Where one unit goes: its centre on the path (moved by its offset along the normal, +90 degrees from the
+// tangent), and the direction its advance axis takes ((1, 0) when the units are not turned).
+struct PathTextPlacement {
+    bool            visible { false };
+    Eigen::Vector2f position { Eigen::Vector2f::Zero() };
+    Eigen::Vector2f tangent { Eigen::Vector2f::UnitX() };
+};
+
+// The text's units on the path. The text spans `text_start` to `text_end` of its advance axis: as the layer's
+// strip is, it is a window of that length sliding along the path with the progress (fixed length: "start/finish
+// fully in view" keep it in, a closed path wraps), and a unit is at its centre's distance along it. On an open
+// path a unit that is not wholly within the path's length is hidden, as is all of the text when the window is
+// wholly off it. One placement for each unit, in order.
+auto PlacePathText(const PathCurve&, const PathDeformSettings&, float text_start, float text_end,
+                   slice<PathTextUnit> units, bool turn_units) -> Vec<PathTextPlacement>;
+
 } // namespace owe::path

@@ -34,13 +34,6 @@ struct ImageParseGeometry {
     Option<ref<SceneMesh>> final_mesh { None() };
 };
 
-// A path object as a layer finds it: its curve, and where the path object sits. [I] only the path
-// object's own transform is used (its parents are not followed).
-struct LayerPath {
-    path::PathCurve curve;
-    Matrix4d        placement;
-};
-
 auto ResolveLayerPath(const SceneLayerBuildContext& context, i32 id) -> Option<LayerPath> {
     auto config = context.layer_resources->path_object_configs.get(id);
     if (config.is_none()) return None();
@@ -213,7 +206,8 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
                                               { geometry_size[usize(0)], geometry_size[usize(1)] });
     // 2.9's "Deform along path": the layer's quad becomes a ribbon along the path object (PATHS_2_9.md
     // 5.2). [I] drawn without effects or a puppet only, and built once, at the progress the scene
-    // gives (animating it is not wired); text layers, which have their own mesh, are not deformed.
+    // gives (animating it is not wired); text layers are deformed by their own parser
+    // (SceneTextObjectParser).
     Option<path::PathDeformStrip> deform_strip;
     path::PathDeformReveal        deform_reveal;
     Matrix4f                      deform_to_layer = Matrix4f::Identity();
@@ -227,7 +221,7 @@ void ParseImageObjImpl(SceneLayerBuildContext& context, wpscene::ImageObject& im
             rstd_warn("image '{}': deform path object {} is not a path", wpimgobj.name, deform.source);
         } else if (deform.mode == path::PathDeformMode::Characters ||
                    deform.mode == path::PathDeformMode::Words) {
-            // TODO: characters and words along a path are for text layers (PATHS_2_9.md 5.3)
+            // characters and words along a path are for text layers (PATHS_2_9.md 5.3)
             rstd_warn("image '{}': per character or word path deformation is for text",
                       wpimgobj.name);
         } else {

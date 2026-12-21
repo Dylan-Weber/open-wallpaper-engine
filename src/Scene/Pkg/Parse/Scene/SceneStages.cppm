@@ -70,12 +70,14 @@ struct TextSurfaceRequirements {
     bool opaque_background { false };
     bool linked_source { false };
     bool translucent_outline { false };
+    // drawn as a strip along a path (Wallpaper Engine 2.9's deform along path)
+    bool path_strip { false };
 };
 
 constexpr auto ResolveTextRenderMode(TextSurfaceRequirements requirements) -> TextRenderMode {
     return requirements.color_blend || requirements.has_effect || requirements.copy_background ||
                    requirements.opaque_background || requirements.linked_source ||
-                   requirements.translucent_outline
+                   requirements.translucent_outline || requirements.path_strip
                ? TextRenderMode::Offscreen
                : TextRenderMode::Direct;
 }

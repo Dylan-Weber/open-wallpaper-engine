@@ -15,6 +15,7 @@ import wescene.utils;
 import wescene.scene;
 import wescene.text;
 import wescene.script;
+import wescene.path;
 
 using namespace rstd::prelude;
 using namespace rstd::literals;
@@ -187,6 +188,31 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
                               context.layer_resources->scene_layer_text_writes;
     bool has_text_effect    = ! obj.effects.is_empty();
     const bool linked_source        = context.IsLinkedSource(obj.id);
+    // 2.9's "Deform along path" (PATHS_2_9.md 5.2, 5.3): fixed length, stretch and reveal bend the layer's
+    // composite into a strip along the path; characters and words are each put on the path, drawn straight
+    // to the scene.
+    const auto& deform = obj.path_deform;
+    Option<LayerPath> deform_path;
+    bool              path_strip = false;
+    bool              path_text  = false;
+    if (deform.enabled) {
+        deform_path = ResolveLayerPath(context, i32(deform.source));
+        const bool per_unit = deform.mode == path::PathDeformMode::Characters ||
+                              deform.mode == path::PathDeformMode::Words;
+        if (deform_path.is_none()) {
+            rstd_warn("text '{}': deform path object {} is not a path", obj.name, deform.source);
+        } else if (per_unit) {
+            if (has_text_effect || obj.copybackground || obj.opaquebackground || linked_source ||
+                obj.colorBlendMode != i32() || (obj.outline && obj.alpha < 1.0f))
+                rstd_warn("text '{}': characters or words along a path are not drawn with effects, "
+                          "a background, a link or a blend mode",
+                          obj.name);
+            else
+                path_text = true;
+        } else {
+            path_strip = true;
+        }
+    }
     const auto text_render_mode     = ResolveTextRenderMode(TextSurfaceRequirements {
         .color_blend         = obj.colorBlendMode != i32(),
         .has_effect          = has_text_effect,
@@ -194,6 +220,7 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
         .opaque_background   = obj.opaquebackground,
         .linked_source       = linked_source,
         .translucent_outline = obj.outline && obj.alpha < 1.0f,
+        .path_strip          = path_strip,
     });
     const bool direct_text          = text_render_mode == TextRenderMode::Direct;
     const bool copy_background_seed = has_text_effect || obj.copybackground;
@@ -383,6 +410,52 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
     const auto initial_valign = align_or_default(
         obj.verticalalign.as_str(), obj.alignment.as_str(), "top"_str, "bottom"_str);
     style.halign = rstd::into(initial_halign);
+
+    // path space -> the layer's: the path's own placement, taken into the text layer's space
+    Matrix4f deform_to_layer = Matrix4f::Identity();
+    if (deform_path.is_some()) {
+        const auto layer_node_trs = Arc<SceneNode>::make(Vector3f(obj.origin.data()),
+                                                         Vector3f(obj.scale.data()),
+                                                         Vector3f(obj.angles.data()),
+                                                         "text"_str);
+        deform_to_layer =
+            Matrix4d(layer_node_trs->GetLocalTrans().inverse() * deform_path->placement)
+                .cast<float>();
+    }
+    if (path_text) {
+        style.path_unit   = deform.mode == path::PathDeformMode::Words ? text::TextPathUnit::Words
+                                                                       : text::TextPathUnit::Characters;
+        style.path_valign = String::make(initial_valign);
+        // FUN_1401c1040: the text slides along the path with the progress like a strip of its own length
+        style.path_placer = Some(Arc<text::TextPathPlacer>::make(
+            [curve = Arc<path::PathCurve>::make(rstd::move(deform_path->curve)),
+             settings = deform,
+             to_layer = deform_to_layer](slice<text::TextPathRecord> records, float start, float end) {
+                Vec<path::PathTextUnit> units;
+                for (usize i {}; i < records.len(); ++i)
+                    units.push(path::PathTextUnit { .start  = records[i].start,
+                                                    .end    = records[i].end,
+                                                    .offset = records[i].offset });
+                auto placed = path::PlacePathText(*curve, settings, start, end, units.as_slice(), true);
+                const Matrix3f linear = to_layer.topLeftCorner<3, 3>();
+                Vec<text::TextPathPlacement> result;
+                for (const auto& place : placed) {
+                    text::TextPathPlacement out;
+                    out.visible = place.visible;
+                    const Vector3f origin =
+                        (to_layer * Vector4f(place.position.x(), place.position.y(), 0.0f, 1.0f)).head<3>();
+                    const Vector3f x_axis =
+                        linear * Vector3f(place.tangent.x(), place.tangent.y(), 0.0f);
+                    const Vector3f y_axis =
+                        linear * Vector3f(-place.tangent.y(), place.tangent.x(), 0.0f);
+                    out.origin = { origin.x(), origin.y() };
+                    out.x_axis = { x_axis.x(), x_axis.y() };
+                    out.y_axis = { y_axis.x(), y_axis.y() };
+                    result.push(rstd::move(out));
+                }
+                return result;
+            }));
+    }
 
     // ...with room for the outline in its box
     const float outline_room   = alpha_at_compose ? obj.outlinethickness + 2.0f : 0.0f;
@@ -602,7 +675,8 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
             ShaderInfo             shader_info;
         };
         auto load_passthrough_material =
-            [&](ref<str> input, bool final_composite = false) -> Option<LoadedTextMaterial> {
+            [&](ref<str> input, bool final_composite = false,
+                bool along_path = false) -> Option<LoadedTextMaterial> {
             auto pt_json =
                 LoadJsonFile(*context.vfs, "/assets/materials/util/effectpassthrough.json"_str);
             if (! pt_json) {
@@ -613,6 +687,11 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
             if (! pt_mat.FromJson(*pt_json)) {
                 rstd_error("text '{}': Material::FromJson failed", obj.name);
                 return None();
+            }
+            // the strip along a path is drawn by genericimage4's PATHDEFORMATION
+            if (along_path) {
+                pt_mat.shader = "genericimage4"_Str;
+                (void)pt_mat.combos.insert(rstd::into("PATHDEFORMATION"_str), i32(1));
             }
             if (pt_mat.textures.is_empty())
                 pt_mat.textures.push(rstd::into(input));
@@ -880,11 +959,48 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
         }
 
         auto compose_mesh = Arc<SceneMesh>::make(/*dynamic=*/wants_dynamic_text);
-        GenCardMesh(*compose_mesh,
-                    { rstd::as_cast<float>((*runtime_targets)->layer_w),
-                      rstd::as_cast<float>((*runtime_targets)->layer_h) });
-        auto loaded = load_passthrough_material(has_text_effect ? effect_final : composite, true);
+        // the composite bent along the path: a strip as wide as the layer is tall and as long as it is
+        // wide, taking the part of the composite the text's box covers
+        Option<path::PathDeformStrip> compose_strip;
+        path::PathDeformReveal        compose_reveal;
+        if (path_strip) {
+            auto strip = path::BuildPathDeformStrip(
+                deform_path->curve,
+                deform,
+                deform.ResolvedWidth(initial_geometry.draw_height),
+                deform.ResolvedLength(initial_geometry.draw_width));
+            if (strip.is_some()) {
+                const auto  layer_w = rstd::as_cast<float>((*runtime_targets)->layer_w);
+                const auto  layer_h = rstd::as_cast<float>((*runtime_targets)->layer_h);
+                const float u_half =
+                    0.5f * rstd::cmp::min(initial_geometry.uv_source_width / layer_w, 1.0f);
+                const float v_half =
+                    0.5f * rstd::cmp::min(initial_geometry.uv_source_height / layer_h, 1.0f);
+                for (auto& vertex : strip->vertices) {
+                    vertex.uv = Eigen::Vector2f(0.5f - u_half + vertex.uv.x() * 2.0f * u_half,
+                                                0.5f - v_half + vertex.uv.y() * 2.0f * v_half);
+                }
+                compose_reveal = path::PathDeformRevealFor(deform, strip->length);
+                compose_strip  = rstd::move(strip);
+            }
+        }
+        path_strip = compose_strip.is_some();
+        if (path_strip)
+            GenPathDeformMesh(*compose_mesh, *compose_strip, deform_to_layer);
+        else
+            GenCardMesh(*compose_mesh,
+                        { rstd::as_cast<float>((*runtime_targets)->layer_w),
+                          rstd::as_cast<float>((*runtime_targets)->layer_h) });
+        auto loaded = load_passthrough_material(
+            has_text_effect ? effect_final : composite, true, path_strip);
         if (loaded.is_none()) return;
+        if (path_strip) {
+            loaded->material.SetShaderValue("g_PathDeformationUVScale"_str,
+                                            ShaderValue(array<float, 2> { 1.0f, 1.0f }));
+            loaded->material.SetShaderValue(
+                "g_PathDeformationReveal"_str,
+                ShaderValue(array<float, 2> { compose_reveal.x, compose_reveal.y }));
+        }
         compose_sv = rstd::move(loaded->sv);
         compose_sv.SetParallaxContract(obj.parallax, obj.id);
         compose_mesh->AddMaterial(rstd::move(loaded->material));
@@ -908,7 +1024,8 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
 
     auto layer_hold        = layer_node.clone();
     auto apply_text_anchor = Arc<dyn<Fn<void()>>>::make(
-        [layer_hold = layer_hold.clone(), anchor_state = anchor_state.clone()]() {
+        [layer_hold = layer_hold.clone(), anchor_state = anchor_state.clone(),
+         on_path = path_text || path_strip]() {
             auto* layer_ptr = layer_hold.as_ptr().as_raw_ptr();
             // measured: text-size, text-metrics
             const auto     anchor = text::TextAnchorOffset(anchor_state->horizontal.as_str(),
@@ -916,7 +1033,9 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
                                                            anchor_state->width,
                                                            anchor_state->height,
                                                            anchor_state->descent);
-            const Vector3d offset(anchor[usize(0)], anchor[usize(1)], 0.0);
+            // (text on a path is placed by the path, not by its alignment)
+            const Vector3d offset = on_path ? Vector3d::Zero()
+                                              : Vector3d(anchor[usize(0)], anchor[usize(1)], 0.0);
             // Alignment moves the text geometry, not the frame inherited by children.
             layer_ptr->SetGeometryTransform(Eigen::Affine3d(Eigen::Translation3d(offset)).matrix());
         });
@@ -928,6 +1047,7 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
          runtime_targets   = runtime_targets.clone(),
          geometry_policy,
          direct_text,
+         path_strip,
          text_padding,
          text_padding_y](text::TextLayoutMetrics metrics) {
             auto* layer_ptr       = layer_hold.as_ptr().as_raw_ptr();
@@ -946,6 +1066,8 @@ void ParseTextObjImpl(SceneLayerBuildContext& context, wpscene::TextObject& obj)
             (void)(*runtime_targets)->Apply(geometry);
             layer_ptr->SetSize({ geometry.draw_width, geometry.draw_height });
             apply_text_anchor->operator()();
+            // (the strip along a path is built once, from the layout the layer had)
+            if (path_strip) return;
             const float            hx = geometry.draw_width * 0.5f;
             const float            hy = geometry.draw_height * 0.5f;
             const float            cx = geometry.draw_offset_x;
