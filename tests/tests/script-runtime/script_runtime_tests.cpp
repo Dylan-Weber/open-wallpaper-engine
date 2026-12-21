@@ -1,3 +1,5 @@
+#include <initializer_list>
+#include <string>
 #include <cmath>
 #include <rstd/test/gtest.hpp>
 
@@ -6298,4 +6300,195 @@ TEST(ScriptEngine, UncaughtErrorInUpdateIsLoggedNotFatal) {
     ASSERT_NE(fs, nullptr);
     rt.TickAll();
     rt.TickAll();
+}
+
+// --- engine.animate (Wallpaper Engine 2.9) ---------------------------------
+// The script's update() returns the animated value, so each Tick() shows what the animation did that frame.
+
+namespace
+{
+double AnimateValueAt(const char* sha, const char* body, std::initializer_list<double> times) {
+    JsRuntime   rt;
+    FrameInputs fi {};
+    rt.SetFrameInputs(fi);
+    auto* fs = MakeProbe(rt, sha, body);
+    EXPECT_NE(fs, nullptr);
+    if (fs == nullptr) return -1.0;
+    double last = -1.0;
+    for (double t : times) {
+        Tick(rt, t);
+        last = LastScalar(fs);
+    }
+    return last;
+}
+} // namespace
+
+TEST(ScriptEngineAnimate, LinearFromCurrentValueToTarget) {
+    const char* body = R"JS(
+        const o = { v: 10 };
+        engine.animate(o, 'v', 20, { seconds: 2 });
+        export function update() { return o.v; }
+    )JS";
+    EXPECT_NEAR(AnimateValueAt("test/animate_linear_a", body, { 0.0, 1.0 }), 15.0, 0.05);
+    EXPECT_NEAR(AnimateValueAt("test/animate_linear_b", body, { 0.0, 0.5, 3.0 }), 20.0, 1e-9);
+}
+
+TEST(ScriptEngineAnimate, MillisecondsAndDelay) {
+    const char* body = R"JS(
+        const o = { v: 0 };
+        engine.animate(o, 'v', 100, { milliseconds: 1000, delaymilliseconds: 500 });
+        export function update() { return o.v; }
+    )JS";
+    EXPECT_NEAR(AnimateValueAt("test/animate_delay_a", body, { 0.0, 0.4 }), 0.0, 1e-9);
+    EXPECT_NEAR(AnimateValueAt("test/animate_delay_b", body, { 0.0, 1.0 }), 50.0, 0.05);
+    const char* body2 = R"JS(
+        const o = { v: 0 };
+        engine.animate(o, 'v', 100, { seconds: 1, delayseconds: 1 });
+        export function update() { return o.v; }
+    )JS";
+    EXPECT_NEAR(AnimateValueAt("test/animate_delay_c", body2, { 0.0, 1.5 }), 50.0, 0.05);
+}
+
+TEST(ScriptEngineAnimate, ExplicitFromValue) {
+    const char* body = R"JS(
+        const o = { v: 999 };
+        engine.animate(o, 'v', 0, 10, { seconds: 1 });
+        export function update() { return o.v; }
+    )JS";
+    EXPECT_NEAR(AnimateValueAt("test/animate_from", body, { 0.0, 0.5 }), 5.0, 0.05);
+}
+
+TEST(ScriptEngineAnimate, EasingCurves) {
+    auto at_quarter = [](const char* easing, const char* sha) {
+        std::string body = std::string("const o = { v: 0 };\nengine.animate(o, 'v', 1, { seconds: 4, easing: ")
+                           + easing + " });\nexport function update() { return o.v; }";
+        return AnimateValueAt(sha, body.c_str(), { 0.0, 1.0 });
+    };
+    const double linear = at_quarter("IEngineAnimationOptions.EASING_LINEAR", "test/animate_ease_lin");
+    const double in     = at_quarter("IEngineAnimationOptions.EASING_EASE_IN", "test/animate_ease_in");
+    const double out    = at_quarter("IEngineAnimationOptions.EASING_EASE_OUT", "test/animate_ease_out");
+    const double inout  = at_quarter("IEngineAnimationOptions.EASING_EASE_IN_OUT", "test/animate_ease_inout");
+    EXPECT_NEAR(linear, 0.25, 1e-3);
+    EXPECT_LT(in, linear);
+    EXPECT_GT(out, linear);
+    EXPECT_LT(inout, linear);
+    EXPECT_GT(in, 0.0);
+}
+
+TEST(ScriptEngineAnimate, EasingConstantsMatchWallpaperEngine) {
+    JsRuntime   rt;
+    FrameInputs fi {};
+    rt.SetFrameInputs(fi);
+    auto* fs = rt.MakeFieldScript(
+        R"JS(export function update() {
+            return IEngineAnimationOptions.EASING_LINEAR === 'linear'
+                && IEngineAnimationOptions.EASING_EASE_IN === 'easeIn'
+                && IEngineAnimationOptions.EASING_EASE_OUT === 'easeOut'
+                && IEngineAnimationOptions.EASING_EASE_IN_OUT === 'easeInOut' ? 1 : 0;
+        })JS"_str,
+        "test/animate_constants"_str, FieldKind::Scalar, owe::MakeObject(), owe::IntoJson(0));
+    ASSERT_NE(fs, nullptr);
+    rt.TickAll();
+    EXPECT_EQ(LastScalar(fs), 1.0);
+}
+
+TEST(ScriptEngineAnimate, InterpolatesVectors) {
+    const char* body = R"JS(
+        const o = { p: new Vec3(0, 10, 20) };
+        engine.animate(o, 'p', new Vec3(10, 20, 40), { seconds: 1 });
+        export function update() { return o.p instanceof Vec3 ? o.p.x * 10000 + o.p.y * 100 + o.p.z : -1; }
+    )JS";
+    // x = 5, y = 15, z = 30
+    EXPECT_NEAR(AnimateValueAt("test/animate_vec3", body, { 0.0, 0.5 }), 5 * 10000 + 15 * 100 + 30, 0.5);
+    const char* body2 = R"JS(
+        const o = { p: new Vec2(0, 10) };
+        engine.animate(o, 'p', new Vec2(10, 20), { seconds: 1 });
+        export function update() { return o.p.x * 100 + o.p.y; }
+    )JS";
+    EXPECT_NEAR(AnimateValueAt("test/animate_vec2", body2, { 0.0, 0.5 }), 5 * 100 + 15, 0.5);
+}
+
+TEST(ScriptEngineAnimate, GetterAndSetterFunctions) {
+    const char* body = R"JS(
+        let stored = 4;
+        engine.animate(() => stored, (v) => { stored = v; }, 8, { seconds: 1 });
+        export function update() { return stored; }
+    )JS";
+    EXPECT_NEAR(AnimateValueAt("test/animate_getset", body, { 0.0, 0.5 }), 6.0, 0.05);
+}
+
+TEST(ScriptEngineAnimate, OnCompleteFiresOnceAfterFinalValue) {
+    const char* body = R"JS(
+        const o = { v: 0 };
+        let completed = 0, seen = -1;
+        engine.animate(o, 'v', 5, { seconds: 1, onComplete: () => { completed++; seen = o.v; } });
+        export function update() { return completed * 1000 + seen; }
+    )JS";
+    EXPECT_NEAR(AnimateValueAt("test/animate_complete_a", body, { 0.0, 0.5 }), -1.0, 1e-9);
+    EXPECT_NEAR(AnimateValueAt("test/animate_complete_b", body, { 0.0, 1.5, 2.0, 3.0 }), 1005.0, 1e-9);
+}
+
+TEST(ScriptEngineAnimate, StopFunctionFreezesValueAndCallsOnCancelled) {
+    const char* body = R"JS(
+        const o = { v: 0 };
+        let cancelled = 0, completed = 0, stop = null;
+        stop = engine.animate(o, 'v', 10, { seconds: 1, onCancelled: () => { cancelled++; }, onComplete: () => { completed++; } });
+        let ticks = 0;
+        export function update() {
+            if (++ticks === 2) stop();   // the tick at t = 0.5
+            return o.v * 100 + cancelled * 10 + completed;
+        }
+    )JS";
+    // frozen at 5, cancelled once, never completed, even after the nominal end
+    EXPECT_NEAR(AnimateValueAt("test/animate_stop", body, { 0.0, 0.5, 0.75, 2.0 }), 5 * 100 + 10, 1.0);
+}
+
+TEST(ScriptEngineAnimate, NewAnimationOnSamePropertyReplacesOld) {
+    const char* body = R"JS(
+        const o = { v: 0 };
+        let first_cancelled = 0, second_started = false;
+        engine.animate(o, 'v', 100, { seconds: 10, onCancelled: () => { first_cancelled++; } });
+        export function update() {
+            if (!second_started && engine.runtime >= 0.5) {
+                second_started = true;
+                engine.animate(o, 'v', 0, { seconds: 1 });
+            }
+            return o.v + first_cancelled * 1000;
+        }
+    )JS";
+    // The second animation starts at t=0.5 from ~5 and reaches 0 at t=1.5; the first is gone.
+    EXPECT_NEAR(AnimateValueAt("test/animate_replace", body, { 0.0, 0.5, 0.6, 3.0 }), 1000.0, 1e-6);
+}
+
+TEST(ScriptEngineAnimate, DifferentPropertiesAnimateTogether) {
+    const char* body = R"JS(
+        const o = { a: 0, b: 0 };
+        engine.animate(o, 'a', 10, { seconds: 1 });
+        engine.animate(o, 'b', 20, { seconds: 1 });
+        export function update() { return o.a * 100 + o.b; }
+    )JS";
+    EXPECT_NEAR(AnimateValueAt("test/animate_two_props", body, { 0.0, 0.5 }), 5 * 100 + 10, 0.5);
+}
+
+TEST(ScriptEngineAnimate, AnimatesLayerAlphaAndOrigin) {
+    owe::SceneNode node;
+    JsRuntime      rt;
+    FrameInputs    fi {};
+    rt.SetFrameInputs(fi);
+    auto* fs = rt.MakeFieldScript(
+        R"JS(
+            thisLayer.alpha = 1;
+            engine.animate(thisLayer, 'alpha', 0, { seconds: 1 });
+            engine.animate(thisLayer, 'origin', new Vec3(100, 200, 0), { seconds: 1 });
+            export function update() { return thisLayer.origin.x; }
+        )JS"_str,
+        "test/animate_layer"_str, FieldKind::Scalar, owe::MakeObject(), owe::IntoJson(0), &node);
+    ASSERT_NE(fs, nullptr);
+    Tick(rt, 0.0);
+    Tick(rt, 0.5);
+    EXPECT_NEAR(node.UserAlpha(), 0.5f, 0.01f);
+    EXPECT_NEAR(LastScalar(fs), 50.0, 0.5);
+    Tick(rt, 1.5);
+    EXPECT_NEAR(node.UserAlpha(), 0.0f, 1e-6f);
+    EXPECT_NEAR(LastScalar(fs), 100.0, 1e-4);
 }
