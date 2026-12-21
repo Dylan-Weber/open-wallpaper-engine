@@ -277,6 +277,43 @@ uniform mat4 g_OweShadowViewProjections[24];
 uniform vec4 g_OweShadowAtlasTransforms[24];
 uniform float g_OweLightsShadowView[8];
 uniform vec4 g_OweLightsShadowProjection[8];
+
+// Wallpaper Engine's shadow lookups (common_pbr_2.h) since its December 2026 update take its soft
+// shadows' (PCSS) inputs, and the point lookup takes the faces' projection scale; the header
+// defines SHADOW_PCSS_ACTIVE to say so. owe gives no penumbra, which is the hard shadow of the
+// lookups before it.
+#ifdef SHADOW_PCSS_ACTIVE
+float OweShadowLookup(float3 coords, float4 atlasTransform) {
+    return PerformShadowMapping(coords, atlasTransform, float4(0.0, 0.0, 0.0, 0.0), 0.0,
+                                float2(0.0, 0.0), float3(0.0, 0.0, 0.0), float3(0.0, 0.0, 0.0));
+}
+// a point light's faces are PointShadowFieldOfView wide: 1 / tan of half of it
+#if LIGHTS_SHADOW_MAPPING_QUALITY == 4
+#define OWE_POINT_SHADOW_FOCAL 0.979272
+#elif LIGHTS_SHADOW_MAPPING_QUALITY == 3
+#define OWE_POINT_SHADOW_FOCAL 0.965689
+#else
+#define OWE_POINT_SHADOW_FOCAL 0.932515
+#endif
+float OwePointShadowLookup(float3 worldPos, float3 lightOrigin, float4 projectionInfo,
+                           float4 atlasTransform) {
+    return PerformPointShadowMapping(
+        CalculateProjectedCoordsPoint(worldPos, lightOrigin,
+                                      float2(OWE_POINT_SHADOW_FOCAL, OWE_POINT_SHADOW_FOCAL),
+                                      projectionInfo, atlasTransform),
+        atlasTransform, projectionInfo, 0.0, float2(0.0, 0.0), float3(0.0, 0.0, 0.0),
+        float3(0.0, 0.0, 0.0));
+}
+#else
+float OweShadowLookup(float3 coords, float4 atlasTransform) {
+    return PerformShadowMapping(coords, atlasTransform);
+}
+float OwePointShadowLookup(float3 worldPos, float3 lightOrigin, float4 projectionInfo,
+                           float4 atlasTransform) {
+    return PerformPointShadowMapping(
+        CalculateProjectedCoordsPoint(worldPos, lightOrigin, projectionInfo, atlasTransform));
+}
+#endif
 #endif
 
 // Wallpaper Engine takes 0.0005 off the depth of a light's view (a spot's or a directional
@@ -334,7 +371,7 @@ float3 PerformLighting_V1(float3 worldPos, float3 albedo, float3 normal, float3 
                     float4 projected = OweReceiverCoordsCascades(
                         worldPos, g_OweShadowViewProjections[shadowView + cascade]);
                     float active = (1.0 - projected.w) * (1.0 - selectedCascade);
-                    float sampled = PerformShadowMapping(
+                    float sampled = OweShadowLookup(
                         projected.xyz, g_OweShadowAtlasTransforms[shadowView + cascade]);
                     shadowFactor = lerp(shadowFactor, sampled, active);
                     selectedCascade = saturate(selectedCascade + active);
@@ -350,9 +387,9 @@ float3 PerformLighting_V1(float3 worldPos, float3 albedo, float3 normal, float3 
         float3 toLight = g_OweLightsPosition[i] - worldPos;
 #if LIGHTS_SHADOW_MAPPING
         if (type < 0.5 && g_OweLightsShadowView[i] > -0.5) {
-            shadowFactor = PerformPointShadowMapping(CalculateProjectedCoordsPoint(
-                worldPos, g_OweLightsPosition[i], g_OweLightsShadowProjection[i],
-                g_OweShadowAtlasTransforms[shadowView]));
+            shadowFactor = OwePointShadowLookup(worldPos, g_OweLightsPosition[i],
+                                                g_OweLightsShadowProjection[i],
+                                                g_OweShadowAtlasTransforms[shadowView]);
         }
 #endif
         if (type > 0.5) {
@@ -363,7 +400,7 @@ float3 PerformLighting_V1(float3 worldPos, float3 albedo, float3 normal, float3 
             color *= cone;
 #if LIGHTS_SHADOW_MAPPING
             if (g_OweLightsShadowView[i] > -0.5) {
-                shadowFactor = PerformShadowMapping(
+                shadowFactor = OweShadowLookup(
                     OweReceiverCoords(worldPos, g_OweShadowViewProjections[shadowView]),
                     g_OweShadowAtlasTransforms[shadowView]);
             }
