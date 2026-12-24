@@ -1117,6 +1117,115 @@ TEST(ShadowUniformSource, PointLightSeesSixFacesFromItsSizeToRadius) {
     }
 }
 
+// Wallpaper Engine's soft shadows (PCSS) need each light's filter size. They are on only at high
+// and ultra shadows (common to its lit shaders' SHADOW_PCSS_ENABLED), and the lookups read them
+// from the light's slot: a point light's penumbra times 0.35 and the scale its faces project with,
+// a spot light's penumbra times 0.7 and the cone's tangent over tan(60), and a directional
+// light's penumbra times 0.7 and each cascade's depth over its width.
+TEST(ShadowUniformSource, PcssParamsAreWallpaperEnginesPenumbraTerms) {
+    struct Case {
+        owe::ShadowQuality quality;
+        bool               pcss;
+    };
+    const Case cases[] { { owe::ShadowQuality::High, true },
+                         { owe::ShadowQuality::Ultra, true },
+                         { owe::ShadowQuality::Medium, true },
+                         { owe::ShadowQuality::High, false } };
+    for (const auto& [quality, pcss] : cases) {
+        const bool soft = pcss && quality != owe::ShadowQuality::Medium;
+        auto       camera =
+            Arc<owe::SceneCamera>::make(owe::SceneCamera::MakePerspective(1.0, 0.1, 1000.0, 50.0));
+        camera->SetLookAt(
+            Eigen::Vector3d::Zero(), -Eigen::Vector3d::UnitZ(), Eigen::Vector3d::UnitY());
+        auto point_node = Arc<owe::SceneNode>::make(Eigen::Vector3f(1.0f, 2.0f, 3.0f),
+                                                    Eigen::Vector3f::Ones(),
+                                                    Eigen::Vector3f::Zero(),
+                                                    "point"_str);
+        auto spot_node  = Arc<owe::SceneNode>::make(Eigen::Vector3f(1.0f, 2.0f, 5.0f),
+                                                   Eigen::Vector3f::Ones(),
+                                                   Eigen::Vector3f(0.3f, 1.2f, 0.0f),
+                                                   "spot"_str);
+        auto sun_node   = Arc<owe::SceneNode>::make(Eigen::Vector3f::Zero(),
+                                                  Eigen::Vector3f::Ones(),
+                                                  Eigen::Vector3f(0.0f, 0.4f, 0.0f),
+                                                  "sun"_str);
+        owe::Scene scene;
+        const auto add = [&](owe::SceneLightType type, Arc<owe::SceneNode>& node, i32 view,
+                             float penumbra) {
+            owe::SceneLight::Desc desc;
+            desc.type           = type;
+            desc.cast_shadow    = true;
+            desc.radius         = 10.0f;
+            desc.penumbra       = penumbra;
+            desc.outer_cone_cos = std::cos(30.0f * 3.14159265f / 180.0f);
+            desc.shadow_view    = view;
+            auto light          = Box<owe::SceneLight>::make(desc);
+            light->setNode(node.as_ptr());
+            (void)scene.RegisterLight(rstd::move(light));
+        };
+        add(owe::SceneLightType::Point, point_node, i32(4), 2.0f);
+        add(owe::SceneLightType::Spot, spot_node, i32(),    0.5f);
+        add(owe::SceneLightType::Directional, sun_node, i32(1), 1.0f);
+        owe::ShadowUniformSource source(rstd::move(camera),
+                                        ref<owe::Scene>::from_raw_parts(&scene),
+                                        Vec<float>::make(),
+                                        quality,
+                                        None(),
+                                        pcss);
+        owe::SceneFrame frame;
+        auto params = scene_test::Capture(frame, source, owe::ShadowUniformOutput::PcssParams);
+        ASSERT_EQ(params.size(), usize(32));
+        const auto slot = [&](int light, int component) {
+            return params[usize(light * 4 + component)];
+        };
+        if (! soft) {
+            for (usize value {}; value < params.size(); ++value)
+                EXPECT_FLOAT_EQ(params[value], 0.0f) << value.to_primitive();
+            continue;
+        }
+        // the point light: faces of the tile's half width and third height, filtered up to
+        // penumbra * 0.35 * 12 (high) or 24 (ultra) texels, which the faces' projection leaves room
+        // for: 1 - (2 * radius + 2) / size, where the focal compensation is not smaller
+        const bool  ultra  = quality == owe::ShadowQuality::Ultra;
+        const float tile   = ultra ? 1024.0f : 512.0f;
+        const float radius = 2.0f * 0.35f * (ultra ? 24.0f : 12.0f);
+        const float focal  = 1.0f / std::tan((ultra ? 45.6f : 46.0f) * 3.14159265f / 180.0f);
+        const float scale_x =
+            std::min(focal, 1.0f - (2.0f * radius + 2.0f) / std::floor(tile / 2.0f));
+        const float scale_y =
+            std::min(focal, 1.0f - (2.0f * radius + 2.0f) / std::floor(tile / 3.0f));
+        EXPECT_NEAR(slot(0, 0), 0.7f, 1e-6f);
+        EXPECT_NEAR(slot(0, 1), scale_x, 1e-5f);
+        EXPECT_NEAR(slot(0, 2), scale_y, 1e-5f);
+        // the spot light: the tangent of the cone over tan(60 degrees), penumbra * 0.7
+        EXPECT_NEAR(slot(1, 0),
+                    std::tan(30.0f * 3.14159265f / 180.0f) / 1.7320508f * 0.35f,
+                    1e-5f);
+        // the directional light: penumbra * 0.7, and depth over width for 3, 10 and 100
+        EXPECT_NEAR(slot(2, 0), 0.7f, 1e-6f);
+        EXPECT_NEAR(slot(2, 1), 40.0f / 3.0f, 1e-4f);
+        EXPECT_NEAR(slot(2, 2), 4.0f, 1e-5f);
+        EXPECT_NEAR(slot(2, 3), 1.5f, 1e-5f);
+        // the point light's faces project with those scales
+        auto views = scene_test::Capture(frame, source, owe::ShadowUniformOutput::Views);
+        Eigen::Matrix4f view_projection;
+        for (int value = 0; value < 16; ++value)
+            view_projection.data()[value] = views[usize(4 * 16 + value)];
+        const Eigen::Vector4f clip =
+            view_projection *
+            (Eigen::Vector3f(1.0f, 2.0f, 3.0f) + Eigen::Vector3f(1.0f, 0.0f, 0.0f) * 3.0f +
+             Eigen::Vector3f(0.0f, 0.0f, 1.0f) * 0.6f + Eigen::Vector3f(0.0f, 1.0f, 0.0f) * 0.3f)
+                .homogeneous();
+        EXPECT_NEAR(clip.x() / clip.w(), scale_x * 0.6f / 3.0f, 1e-4f);
+        EXPECT_NEAR(clip.y() / clip.w(), scale_y * 0.3f / 3.0f, 1e-4f);
+        // the spot light looks up with the depth terms of its view, as a point light does
+        auto projections =
+            scene_test::Capture(frame, source, owe::ShadowUniformOutput::PointProjections);
+        EXPECT_NEAR(projections[usize(4)], 0.05f / (10.0f - 0.05f), 1e-6f);
+        EXPECT_FLOAT_EQ(projections[usize(6)], -1.0f);
+    }
+}
+
 TEST(TextureUniformSource, PublishesUnreducedTextureScale) {
     owe::TextureUniformSource source;
     scene_test::ShapeSink     binding_sink;

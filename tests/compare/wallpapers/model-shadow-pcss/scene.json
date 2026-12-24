@@ -1,0 +1,76 @@
+{
+  "camera": {
+    "center": "0 0 0",
+    "eye": "0 0 12",
+    "up": "0 1 0"
+  },
+  "general": {
+    "orthogonalprojection": null,
+    "fov": 50,
+    "nearz": 0.1,
+    "farz": 100,
+    "clearcolor": "0.05 0.05 0.1",
+    "clearenabled": true,
+    "cameraparallax": false,
+    "bloom": false,
+    "zoom": 1,
+    "ambientcolor": "0.05 0.05 0.05",
+    "skylightcolor": "0.05 0.05 0.05",
+    "lightconfig": {
+      "point": 0,
+      "spot": 1,
+      "tube": 0,
+      "directional": 0,
+      "spotshadow": 1
+    }
+  },
+  "objects": [
+    {
+      "name": "wall",
+      "model": "models/lit.mdl",
+      "origin": "0 0 -1",
+      "angles": "0 0 0",
+      "scale": "12 7 0.2",
+      "id": 1,
+      "visible": true,
+      "castshadow": true
+    },
+    {
+      "name": "cube",
+      "model": "models/lit.mdl",
+      "origin": "1 0.5 2",
+      "angles": "0.3 0.5 0",
+      "scale": "1.2 1.2 1.2",
+      "id": 2,
+      "visible": true,
+      "castshadow": true
+    },
+    {
+      "name": "bar",
+      "model": "models/lit.mdl",
+      "origin": "-1.5 -1.5 -0.7",
+      "angles": "0 0 0",
+      "scale": "1.6 0.5 0.3",
+      "id": 3,
+      "visible": true,
+      "castshadow": true
+    },
+    {
+      "name": "spot",
+      "light": "lspot",
+      "origin": "8 3 6",
+      "color": "1 1 1",
+      "intensity": 3,
+      "radius": 40,
+      "angles": "0 2.47 -0.3",
+      "scale": "1 1 1",
+      "innercone": 30,
+      "outercone": 50,
+      "castshadow": true,
+      "penumbra": 4,
+      "id": 4,
+      "visible": true
+    }
+  ],
+  "version": 3
+}

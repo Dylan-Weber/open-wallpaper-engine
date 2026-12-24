@@ -231,7 +231,8 @@ void FinalizeUniformSources(SceneParseContext& context) {
                                   ref<Scene>::from_raw_parts(&scene),
                                   rstd::move(transforms),
                                   context.layer_resources->shader_environment.shadow_quality,
-                                  Some(light_limits) }));
+                                  Some(light_limits),
+                                  context.layer_resources->shader_environment.pcss }));
         lighting_sources.push(UniformSourceAttachment { .source = shadow_source });
     }
     (void)scene.RegisterUniformBlock(UniformBlockDefinition {

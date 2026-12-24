@@ -208,6 +208,13 @@ class Render(unittest.TestCase):
         command = self.command('--capture --capture-frame --shadow-quality', settings)
         self.assertEqual(command[command.index('--shadow-quality') + 1], 'medium')
 
+    def test_gives_the_soft_shadows_setting_only_to_a_viewer_that_has_it(self):
+        settings = {'pcss': True}
+        self.assertNotIn('--pcss', self.command('--capture --capture-frame', settings))
+        self.assertIn('--pcss', self.command('--capture --capture-frame --pcss', settings))
+        self.assertNotIn('--pcss', self.command('--capture --capture-frame --pcss', {'pcss': False}))
+        self.assertNotIn('--pcss', self.command('--capture --capture-frame --pcss', {}))
+
 
 class Shots(unittest.TestCase):
     """A wallpaper whose reference is a series of pictures (reference-shot-01.png, ...), taken one after another: each
